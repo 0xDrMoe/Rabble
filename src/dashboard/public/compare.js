@@ -22,6 +22,9 @@
 //   ProBot    https://probot.io/premium (prices, "Free for Everyone" list)
 //   YAGPDB    https://yagpdb.xyz/premium-perks (its table of free and premium
 //             limits) and its store page in Discord's app directory (price)
+//   Sticky Bot   https://app.stickybot.info/premium
+//   Ticket Tool  https://tickettool.xyz/premium
+//   Tickets      https://tickets.bot/premium (its plan comparison)
 // Dyno and ProBot publish the same kind of page: what's under "Free for
 // Everyone" is free, what's only listed under a paid plan is paid.
 
@@ -74,6 +77,17 @@ export const COMPARE_ROWS = Object.freeze([
   Object.freeze({ id: "branding", rabble: paid("ownBot"), mee6: paid(), dyno: paid(), carl: paid(), arcane: paid(), probot: unknown, yagpdb: paid() }),
 ]);
 
+// Bots that do one job Rabble also does, shown under the table: `row` is the
+// row of COMPARE_ROWS they belong to (Rabble's cell is read from it), `price`
+// their cheapest paid plan by the month in US cents. What their free plan
+// leaves out is the dashboard's text compareSolo_<id>, written from the same
+// pages, so change it there when their plans change.
+export const COMPARED_SPECIALISTS = Object.freeze([
+  Object.freeze({ id: "stickybot", name: "Sticky Bot", row: "sticky", price: 500 }),
+  Object.freeze({ id: "tickettool", name: "Ticket Tool", row: "tickets", price: 799 }),
+  Object.freeze({ id: "ticketsbot", name: "Tickets", row: "tickets", price: 299 }),
+]);
+
 // What's wrong with the table, as a list of plain sentences (empty when fine).
 export function compareProblems(rows = COMPARE_ROWS, bots = COMPARED_BOTS, limits = {}) {
   const problems = [];
@@ -90,6 +104,11 @@ export function compareProblems(rows = COMPARE_ROWS, bots = COMPARED_BOTS, limit
     COMPARE_STATES.includes(cell.state) &&
     (cell.note === undefined || COMPARE_NOTES.includes(cell.note)) &&
     (cell.state !== CompareState.FREE_SOME || (Number.isInteger(cell.count) && cell.count > 0));
+  for (const bot of COMPARED_SPECIALISTS) {
+    if (!/^[a-z0-9]+$/.test(bot.id) || !bot.name || !Number.isInteger(bot.price) || bot.price <= 0 || !COMPARE_ROWS.some((row) => row.id === bot.row)) {
+      problems.push(`The single-purpose bot "${bot.id}" needs an id, a name, a price in cents and a row of the table.`);
+    }
+  }
   const seen = new Set();
   for (const row of rows) {
     if (!/^[a-zA-Z]+$/.test(row.id ?? "") || seen.has(row.id)) {

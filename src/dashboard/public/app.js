@@ -44,7 +44,7 @@ import { PARTNERS } from "./partners.js";
 import { TESTIMONIALS } from "./testimonials.js";
 import { FEATURE_PAGES, featurePage, featurePath } from "./features.js";
 import { limitFor, Plan, PLAN_LIMITS, PLAN_PRICES, PRO_PRICES, SERVERS_PER_PLAN } from "./planLimits.js";
-import { COMPARE_ROWS, COMPARED_BOTS, COMPARED_ON, CompareState } from "./compare.js";
+import { COMPARE_ROWS, COMPARED_BOTS, COMPARED_SPECIALISTS, COMPARED_ON, CompareState } from "./compare.js";
 import { h, icon, iconChip } from "./ui.js";
 
 // The signed-in pages (your servers, a server's dashboard, Pro, the developer
@@ -2566,6 +2566,28 @@ function botComparison() {
           ),
           COMPARE_ROWS.map((row) => h("tr", {}, h("th", { scope: "row" }, t(`compareRow_${row.id}`)), cell(row.rabble, "plan-pro-col"), COMPARED_BOTS.map((bot) => cell(row[bot.id])))),
         ),
+      ),
+    ),
+    h(
+      "div",
+      { class: "bot-compare-solo" },
+      h("h3", {}, t("compareSoloTitle")),
+      h("p", { class: "help" }, t("compareSoloIntro")),
+      h(
+        "ul",
+        { class: "bot-compare-solo-list" },
+        COMPARED_SPECIALISTS.map((bot) => {
+          const row = COMPARE_ROWS.find((entry) => entry.id === bot.row);
+          return h(
+            "li",
+            {},
+            h("strong", {}, bot.name),
+            h("span", { class: "muted" }, t(`compareRow_${bot.row}`)),
+            h("p", {}, t(`compareSolo_${bot.id}`)),
+            h("small", { class: "compare-note" }, t("compareSoloPaid", { price: usd(bot.price) })),
+            h("span", { class: "bot-compare-solo-ours" }, h("span", {}, t("compareSoloInRabble")), mark(row.rabble.state)),
+          );
+        }),
       ),
     ),
     h("p", { class: "help bot-compare-foot" }, t("compareChecked", { date: checked })),
