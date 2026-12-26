@@ -945,7 +945,7 @@ Every change made on the dashboard is listed on the **Activity** page and posted
 
 **Old addresses.** The site used to live at `rabble.cedartechsolutions.ca` (and before that `rumbleverse.cedartechsolutions.ca`). Keep their nginx server blocks and certificates, but make them `return 308 https://rabble.bot$request_uri;` instead of proxying, so old links, transcript links and form hooks keep working. 308 keeps the method and body, so POSTs from old Google Forms scripts still arrive; Stripe does not follow redirects, so its webhook endpoint must be changed to `https://rabble.bot/hooks/stripe` by hand.
 
-After that, updates are the usual `git pull && npm ci`, then `pm2 restart rabble-bot rabble-dashboard`.
+After that, updates are one command, `npm run deploy` (see [Updating the bot](#updating-the-bot) under Operational notes).
 
 ## Requirements
 
@@ -1007,6 +1007,7 @@ After that, updates are the usual `git pull && npm ci`, then `pm2 restart rabble
 | `npm run register -- --clear-guild` | Remove this bot's commands from `DISCORD_GUILD_ID`. |
 | `npm run register -- --clear-global` | Remove this bot's global commands. |
 | `npm run dashboard` | Run the web dashboard (see [Web dashboard](#web-dashboard)). |
+| `npm run deploy` | On the VPS: pull the new code, install packages if they changed, restart the pm2 apps (see [Updating the bot](#updating-the-bot)). |
 | `npm test` | Run the unit tests (no Discord connection needed). GitHub runs them on every push and pull request (`.github/workflows/test.yml`). |
 
 If a command shows up twice, you have both guild and global copies; clear one of them.
@@ -1151,10 +1152,34 @@ Set `LOG_LEVEL=debug` for more detail.
 
 ## Operational notes
 
+### Updating the bot
+
+On the VPS, one command updates everything:
+
+```bash
+cd ~/Rabble && npm run deploy
+```
+
+It runs these steps in order and stops at the first one that fails, saying which one and what to look at:
+
+1. `git pull --ff-only` fetches the new code. If the folder has local edits that clash, it stops here and nothing else is touched.
+2. `npm ci` installs the packages, but only when `package-lock.json` or `package.json` changed since the last install. Most updates don't change them, so this step is usually skipped. If it fails, the apps are not restarted and keep running the old code; the next `npm run deploy` tries the install again.
+3. `pm2 restart rabble-bot rabble-dashboard`, plus `rabble-custom` when the custom bot runner is running. A stopped runner stays stopped.
+4. It waits 5 seconds and checks that every restarted app is still online and wasn't started again by pm2. An app that crashes on start makes the deploy fail, with the `pm2 logs` line to read.
+
+Good to know:
+
+- `npm run deploy -- --install` reinstalls the packages no matter what (after changing the Node version, for example).
+- The script updates itself: steps 2 to 4 run in a fresh process after the pull, so a pull that changes `tools/deploy.js` is finished by the new version.
+- It remembers the last commit whose packages were installed in `.git/rabble-deploy/installed`, so it also does the right thing after a plain `git pull` or a deploy that failed halfway. The first run has nothing to compare with and installs once.
+- npm and pm2 come with nvm's Node on the VPS. The script looks for them next to the Node that runs it, so it only needs `npm` itself to work in your shell. In a shell where `npm` isn't found (some non-login SSH sessions don't load nvm), run `source ~/.nvm/nvm.sh` first.
+- Slash commands register themselves when the bot starts, so there is no separate register step.
+- The same thing by hand: `git pull && npm ci && pm2 restart rabble-bot rabble-dashboard`.
+
 - **Page scripts.** There is still no build step: the files in `src/dashboard/public/` are served as modules. When the dashboard starts it makes each script smaller in memory with esbuild (`src/dashboard/minify.js`), then compresses and keeps it. If esbuild can't load, the scripts are sent as written. `MINIFY_SCRIPTS=off` in `.env` turns it off for debugging.
 - **Support server setup.** `npm run setup:server -- <server id>` builds the Rabble support server from `tools/supportServerLayout.js`: 13 roles in order (staff, Partner, Pro Supporter, Beta Tester, Translator, ping roles), 7 categories with their channels and permissions (read-only info channels, help/bug/suggestion forums, a Pro lounge, staff and development areas), Community, Onboarding with ping-role choices, and the welcome, rules and FAQ messages (posted into empty channels; later runs edit the ones Rabble posted so they match the layout and `DASHBOARD_URL`, and never touch anyone else's). Add `--dry-run` first to see what it would do. Rabble needs Administrator there while it runs (switch it off afterwards). It finds roles and channels by name, so it's safe to run again after editing the layout: it only creates or fixes what differs, keeps overwrites it doesn't manage and never deletes anything. At the end it prints the `SUPPORT_GUILD_ID` and `SUPPORTER_ROLE_ID` lines for `.env`.
 - **Run one instance.** Some safeguards (like the duplicate-role guard) are in memory, so two instances could race.
-- **Custom bots (Custom branding plan).** A server's owner can run every feature under their own bot (dashboard > **Custom bot**). To offer it, set `CUSTOM_BOT_KEY` in `.env` (`openssl rand -hex 32`; never change it afterwards, or saved tokens stop working), restart the dashboard, and start the runner once: `pm2 start npm --name rabble-custom -- run custom && pm2 save`. The runner starts one bot process per enabled custom bot whose server has Pro (at most `CUSTOM_BOTS_MAX`, default 25, each about 100 MB), restarts crashed ones after a growing pause, and stops bots whose server lost Pro. Each custom bot serves only its own server; while it is running there, Rabble ignores that server (and tells members who use Rabble's commands there to use the server's bot), and if it stops, Rabble takes over again by itself. A server with a custom bot is never treated as having removed Rabble, so its data is kept. Updates: `pm2 restart rabble-bot rabble-dashboard rabble-custom`. Logs: `pm2 logs rabble-custom`.
+- **Custom bots (Custom branding plan).** A server's owner can run every feature under their own bot (dashboard > **Custom bot**). To offer it, set `CUSTOM_BOT_KEY` in `.env` (`openssl rand -hex 32`; never change it afterwards, or saved tokens stop working), restart the dashboard, and start the runner once: `pm2 start npm --name rabble-custom -- run custom && pm2 save`. The runner starts one bot process per enabled custom bot whose server has Pro (at most `CUSTOM_BOTS_MAX`, default 25, each about 100 MB), restarts crashed ones after a growing pause, and stops bots whose server lost Pro. Each custom bot serves only its own server; while it is running there, Rabble ignores that server (and tells members who use Rabble's commands there to use the server's bot), and if it stops, Rabble takes over again by itself. A server with a custom bot is never treated as having removed Rabble, so its data is kept. Updates: `npm run deploy` restarts the runner too while it is running. Logs: `pm2 logs rabble-custom`.
 - **Settings and moderation cases** are stored in `data/bot.db` (plus `bot.db-wal` and `bot.db-shm` while running). Keep the `data/` folder when moving or updating the bot.
 - **Backups.** Once a day the bot copies `data/bot.db` to `data/backups/bot-YYYY-MM-DD.db` (SQLite's online backup, so it runs while the bot works), checks the copy and keeps the last 14 days (`BACKUP_DIR` and `BACKUP_KEEP_DAYS` in `.env`). The Developer page shows the latest one and warns if a backup failed or the newest is more than two days old. These copies are on the same disk as the database, so they help after a bad update or a mistaken delete but not if the server itself is lost: set the `BACKUP_S3_*` keys in `.env` and the bot also uploads each day's copy, gzipped, to S3-compatible storage elsewhere (Cloudflare R2, Backblaze B2, Wasabi, AWS S3; use a private bucket, a write-only key and a lifecycle rule for how long to keep them; the Developer page shows the last upload and warns when one fails). To restore from there, download the `.db.gz` and `gunzip` it. Without that, copy them off the server now and then, for example from your PC with `scp moe@your-server:/home/moe/Rabble/data/backups/bot-*.db .` (or WinSCP), or with a nightly `rclone copy` to cloud storage. To restore: stop the bot and dashboard (`pm2 stop rabble-bot rabble-dashboard`), move `data/bot.db`, `bot.db-wal` and `bot.db-shm` aside, copy the backup to `data/bot.db` and start them again. For a copy right now, use `sqlite3 data/bot.db ".backup backup.db"`.
 - **Servers that remove the bot.** The bot notes when it's removed from a server (or finds out at start that it was removed while offline). If it isn't added back within 30 days, everything stored for that server is deleted: settings, cases, levels, tickets and transcripts, and every other table with the server's ID (`src/guilds/departedGuilds.js`). If most of the known servers seem gone at once (a different bot token pointed at this database, say), nothing is marked and the console says why.
