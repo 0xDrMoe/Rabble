@@ -26,7 +26,7 @@ import { createGuildJoinHandler, RECENT_JOIN_MS } from "./guilds/guildJoin.js";
 import { loadCommandMentions } from "./commands/commandMentions.js";
 import { normalizeAppeals } from "./appeals/config.js";
 import { AppealStore } from "./appeals/appealStore.js";
-import { ConfigError, loadBotConfig } from "./config.js";
+import { ConfigError, loadBotConfig, voteUrlWarnings } from "./config.js";
 import { cancelGiveawayForDeletedMessage } from "./giveaways/giveaways.js";
 import { createGiveawayScheduler } from "./giveaways/giveawayScheduler.js";
 import { GiveawayStore } from "./giveaways/giveawayStore.js";
@@ -232,6 +232,7 @@ const CUSTOM_GUILD_ID = /^\d{17,20}$/.test(process.env.CUSTOM_BOT_GUILD_ID?.trim
 
 async function start() {
   let config = loadBotConfig();
+  voteUrlWarnings().forEach((warning) => logger.warn(warning));
   registerSecret(config.token);
   for (const secret of liveSecrets(config.live)) {
     registerSecret(secret);

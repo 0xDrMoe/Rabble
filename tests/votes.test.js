@@ -3,7 +3,7 @@
 import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
-import { dblWebhookSecret, topggWebhookSecret, voteUrl, voteUrls, ConfigError } from "../src/config.js";
+import { dblWebhookSecret, topggWebhookSecret, voteUrl, voteUrls, voteUrlWarnings, ConfigError } from "../src/config.js";
 import { DBL_HOOK_PATH, TOPGG_HOOK_PATH } from "../src/dashboard/routes/votes.js";
 import { buildRankCardSvg, loadCardFonts } from "../src/images/cards.js";
 import { openDatabase } from "../src/storage/database.js";
@@ -210,6 +210,18 @@ describe("discordbotlist.com votes", () => {
     expect(voteUrl({ DBL_VOTE_URL: dbl })).toBe(dbl);
     expect(voteUrls({ VOTE_URL: dbl, DBL_VOTE_URL: dbl })).toEqual([dbl]);
     expect(() => voteUrls({ DBL_VOTE_URL: "http://discordbotlist.com/bots/rabble" })).toThrow(ConfigError);
+  });
+
+  it("voting pages: a server's page on a list is never used, and the log says so", () => {
+    const top = "https://top.gg/bot/1/vote";
+    const dbl = "https://discordbotlist.com/bots/rabble/upvote";
+    for (const server of ["https://top.gg/discord/servers/917879487584772096/vote", "https://top.gg/servers/1/vote", "https://discordbotlist.com/servers/rabble/upvote"]) {
+      expect(voteUrls({ VOTE_URL: server })).toEqual([]);
+      expect(voteUrl({ VOTE_URL: server, DBL_VOTE_URL: dbl })).toBe(dbl);
+      expect(voteUrlWarnings({ VOTE_URL: server })).toEqual([expect.stringContaining("VOTE_URL")]);
+    }
+    expect(voteUrlWarnings({ VOTE_URL: top, DBL_VOTE_URL: dbl })).toEqual([]);
+    expect(voteUrlWarnings({})).toEqual([]);
   });
 });
 
