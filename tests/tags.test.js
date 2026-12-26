@@ -146,6 +146,25 @@ describe("/tags", () => {
     const interaction = fakeInteraction({ subcommand: "list" });
     await tags.execute(interaction);
     expect(interaction.reply.mock.calls[0][0].content).toContain("`download`, `rules`");
+    expect(interaction.reply.mock.calls[0][0].files).toEqual([]);
+  });
+
+  it("sends a list too long for one message as a file, with every name", async () => {
+    const { tags, guildSettings } = setup();
+    const names = Array.from({ length: 100 }, (_, index) => `answer-${String(index).padStart(3, "0")}-with-a-long-name`);
+    await guildSettings.set(
+      GUILD_ID,
+      Setting.TAGS,
+      names.map((name) => ({ name, content: "x" })),
+    );
+    const interaction = fakeInteraction({ subcommand: "list" });
+    await tags.execute(interaction);
+    const [{ content, files }] = interaction.reply.mock.calls[0];
+    expect(content).toContain("100/100");
+    expect(content.length).toBeLessThanOrEqual(2000);
+    expect(files).toHaveLength(1);
+    expect(files[0].name).toBe("saved-answers.txt");
+    expect(files[0].attachment.toString("utf8").trim().split("\n")).toEqual(names);
   });
 });
 

@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "3.73.1",
+    date: "2026-12-26",
+    changes: [
+      {
+        title: "Fixed",
+        items: ["**Custom commands**: the list of saved answers always shows every name. A list too long for one message comes as a file."],
+      },
+    ],
+  },
+  {
     version: "3.73.0",
     date: "2026-12-26",
     changes: [

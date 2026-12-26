@@ -13,6 +13,7 @@
 // moderation commands. The same tags are on the dashboard's Custom commands page.
 
 import {
+  AttachmentBuilder,
   InteractionContextType,
   LabelBuilder,
   MessageFlags,
@@ -41,6 +42,10 @@ import { limitOf, limitValues } from "../plans/plans.js";
 import { Setting } from "../settings/guildSettings.js";
 import { KeyedLock } from "../utils/keyedLock.js";
 
+// The most characters one Discord message holds, and the file a longer list
+// of names is sent as.
+const MAX_MESSAGE_LENGTH = 2000;
+const TAG_LIST_FILE = "saved-answers.txt";
 const FORM_PREFIX = "tagform:";
 const FORM_INPUT = "content";
 // One /tag per member every few seconds, so it can't be used to flood a channel.
@@ -247,9 +252,13 @@ export function createTagCommands({ guildSettings, forcedLanguage, now = Date.no
         if (tags.length === 0) {
           return answer(Status.SUCCESS, "tagsListEmpty");
         }
+        const title = text("tagsListTitle", { count: tags.length, max: limitOf(interaction.guildId, "tags") });
         const names = tags.map((tag) => `\`${tag.name}\``).join(", ");
+        // A long list never loses names: past one message, they go in a file.
+        const fits = title.length + 1 + names.length <= MAX_MESSAGE_LENGTH;
         await interaction.reply({
-          content: `${text("tagsListTitle", { count: tags.length, max: limitOf(interaction.guildId, "tags") })}\n${names}`.slice(0, 2000),
+          content: fits ? `${title}\n${names}` : title,
+          files: fits ? [] : [new AttachmentBuilder(Buffer.from(`${tags.map((tag) => tag.name).join("\n")}\n`, "utf8"), { name: TAG_LIST_FILE })],
           flags: MessageFlags.Ephemeral,
         });
         return result(Status.SUCCESS);
