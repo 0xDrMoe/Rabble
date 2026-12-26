@@ -2,7 +2,7 @@
 // own process and shares data/bot.db with it. It only listens on this machine;
 // Caddy (or nginx) puts it on the internet with HTTPS. See README > Dashboard.
 
-import { ConfigError, loadDashboardConfig } from "../config.js";
+import { ConfigError, loadDashboardConfig, voteUrlWarnings } from "../config.js";
 import { CaseStore } from "../moderation/caseStore.js";
 import { GuildSettings } from "../settings/guildSettings.js";
 import { moveAutomodEscalation } from "../moderation/warnStepsMigration.js";
@@ -20,6 +20,7 @@ const SHUTDOWN_GRACE_MS = 8000;
 
 async function start() {
   const config = loadDashboardConfig();
+  voteUrlWarnings().forEach((warning) => logger.warn(warning));
   registerSecret(config.token);
   registerSecret(config.clientSecret);
   registerSecret(config.sessionSecret);

@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "3.73.2",
+    date: "2026-12-26",
+    changes: [
+      {
+        title: "Fixed",
+        items: ["**Voting**: fixed an issue with the link that `/vote` opens."],
+      },
+    ],
+  },
+  {
     version: "3.73.1",
     date: "2026-12-26",
     changes: [

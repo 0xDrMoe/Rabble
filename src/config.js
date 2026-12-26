@@ -386,11 +386,19 @@ export function dblWebhookSecret(env = process.env) {
 
 const VOTE_URL_KEYS = ["VOTE_URL", "DBL_VOTE_URL"];
 
-// The bot's voting pages on bot lists, in the order shown: VOTE_URL (the main
-// one), then DBL_VOTE_URL (discordbotlist.com). Each is an https:// address;
-// empty ones are left out and the same address isn't listed twice.
-export function voteUrls(env = process.env) {
+// A bot list's page for a Discord server, not for a bot, like
+// https://top.gg/discord/servers/<id>/vote: voting there does nothing for the bot.
+function isServerListing(url) {
+  try {
+    return /^\/(discord\/)?(servers?|guilds?)(\/|$)/i.test(new URL(url).pathname);
+  } catch {
+    return false;
+  }
+}
+
+function readVoteUrls(env) {
   const urls = [];
+  const skipped = [];
   for (const key of VOTE_URL_KEYS) {
     const url = env[key]?.trim();
     if (!url) {
@@ -399,11 +407,29 @@ export function voteUrls(env = process.env) {
     if (!/^https:\/\/[^\s"'<>]+$/.test(url)) {
       throw new ConfigError(`${key} should be an https:// address like ${key === "VOTE_URL" ? "https://top.gg/bot/<id>/vote" : "https://discordbotlist.com/bots/<name>/upvote"} (or empty).`);
     }
-    if (!urls.includes(url)) {
+    if (isServerListing(url)) {
+      skipped.push(key);
+    } else if (!urls.includes(url)) {
       urls.push(url);
     }
   }
-  return urls;
+  return { urls, skipped };
+}
+
+// The bot's voting pages on bot lists, in the order shown: VOTE_URL (the main
+// one), then DBL_VOTE_URL (discordbotlist.com). Each is an https:// address;
+// empty ones are left out and the same address isn't listed twice. A server's
+// page on a list is left out too (voteUrlWarnings says so at start), so
+// nobody is sent to vote for a server in place of the bot.
+export function voteUrls(env = process.env) {
+  return readVoteUrls(env).urls;
+}
+
+// One line for the log per voting page that was left out for being a server's.
+export function voteUrlWarnings(env = process.env) {
+  return readVoteUrls(env).skipped.map(
+    (key) => `${key} is a server's page on a bot list, not the bot's, so it isn't used. Set it to the bot's page, like ${key === "VOTE_URL" ? "https://top.gg/bot/<bot id>/vote" : "https://discordbotlist.com/bots/<name>/upvote"}.`,
+  );
 }
 
 // Where <site>/vote sends people and what /botinfo's Vote button opens: the
