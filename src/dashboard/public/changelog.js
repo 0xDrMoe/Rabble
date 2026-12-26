@@ -17,6 +17,19 @@
 
 export const CHANGELOG = [
   {
+    version: "3.73.0",
+    date: "2026-12-26",
+    changes: [
+      {
+        title: "Changed",
+        items: [
+          "**Free plan**: more room for custom commands, role panels and stat counters, to better align with Rabble's promise. Pro's limits for custom commands and role panels went up too.",
+          "**Compared to other bots**: a new **Single-purpose bots** section shows bots that do one job Rabble already includes.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.72.0",
     date: "2026-12-26",
     changes: [

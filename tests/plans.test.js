@@ -45,7 +45,7 @@ describe("plan limits", () => {
 
   it("uses the numbers decided for the free plan", () => {
     expect(limitFor(Plan.FREE, "feeds")).toBe(10);
-    expect(limitFor(Plan.FREE, "tags")).toBe(15);
+    expect(limitFor(Plan.FREE, "tags")).toBe(100);
     expect(limitFor(Plan.FREE, "quotes")).toBe(1_000);
     expect(limitFor(Plan.FREE, "autoCloseHours")).toBe(14 * 24);
     expect(limitFor(Plan.FREE, "purgeMessages")).toBe(100);
@@ -62,15 +62,13 @@ describe("plan limits", () => {
     }
     // The free limits from before 3.62.0, for grandfathered servers.
     expect(limitFor(LEGACY_PLAN, "feeds")).toBe(10);
-    expect(limitFor(LEGACY_PLAN, "tags")).toBe(25);
+    expect(limitFor(LEGACY_PLAN, "autoResponders")).toBe(25);
     expect(limitFor(LEGACY_PLAN, "quotes")).toBe(1_000);
     expect(LOWERED_LIMITS).toEqual({
-      tags: [25, 15],
       autoResponders: [25, 10],
       scheduledMessages: [25, 5],
-      rolePanels: [5, 3],
       levelRewards: [10, 5],
-      statCounters: [5, 2],
+      statCounters: [5, 3],
       polls: [5, 3],
       ticketPanels: [5, 2],
     });
@@ -148,10 +146,10 @@ describe("each server's plan", () => {
 
   it("is read by every check, and reads as free when it can't be read", () => {
     expect(planOf(GUILD_ID)).toBe(Plan.FREE);
-    expect(limitOf(GUILD_ID, "tags")).toBe(15);
-    usePlanStore({ plan: (id) => (id === GUILD_ID ? Plan.PRO : Plan.FREE) });
     expect(limitOf(GUILD_ID, "tags")).toBe(100);
-    expect(limitOf(OTHER_ID, "tags")).toBe(15);
+    usePlanStore({ plan: (id) => (id === GUILD_ID ? Plan.PRO : Plan.FREE) });
+    expect(limitOf(GUILD_ID, "tags")).toBe(300);
+    expect(limitOf(OTHER_ID, "tags")).toBe(100);
     expect(planOf(null)).toBe(Plan.FREE);
     usePlanStore({
       plan: () => {
@@ -162,9 +160,9 @@ describe("each server's plan", () => {
   });
 
   it("says Pro raises a limit only to servers without it", () => {
-    expect(proNote("en", OTHER_ID, "tags")).toBe(" Pro raises this to 100.");
-    expect(limitValues("en", OTHER_ID, "tags", { name: "x" })).toEqual({ name: "x", max: 15, note: " Pro raises this to 100." });
-    expect(refusesMore(OTHER_ID, "tags", 16, 0)).toBe(true);
+    expect(proNote("en", OTHER_ID, "tags")).toBe(" Pro raises this to 300.");
+    expect(limitValues("en", OTHER_ID, "tags", { name: "x" })).toEqual({ name: "x", max: 100, note: " Pro raises this to 300." });
+    expect(refusesMore(OTHER_ID, "tags", 101, 0)).toBe(true);
     usePlanStore({ plan: () => Plan.PRO });
     expect(proNote("en", GUILD_ID, "tags")).toBe("");
     expect(refusesMore(GUILD_ID, "tags", 26, 0)).toBe(false);
@@ -175,16 +173,16 @@ describe("each server's plan", () => {
     expect(legacyOf(GUILD_ID)).toBe(true);
     expect(limitPlanOf(GUILD_ID)).toBe(LEGACY_PLAN);
     expect(limitPlanOf(OTHER_ID)).toBe(Plan.FREE);
-    expect(limitOf(GUILD_ID, "tags")).toBe(25);
-    expect(limitOf(OTHER_ID, "tags")).toBe(15);
+    expect(limitOf(GUILD_ID, "autoResponders")).toBe(25);
+    expect(limitOf(OTHER_ID, "autoResponders")).toBe(10);
     expect(limitsOf(GUILD_ID)).toMatchObject({ feeds: 10, ticketPanels: 5, quotes: 1_000 });
-    expect(refusesMore(GUILD_ID, "tags", 25, 0)).toBe(false);
-    expect(refusesMore(GUILD_ID, "tags", 26, 0)).toBe(true);
-    expect(proNote("en", GUILD_ID, "tags")).toBe(" Pro raises this to 100.");
+    expect(refusesMore(GUILD_ID, "autoResponders", 25, 0)).toBe(false);
+    expect(refusesMore(GUILD_ID, "autoResponders", 26, 0)).toBe(true);
+    expect(proNote("en", GUILD_ID, "autoResponders")).toBe(" Pro raises this to 100.");
     // Pro's limits are higher still.
     usePlanStore({ plan: () => Plan.PRO, legacy: () => true });
     expect(limitPlanOf(GUILD_ID)).toBe(Plan.PRO);
-    expect(limitOf(GUILD_ID, "tags")).toBe(100);
+    expect(limitOf(GUILD_ID, "autoResponders")).toBe(100);
     // A store that can't be read takes nothing away and gives nothing.
     usePlanStore({
       plan: () => Plan.FREE,
@@ -217,13 +215,13 @@ describe("plan limits on dashboard settings", () => {
     expect(() => checkPlanLimits(Setting.AUTOMOD, automod(250), { plan: Plan.PRO })).not.toThrow();
     expect(() => checkPlanLimits(Setting.AUTOMOD, automod(251), { plan: Plan.PRO })).toThrow(expect.objectContaining({ key: "api_planLimitPro" }));
     // A grandfathered server adds up to the earlier free limit.
-    expect(() => checkPlanLimits(Setting.TAGS, Array.from({ length: 16 }, () => ({})))).toThrow(InvalidSetting);
-    expect(() => checkPlanLimits(Setting.TAGS, Array.from({ length: 25 }, () => ({})), { plan: LEGACY_PLAN })).not.toThrow();
+    expect(() => checkPlanLimits(Setting.TAGS, Array.from({ length: 101 }, () => ({})))).toThrow(InvalidSetting);
+    expect(() => checkPlanLimits(Setting.TAGS, Array.from({ length: 100 }, () => ({})), { plan: LEGACY_PLAN })).not.toThrow();
     const saved = () => automod(80);
     expect(() => checkPlanLimits(Setting.AUTOMOD, automod(80), { saved })).not.toThrow();
     expect(() => checkPlanLimits(Setting.AUTOMOD, automod(70), { saved })).not.toThrow();
     expect(() => checkPlanLimits(Setting.AUTOMOD, automod(81), { saved })).toThrow(InvalidSetting);
-    expect(() => checkPlanLimits(Setting.TAGS, Array.from({ length: 26 }, () => ({})))).toThrow(InvalidSetting);
+    expect(() => checkPlanLimits(Setting.TAGS, Array.from({ length: 101 }, () => ({})))).toThrow(InvalidSetting);
     expect(() => checkPlanLimits(Setting.TICKET_SUPPORT, { autoCloseHours: 15 * 24 })).toThrow(InvalidSetting);
     expect(() => checkPlanLimits(Setting.TICKET_SUPPORT, { autoCloseHours: 15 * 24 }, { plan: Plan.PRO })).not.toThrow();
   });

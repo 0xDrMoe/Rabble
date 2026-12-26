@@ -13278,7 +13278,52 @@ dialog.appearance::backdrop {
   background: color-mix(in srgb, var(--surface) 80%, transparent);
 }
 
-.pro-sheet .bot-compare-foot {
+.pro-sheet .bot-compare-solo {
+  margin-top: 22px;
+}
+
+.bot-compare-solo h3 {
+  margin: 0 0 4px;
+  font-size: 1rem;
+}
+
+.bot-compare-solo-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 12px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* One bot: its parts share rows across the list, so the last lines line up. */
+.bot-compare-solo-list li {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 5;
+  row-gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.bot-compare-solo-list p {
+  margin: 4px 0;
+}
+
+.bot-compare-solo-ours {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-weight: 600;
+}
+
+.bot-compare-foot {
   margin-bottom: 0;
 }
 

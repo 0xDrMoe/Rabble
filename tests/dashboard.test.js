@@ -2074,7 +2074,7 @@ describe("dashboard", () => {
 
     expect((await write(cookies, "PATCH", `${base}/${id}`, { template: "Members {members}" })).json().counter.template).toBe("Members {members}");
     expect((await write(cookies, "PATCH", `${base}/ffffffff`, { template: "{members}" })).statusCode).toBe(404);
-    expect((await app.inject({ method: "GET", url: base, cookies })).json()).toMatchObject({ max: 2, counters: [{ id, template: "Members {members}" }], presets: { members: expect.any(String) } });
+    expect((await app.inject({ method: "GET", url: base, cookies })).json()).toMatchObject({ max: 3, counters: [{ id, template: "Members {members}" }], presets: { members: expect.any(String) } });
 
     await guildSettings.set(GUILD_ID, Setting.STATS_COUNTERS, [{ id, template: "{members}", channelId: VOICE_ID }]);
     expect((await write(cookies, "DELETE", `${base}/${id}`)).json()).toEqual({ ok: true, channelDeleted: true });
