@@ -9,6 +9,7 @@
 // Owners rename their channel, set a user limit and disconnect people with
 // Discord's own channel menus (they have Manage Channels on it). See voice/tempVoice.js.
 
+import { replyText } from "../messages/replies.js";
 import { ChannelType, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
@@ -126,7 +127,7 @@ export function createVoiceCommand({ guildSettings, store, forcedLanguage }) {
   async function execute(interaction) {
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const answer = async (status, key, values = {}) => {
-      await interaction.reply({ content: translate(language, key, values), allowedMentions: { parse: [] }, flags: MessageFlags.Ephemeral });
+      await interaction.reply({ content: replyText(status, key, translate(language, key, values)), allowedMentions: { parse: [] }, flags: MessageFlags.Ephemeral });
       return result(status, key, values);
     };
     if (!interaction.inCachedGuild()) {

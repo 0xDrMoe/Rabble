@@ -1,3 +1,4 @@
+import { attention, done } from "./helpers/replies.js";
 import { ButtonStyle, ChannelType, ComponentType, MessageFlags, PermissionFlagsBits } from "discord.js";
 import { describe, expect, it, vi } from "vitest";
 import { buildRolePanelCommandData, createRolePanelCommand } from "../src/commands/rolePanel.js";
@@ -447,7 +448,7 @@ describe("/rolepanel", () => {
       const member = fakeMember(USER_ID, 1);
       const got = await pick([PC_ROLE], member);
       expect(got.outcome.key).toBe("rolePanelYouGot");
-      expect(got.said.content).toBe(translate("en", "rolePanelYouGot", { role: mention(PC_ROLE) }));
+      expect(got.said.content).toBe(done(translate("en", "rolePanelYouGot", { role: mention(PC_ROLE) })));
       expect((await pick([PC_ROLE], member)).outcome.key).toBe("rolePanelYouLost");
       expect(member.owned.size).toBe(0);
     });
@@ -458,7 +459,7 @@ describe("/rolepanel", () => {
       const member = fakeMember(USER_ID, 1, [CONSOLE_ROLE]);
       const { outcome, said } = await pick([PC_ROLE], member);
       expect(outcome.key).toBe("rolePanelYouSwapped");
-      expect(said.content).toBe(translate("en", "rolePanelYouSwapped", { role: mention(PC_ROLE), old: mention(CONSOLE_ROLE) }));
+      expect(said.content).toBe(done(translate("en", "rolePanelYouSwapped", { role: mention(PC_ROLE), old: mention(CONSOLE_ROLE) })));
       expect([...member.owned]).toEqual([PC_ROLE]);
     });
 
@@ -495,7 +496,7 @@ describe("/rolepanel", () => {
       await run("delete", { options: { panel: 1 } });
       const gone = await pick([PC_ROLE], member);
       expect(gone.outcome.key).toBe("rolePanelMenuGone");
-      expect(gone.said.content).toBe(translate("en", "rolePanelMenuGone"));
+      expect(gone.said.content).toBe(attention(translate("en", "rolePanelMenuGone")));
       expect(member.roles.add).not.toHaveBeenCalled();
     });
 
@@ -523,7 +524,7 @@ describe("/rolepanel", () => {
       const { pick, ids } = await withMenu("toggle", { withConfirmations: true });
       const member = fakeMember(USER_ID, 1, [PC_ROLE, CONSOLE_ROLE]);
       const one = await pick([PC_ROLE], member);
-      expect(one.said.content).toBe(translate("en", "roleConfirmRemove", { role: mention(PC_ROLE), old: "" }));
+      expect(one.said.content).toBe(done(translate("en", "roleConfirmRemove", { role: mention(PC_ROLE), old: "" })));
       expect(ids(one.said)[0]).toBe(confirmId(1, PC_ROLE, "remove"));
       const two = await pick([PC_ROLE, CONSOLE_ROLE], member);
       expect(two.said.content).toBe([translate("en", "roleConfirmMenu"), `Remove: ${mention(PC_ROLE, CONSOLE_ROLE)}`].join("\n"));
@@ -538,7 +539,7 @@ describe("/rolepanel", () => {
       await run("remove", { options: { panel: 1, role: CONSOLE_ROLE } });
       const stale = await press(confirm, member);
       expect(stale.outcome).toMatchObject({ status: Status.REFUSED, key: "rolePanelMenuStale" });
-      expect(stale.update).toMatchObject({ content: translate("en", "rolePanelMenuStale"), components: [] });
+      expect(stale.update).toMatchObject({ content: attention(translate("en", "rolePanelMenuStale")), components: [] });
 
       const again = menuConfirmId(panels()[0], { add: [PC_ROLE, EVENTS_ROLE], remove: [] });
       guildSettings.set(GUILD_ID, Setting.ROLE_PANELS, [{ ...panels()[0], mode: "unique" }]);
@@ -914,7 +915,7 @@ describe("/rolepanel setup", () => {
     const editor = setupEditor();
     const { interaction, outcome } = await editor.open(7);
     expect(outcome).toMatchObject({ status: Status.REFUSED, key: "rolePanelNotFound" });
-    expect(interaction.reply).toHaveBeenCalledWith(expect.objectContaining({ content: translate("en", "rolePanelNotFound") }));
+    expect(interaction.reply).toHaveBeenCalledWith(expect.objectContaining({ content: attention(translate("en", "rolePanelNotFound"))}));
   });
 
   it("closes for anyone else, and after 30 idle minutes", async () => {
@@ -922,7 +923,7 @@ describe("/rolepanel setup", () => {
     const editor = setupEditor();
     await editor.open();
     const stranger = await editor.click("vadd", { userId: USER_ID });
-    expect(stranger.interaction.update).toHaveBeenCalledWith(expect.objectContaining({ content: translate("en", "rolePanelWizardExpired") }));
+    expect(stranger.interaction.update).toHaveBeenCalledWith(expect.objectContaining({ content: attention(translate("en", "rolePanelWizardExpired"))}));
     // The command's own clock isn't injectable, so check the wizard directly.
     const wizard = createRolePanelWizard({
       guildSettings: new GuildSettings(),
@@ -938,6 +939,6 @@ describe("/rolepanel setup", () => {
     time += SESSION_IDLE_MS + 1;
     const late = fakeEditorInteraction(editor.guild, { customId: id });
     await wizard.handle(late);
-    expect(late.update).toHaveBeenCalledWith(expect.objectContaining({ content: translate("en", "rolePanelWizardExpired") }));
+    expect(late.update).toHaveBeenCalledWith(expect.objectContaining({ content: attention(translate("en", "rolePanelWizardExpired"))}));
   });
 });

@@ -7,6 +7,8 @@
 // restart. Clicks that race each other are settled in memory (`claiming`)
 // before anything is awaited, so only one person can win.
 
+import { Status } from "../logs/actionLog.js";
+import { replyText } from "../messages/replies.js";
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags } from "discord.js";
 import { translate } from "../i18n/i18n.js";
 
@@ -59,7 +61,7 @@ export function createDropClaimer({ language, logger, now = Date.now }) {
   return async function handleDropButton(interaction) {
     const lang = language(interaction);
     const reply = (key, values = {}) =>
-      interaction.reply({ content: translate(lang, key, values), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+      interaction.reply({ content: replyText(Status.REFUSED, key, translate(lang, key, values)), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
     const drop = parseDropButton(interaction.customId);
     const message = interaction.message;
     if (!drop || !interaction.inCachedGuild() || !message) {

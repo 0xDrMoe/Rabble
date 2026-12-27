@@ -1,6 +1,7 @@
 // Countries or regions, hidden places and members removing their own role
 // (countries/options.js and the commands and buttons that follow it).
 
+import { attention, denied, done } from "./helpers/replies.js";
 import { MessageFlags } from "discord.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createCountryCommand } from "../src/commands/country.js";
@@ -177,14 +178,14 @@ describe("picking with server options", () => {
     const click = fakeInteraction(`${PickerId.CONTINENT}north-america`);
     const outcome = await run(click);
     expect(click.deferReply).toHaveBeenCalledWith({ flags: MessageFlags.Ephemeral });
-    expect(lastEdit(click).content).toBe(translate("en", "regionAssigned", { country: "North America" }));
+    expect(lastEdit(click).content).toBe(done(translate("en", "regionAssigned", { country: "North America" })));
     expect(outcome.status).toBe(Status.SUCCESS);
     expect(memberRoles()).toEqual(["North America"]);
 
     // One region only.
     const again = fakeInteraction(`${PickerId.CONTINENT}europe`);
     expect((await run(again)).status).toBe(Status.REFUSED);
-    expect(again.reply.mock.calls[0][0].content).toBe(translate("en", "regionLocked", { country: "North America" }));
+    expect(again.reply.mock.calls[0][0].content).toBe(attention(translate("en", "regionLocked", { country: "North America" })));
   });
 
   it("asks before giving a region when confirmations are on", async () => {
@@ -223,7 +224,7 @@ describe("picking with server options", () => {
 
     const viaCommand = slash("Germany");
     expect((await command.execute(viaCommand)).status).toBe(Status.REFUSED);
-    expect(lastEdit(viaCommand).content).toBe(translate("en", "placeNotOffered", { country: "Germany" }));
+    expect(lastEdit(viaCommand).content).toBe(attention(translate("en", "placeNotOffered", { country: "Germany" })));
     expect(server.roles).toEqual([]);
   });
 
@@ -235,7 +236,7 @@ describe("picking with server options", () => {
 
     const wrong = slash("Germany");
     await command.execute(wrong);
-    expect(lastEdit(wrong).content).toBe(translate("en", "invalidRegion"));
+    expect(lastEdit(wrong).content).toBe(attention(translate("en", "invalidRegion")));
 
     const respond = vi.fn(async () => {});
     await command.autocomplete({ guildId: GUILD_ID, options: { getFocused: () => "" }, respond });
@@ -246,7 +247,7 @@ describe("picking with server options", () => {
     it("is refused unless the server allows it", async () => {
       const remove = fakeInteraction(PickerId.REMOVE);
       expect((await run(remove)).status).toBe(Status.REFUSED);
-      expect(lastEdit(remove).content).toBe(translate("en", "selfRemoveOff"));
+      expect(lastEdit(remove).content).toBe(attention(translate("en", "selfRemoveOff")));
     });
 
     it("removes the member's own country role so they can pick again", async () => {
@@ -258,13 +259,13 @@ describe("picking with server options", () => {
       const locked = fakeInteraction(PickerId.BUTTON);
       await run(locked);
       const reply = locked.reply.mock.calls[0][0];
-      expect(reply.content).toBe(translate("en", "placeLockedRemovable", { country: "Canada" }));
+      expect(reply.content).toBe(attention(translate("en", "placeLockedRemovable", { country: "Canada" })));
       expect(idsOf(reply.components)).toEqual([PickerId.REMOVE]);
 
       const remove = fakeInteraction(PickerId.REMOVE);
       const outcome = await run(remove);
       expect(remove.deferReply).toHaveBeenCalledWith({ flags: MessageFlags.Ephemeral });
-      expect(lastEdit(remove).content).toBe(translate("en", "selfRemoved", { country: "Canada" }));
+      expect(lastEdit(remove).content).toBe(done(translate("en", "selfRemoved", { country: "Canada" })));
       expect(outcome.status).toBe(Status.SUCCESS);
       expect(memberRoles()).toEqual([]);
 
@@ -293,7 +294,7 @@ describe("picking with server options", () => {
       guildSettings.set(GUILD_ID, Setting.COUNTRY_ROLES, { memberRemove: true });
       const remove = fakeInteraction(PickerId.REMOVE);
       expect((await run(remove)).status).toBe(Status.REFUSED);
-      expect(lastEdit(remove).content).toBe(translate("en", "selfNothingToRemove"));
+      expect(lastEdit(remove).content).toBe(attention(translate("en", "selfNothingToRemove")));
     });
   });
 });
@@ -340,6 +341,6 @@ describe("/country-staff with server options", () => {
     guildSettings.set(GUILD_ID, Setting.COUNTRY_ROLES, { hidden: ["FR"] });
     const interaction = staffInteraction("set", "France");
     expect((await command.execute(interaction)).status).toBe(Status.REFUSED);
-    expect(interaction.reply.mock.calls[0][0].content).toBe(translate("en", "placeNotOffered", { country: "France" }));
+    expect(interaction.reply.mock.calls[0][0].content).toBe(attention(translate("en", "placeNotOffered", { country: "France" })));
   });
 });

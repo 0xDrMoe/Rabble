@@ -1,3 +1,4 @@
+import { attention, denied, done } from "./helpers/replies.js";
 import { ApplicationCommandOptionType, ChannelType, MessageFlags, PermissionFlagsBits } from "discord.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSettingsCommand } from "../src/commands/settings.js";
@@ -118,7 +119,7 @@ describe("/settings", () => {
 
     expect(guildSettings.get(GUILD_ID, Setting.STAFF_ROLES)).toEqual([ROLE_ID]);
     expect(interaction.reply).toHaveBeenCalledWith(
-      privateReply(`Members with the <@&${ROLE_ID}> role can now use /country-staff.`),
+      privateReply(done(`Members with the <@&${ROLE_ID}> role can now use /country-staff.`)),
     );
   });
 
@@ -135,7 +136,7 @@ describe("/settings", () => {
 
     const again = fakeInteraction("staff-role", { roleId: roles[1] });
     expect(await command.execute(again)).toMatchObject({ status: Status.SUCCESS, key: "settingsStaffRoleRemoved" });
-    expect(again.reply).toHaveBeenCalledWith(privateReply(`<@&${roles[1]}> is no longer a staff role.`));
+    expect(again.reply).toHaveBeenCalledWith(privateReply(done(`<@&${roles[1]}> is no longer a staff role.`)));
     expect(guildSettings.get(GUILD_ID, Setting.STAFF_ROLES)).toEqual([roles[0], ...roles.slice(2)]);
   });
 
@@ -150,7 +151,7 @@ describe("/settings", () => {
     await command.execute(interaction);
 
     expect(guildSettings.get(GUILD_ID, Setting.STAFF_ROLES)).toBeUndefined();
-    expect(interaction.reply).toHaveBeenCalledWith(privateReply(translate("en", "settingsStaffRoleEveryone")));
+    expect(interaction.reply).toHaveBeenCalledWith(privateReply(attention(translate("en", "settingsStaffRoleEveryone"))));
   });
 
   it("sets the /country channel", async () => {
@@ -234,7 +235,7 @@ describe("/settings", () => {
     await command.execute(interaction);
 
     expect(guildSettings.get(GUILD_ID, setting)).toBeUndefined();
-    expect(interaction.reply).toHaveBeenCalledWith(privateReply(translate("en", messageKey)));
+    expect(interaction.reply).toHaveBeenCalledWith(privateReply(done(translate("en", messageKey))));
   });
 
   it("shows the current settings", async () => {
@@ -288,7 +289,7 @@ describe("/settings", () => {
     await command.execute(interaction);
     expect(guildSettings.get(GUILD_ID, Setting.MOD_ROLES)).toEqual([ROLE_ID]);
     expect(interaction.reply).toHaveBeenCalledWith(
-      privateReply(`Members with the <@&${ROLE_ID}> role can now use the moderation commands.`),
+      privateReply(done(`Members with the <@&${ROLE_ID}> role can now use the moderation commands.`)),
     );
 
     const everyone = fakeInteraction("mod-role", { roleId: GUILD_ID });
@@ -312,12 +313,12 @@ describe("/settings", () => {
     expect(outcome).toMatchObject({ status: Status.REFUSED, key: "settingsNoPermission" });
 
     expect(guildSettings.get(GUILD_ID, Setting.STAFF_ROLES)).toBeUndefined();
-    expect(interaction.reply).toHaveBeenCalledWith(privateReply(translate("en", "settingsNoPermission")));
+    expect(interaction.reply).toHaveBeenCalledWith(privateReply(denied(translate("en", "settingsNoPermission"))));
   });
 
   it("replies in the admin's language", async () => {
     const interaction = fakeInteraction("clear", { setting: Setting.COUNTRY_CHANNEL, locale: "de" });
     await command.execute(interaction);
-    expect(interaction.reply).toHaveBeenCalledWith(privateReply(translate("de", "settingsCountryChannelCleared")));
+    expect(interaction.reply).toHaveBeenCalledWith(privateReply(done(translate("de", "settingsCountryChannelCleared"))));
   });
 });

@@ -1,3 +1,4 @@
+import { attention, failed } from "./helpers/replies.js";
 import { Collection, MessageFlags, PermissionFlagsBits, PermissionsBitField, RESTJSONErrorCodes, SlashCommandBuilder } from "discord.js";
 import { describe, expect, it, vi } from "vitest";
 import { translate } from "../src/i18n/i18n.js";
@@ -30,7 +31,7 @@ const failing = (error) => vi.fn(async () => Promise.reject(error));
 const errorMessage = translate("en", "unexpected");
 // A crash reply ends with its reference code, e.g. `E-7F3A9C`.
 const crashMessage = (language = "en") =>
-  expect.stringMatching(new RegExp(`^${translate(language, "unexpectedRef", { ref: "REF" }).replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace("REF", "E-[0-9A-F]{6}")}$`));
+  expect.stringMatching(new RegExp(`^❌ ${translate(language, "unexpectedRef", { ref: "REF" }).replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace("REF", "E-[0-9A-F]{6}")}$`));
 
 describe("interaction handler", () => {
   it("runs the matching command", async () => {
@@ -49,7 +50,7 @@ describe("interaction handler", () => {
   it("edits the reply when a command crashes after acknowledging", async () => {
     const interaction = fakeCommandInteraction("country", { deferred: true });
     await handlerFor({ execute: failing(new Error("boom")) })(interaction);
-    expect(interaction.editReply).toHaveBeenCalledWith({ content: crashMessage() });
+    expect(interaction.editReply).toHaveBeenCalledWith({ content: crashMessage()});
     expect(interaction.reply).not.toHaveBeenCalled();
   });
 
@@ -99,7 +100,7 @@ describe("interaction handler", () => {
       await handlerFor(ban({ execute }))(interaction);
       expect(execute).not.toHaveBeenCalled();
       expect(interaction.reply).toHaveBeenCalledWith(
-        expect.objectContaining({ content: translate("en", "commandNoPermission", { command: "country" }), flags: MessageFlags.Ephemeral }),
+        expect.objectContaining({ content: attention(translate("en", "commandNoPermission", { command: "country" })), flags: MessageFlags.Ephemeral }),
       );
     });
 
@@ -158,7 +159,7 @@ describe("interaction handler", () => {
       const { handler, execute, actionLog, interaction } = await setup({ disabled: true });
       await handler(interaction);
       expect(execute).not.toHaveBeenCalled();
-      expect(interaction.reply).toHaveBeenCalledWith(expect.objectContaining({ content: translate("en", "commandRuleDisabled", { command: "ban" }), flags: MessageFlags.Ephemeral }));
+      expect(interaction.reply).toHaveBeenCalledWith(expect.objectContaining({ content: attention(translate("en", "commandRuleDisabled", { command: "ban" })), flags: MessageFlags.Ephemeral }));
       expect(actionLog.logCommand).toHaveBeenCalledWith(interaction, expect.objectContaining({ status: Status.REFUSED, key: "commandRuleDisabled" }));
     });
 
@@ -292,7 +293,7 @@ describe("interaction handler", () => {
     it("answers buttons the bot doesn't know", async () => {
       const interaction = fakeButtonInteraction("gone:button");
       await withButton(vi.fn())(interaction);
-      expect(interaction.reply).toHaveBeenCalledWith({ content: errorMessage, flags: MessageFlags.Ephemeral });
+      expect(interaction.reply).toHaveBeenCalledWith({ content: failed(errorMessage), flags: MessageFlags.Ephemeral });
     });
   });
 
@@ -307,7 +308,7 @@ describe("interaction handler", () => {
     await handler(eleventh);
     expect(execute).toHaveBeenCalledTimes(10);
     expect(eleventh.reply).toHaveBeenCalledWith({
-      content: translate("en", "slowDown", { seconds: 10 }),
+      content: attention(translate("en", "slowDown", { seconds: 10 })),
       flags: MessageFlags.Ephemeral,
       allowedMentions: { parse: [] },
     });

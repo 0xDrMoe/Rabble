@@ -16,6 +16,7 @@
 //
 // /levels needs Manage Server. Members earn XP by chatting (leveling/leveling.js).
 
+import { replyText } from "../messages/replies.js";
 import { AttachmentBuilder, ChannelType, EmbedBuilder, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
 import { limitValues, planOf, refusesMore, supporterBadgeOf } from "../plans/plans.js";
@@ -189,7 +190,7 @@ export function createLevelCommands({ levels, leveling, guildSettings, forcedLan
     const text = (key, values) => translate(language, key, values);
     const number = (value) => new Intl.NumberFormat(language).format(value);
     const answer = async (status, key, values = {}) => {
-      const payload = { content: text(key, values), allowedMentions: { parse: [] } };
+      const payload = { content: replyText(status, key, text(key, values)), allowedMentions: { parse: [] } };
       if (interaction.deferred || interaction.replied) {
         await interaction.editReply(payload);
       } else {

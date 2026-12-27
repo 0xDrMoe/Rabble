@@ -1,3 +1,4 @@
+import { attention, done, failed } from "./helpers/replies.js";
 import { ApplicationCommandOptionType, InteractionContextType, MessageFlags, RESTJSONErrorCodes } from "discord.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MAX_SUGGESTIONS, createCountryCommand } from "../src/commands/country.js";
@@ -98,7 +99,7 @@ describe("/country", () => {
     expect(outcome).toEqual({ status: Status.SUCCESS, key: "assigned", values: { country: "Canada" } });
 
     expect(interaction.deferReply).toHaveBeenCalledWith({ flags: MessageFlags.Ephemeral });
-    expect(interaction.editReply).toHaveBeenCalledWith({ content: "Your country role has been set to Canada." });
+    expect(interaction.editReply).toHaveBeenCalledWith({ content: done("Your country role has been set to Canada.")});
     expect(server.roles.map((role) => role.name)).toEqual(["Canada"]);
     expect(server.rolesByUser.get(USER_ID).size).toBe(1);
   });
@@ -110,7 +111,7 @@ describe("/country", () => {
 
     await makeCommand().execute(interaction);
 
-    expect(interaction.editReply).toHaveBeenCalledWith({ content: "You already have the Canada role." });
+    expect(interaction.editReply).toHaveBeenCalledWith({ content: attention("You already have the Canada role.")});
   });
 
   it("won't let members pick a second country, and points them to staff", async () => {
@@ -120,7 +121,7 @@ describe("/country", () => {
 
     const outcome = await makeCommand().execute(interaction);
 
-    expect(interaction.editReply).toHaveBeenCalledWith({ content: translate("en", "countryLocked", { country: "Japan" }) });
+    expect(interaction.editReply).toHaveBeenCalledWith({ content: attention(translate("en", "countryLocked", { country: "Japan" }))});
     expect(outcome).toMatchObject({ status: Status.REFUSED, key: "countryLocked" });
     expect(server.createRole).not.toHaveBeenCalled();
     expect([...server.rolesByUser.get(USER_ID)]).toEqual([japanRole.id]);
@@ -132,7 +133,7 @@ describe("/country", () => {
 
     const outcome = await makeCommand().execute(interaction);
 
-    expect(interaction.editReply).toHaveBeenCalledWith({ content: translate("en", "invalidCountry") });
+    expect(interaction.editReply).toHaveBeenCalledWith({ content: attention(translate("en", "invalidCountry"))});
     expect(outcome).toMatchObject({ status: Status.REFUSED, key: "invalidCountry" });
     expect(giveCountryRole).not.toHaveBeenCalled();
     expect(server.createRole).not.toHaveBeenCalled();
@@ -143,7 +144,7 @@ describe("/country", () => {
     await makeCommand().execute(interaction);
 
     expect(interaction.reply).toHaveBeenCalledWith({
-      content: translate("en", "guildOnly"),
+      content: attention(translate("en", "guildOnly")),
       flags: MessageFlags.Ephemeral,
     });
     expect(interaction.deferReply).not.toHaveBeenCalled();
@@ -153,7 +154,7 @@ describe("/country", () => {
     server.canManageRoles = false;
     const interaction = fakeCommandInteraction("Canada");
     await makeCommand().execute(interaction);
-    expect(interaction.editReply).toHaveBeenCalledWith({ content: translate("en", "missingPermissions") });
+    expect(interaction.editReply).toHaveBeenCalledWith({ content: failed(translate("en", "missingPermissions"))});
   });
 
   it("explains role hierarchy problems", async () => {
@@ -161,7 +162,7 @@ describe("/country", () => {
     const interaction = fakeCommandInteraction("Canada");
     await makeCommand().execute(interaction);
     expect(interaction.editReply).toHaveBeenCalledWith({
-      content: translate("en", "hierarchy", { country: "Canada" }),
+      content: failed(translate("en", "hierarchy", { country: "Canada" })),
     });
   });
 
@@ -178,7 +179,7 @@ describe("/country", () => {
     await command.execute(interaction);
 
     expect(interaction.editReply).toHaveBeenCalledWith({
-      content: translate("en", "createdButNotAssigned", { country: "Canada" }),
+      content: failed(translate("en", "createdButNotAssigned", { country: "Canada" })),
     });
   });
 
@@ -195,13 +196,13 @@ describe("/country", () => {
     it("works in the channel the admin chose", async () => {
       const interaction = fakeCommandInteraction("Canada", { channelId: ALLOWED });
       await makeCommand({ guildSettings }).execute(interaction);
-      expect(interaction.editReply).toHaveBeenCalledWith({ content: "Your country role has been set to Canada." });
+      expect(interaction.editReply).toHaveBeenCalledWith({ content: done("Your country role has been set to Canada.")});
     });
 
     it("works in a thread inside the chosen channel", async () => {
       const interaction = fakeCommandInteraction("Canada", { channelId: OTHER, channel: { parentId: ALLOWED } });
       await makeCommand({ guildSettings }).execute(interaction);
-      expect(interaction.editReply).toHaveBeenCalledWith({ content: "Your country role has been set to Canada." });
+      expect(interaction.editReply).toHaveBeenCalledWith({ content: done("Your country role has been set to Canada.")});
     });
 
     it("points members to the chosen channel and changes no roles anywhere else", async () => {
@@ -209,7 +210,7 @@ describe("/country", () => {
       await makeCommand({ guildSettings }).execute(interaction);
 
       expect(interaction.reply).toHaveBeenCalledWith({
-        content: `This command can only be used in <#${ALLOWED}>.`,
+        content: attention(`This command can only be used in <#${ALLOWED}>.`),
         flags: MessageFlags.Ephemeral,
       });
       expect(interaction.deferReply).not.toHaveBeenCalled();
@@ -219,7 +220,7 @@ describe("/country", () => {
     it("works in every channel when no channel is chosen", async () => {
       const interaction = fakeCommandInteraction("Canada", { channelId: OTHER });
       await makeCommand({ guildSettings: new GuildSettings() }).execute(interaction);
-      expect(interaction.editReply).toHaveBeenCalledWith({ content: "Your country role has been set to Canada." });
+      expect(interaction.editReply).toHaveBeenCalledWith({ content: done("Your country role has been set to Canada.")});
     });
   });
 
@@ -234,13 +235,13 @@ describe("/country", () => {
     ])("replies in the user's Discord language (%s)", async (locale, expected) => {
       const interaction = fakeCommandInteraction("Canada", { locale });
       await makeCommand().execute(interaction);
-      expect(interaction.editReply).toHaveBeenCalledWith({ content: expected });
+      expect(interaction.editReply).toHaveBeenCalledWith({ content: done(expected)});
     });
 
     it("uses BOT_LANGUAGE for everyone when it is set", async () => {
       const interaction = fakeCommandInteraction("Atlantis", { locale: "de" });
       await makeCommand({ forcedLanguage: "ar" }).execute(interaction);
-      expect(interaction.editReply).toHaveBeenCalledWith({ content: translate("ar", "invalidCountry") });
+      expect(interaction.editReply).toHaveBeenCalledWith({ content: attention(translate("ar", "invalidCountry"))});
     });
   });
 });

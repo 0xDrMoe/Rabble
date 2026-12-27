@@ -8,6 +8,7 @@
 // with requests on their behalf. Forms (modals) aren't counted: they follow a
 // button that already was.
 
+import { replyText } from "./messages/replies.js";
 import { MessageFlags, PermissionFlagsBits } from "discord.js";
 import { pickLanguage, translate } from "./i18n/i18n.js";
 import { noActionLog, result, Status } from "./logs/actionLog.js";
@@ -42,7 +43,7 @@ export function createInteractionHandler({ commands, logger, forcedLanguage, act
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const seconds = Math.max(1, Math.ceil(perUser.waitTime(interaction.user.id) / 1000));
     await interaction
-      .reply({ content: translate(language, "slowDown", { seconds }), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } })
+      .reply({ content: replyText(Status.REFUSED, "slowDown", translate(language, "slowDown", { seconds })), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } })
       .catch(() => {});
     return true;
   }
@@ -135,7 +136,7 @@ export function createInteractionHandler({ commands, logger, forcedLanguage, act
     if (verdict.refusal) {
       const language = pickLanguage(interaction.locale, forcedLanguage);
       await interaction
-        .reply({ content: translate(language, verdict.refusal, verdict.values), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } })
+        .reply({ content: replyText(Status.REFUSED, verdict.refusal, translate(language, verdict.refusal, verdict.values)), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } })
         .catch((error) => logger.warn("Couldn't tell someone a command is limited here", { error }));
       await actionLog.logCommand(interaction, result(Status.REFUSED, verdict.refusal, verdict.values));
       return;
@@ -234,7 +235,7 @@ export function createInteractionHandler({ commands, logger, forcedLanguage, act
   // With a reference, the message gives it so staff can find the log line.
   async function sendErrorReply(interaction, ref = null) {
     const language = pickLanguage(interaction.locale, forcedLanguage);
-    const content = ref ? translate(language, "unexpectedRef", { ref }) : translate(language, "unexpected");
+    const content = replyText(Status.ERROR, "unexpected", ref ? translate(language, "unexpectedRef", { ref }) : translate(language, "unexpected"));
     try {
       if (interaction.deferred || interaction.replied) {
         await interaction.editReply({ content });

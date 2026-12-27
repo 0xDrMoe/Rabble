@@ -12,6 +12,7 @@
 // Needs Manage Roles. Roles with moderator or admin permissions, managed roles
 // and roles above the bot or the admin can't go on a panel.
 
+import { replyText } from "../messages/replies.js";
 import {
   ChannelType,
   InteractionContextType,
@@ -155,7 +156,8 @@ export function createRolePanelCommand({ guildSettings, logger, forcedLanguage, 
     const text = (key, values) => translate(language, key, values);
     // `tipKey` adds a second line to the reply (not to the log entry).
     const answer = async (status, key, values = {}, tipKey = null) => {
-      const content = tipKey ? `${text(key, values)}\n${text(tipKey)}` : text(key, values);
+      const main = replyText(status, key, text(key, values));
+      const content = tipKey ? `${main}\n${text(tipKey)}` : main;
       const payload = { content, allowedMentions: { parse: [] } };
       if (interaction.deferred || interaction.replied) {
         await interaction.editReply(payload);
@@ -348,7 +350,7 @@ export function createRolePanelCommand({ guildSettings, logger, forcedLanguage, 
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const reply = async (status, key, values = {}, components = []) => {
       await interaction.reply({
-        content: translate(language, key, values),
+        content: replyText(status, key, translate(language, key, values)),
         components,
         flags: MessageFlags.Ephemeral,
         allowedMentions: { parse: [] },
@@ -393,7 +395,7 @@ export function createRolePanelCommand({ guildSettings, logger, forcedLanguage, 
   async function handleConfirm(interaction) {
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const answer = async (status, key, values = {}, components = []) => {
-      await interaction.update({ content: translate(language, key, values), components, allowedMentions: { parse: [] } });
+      await interaction.update({ content: replyText(status, key, translate(language, key, values)), components, allowedMentions: { parse: [] } });
       return result(status, key, values);
     };
     const parsed = parseConfirmId(interaction.customId);
@@ -458,7 +460,7 @@ export function createRolePanelCommand({ guildSettings, logger, forcedLanguage, 
     // Puts the panel's message back as it is, which clears the member's selection.
     const shown = interaction.message?.components ?? [];
     await (shown.length > 0 ? interaction.update({ components: shown }) : interaction.deferUpdate());
-    const say = async (status, key, values = {}, { content = translate(language, key, values), components = [] } = {}) => {
+    const say = async (status, key, values = {}, { content = replyText(status, key, translate(language, key, values)), components = [] } = {}) => {
       await interaction.followUp({ content, components, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
       return result(status, key, values);
     };
@@ -532,7 +534,7 @@ export function createRolePanelCommand({ guildSettings, logger, forcedLanguage, 
   // removed, whatever the member's roles are by now.
   async function handleMenuConfirm(interaction) {
     const language = pickLanguage(interaction.locale, forcedLanguage);
-    const answer = async (status, key, values = {}, { content = translate(language, key, values), components = [] } = {}) => {
+    const answer = async (status, key, values = {}, { content = replyText(status, key, translate(language, key, values)), components = [] } = {}) => {
       await interaction.update({ content, components, allowedMentions: { parse: [] } });
       return result(status, key, values);
     };

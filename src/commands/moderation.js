@@ -17,6 +17,7 @@
 // Every action gets a numbered case, is posted in the mod-log channel, and the
 // member is DMed when possible. Replies are private; the mod log is the record.
 
+import { replyText } from "../messages/replies.js";
 import {
   InteractionContextType,
   MessageFlags,
@@ -273,7 +274,7 @@ export function createModerationRunner({ guildSettings, moderation, forcedLangua
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const text = (key, values) => translate(language, key, values);
     const answer = async (status, key, values = {}) => {
-      const payload = { content: text(key, values), allowedMentions: { parse: [] } };
+      const payload = { content: replyText(status, key, text(key, values)), allowedMentions: { parse: [] } };
       if (interaction.deferred || interaction.replied) {
         await interaction.editReply(payload);
       } else {

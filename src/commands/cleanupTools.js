@@ -15,6 +15,7 @@
 // bot setting that pointed at the old channel moves to the copy
 // (moderation/channelReset.js). Needs Manage Channels, for the member and the bot.
 
+import { replyText } from "../messages/replies.js";
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { randomBytes } from "node:crypto";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
@@ -121,7 +122,7 @@ export function createCleanupCommands({ guildSettings, moderation, modLog = noMo
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const text = (key, values) => translate(language, key, values);
     const answer = async (status, key, values = {}) => {
-      const payload = { content: text(key, values), components: [], allowedMentions: { parse: [] } };
+      const payload = { content: replyText(status, key, text(key, values)), components: [], allowedMentions: { parse: [] } };
       if (interaction.isButton?.()) {
         await (interaction.deferred || interaction.replied ? interaction.editReply(payload) : interaction.update(payload));
       } else if (interaction.deferred || interaction.replied) {
@@ -263,7 +264,7 @@ export function createCleanupCommands({ guildSettings, moderation, modLog = noMo
     const reason = interaction.options.getString("reason")?.trim() || "";
     const token = pending.add({ guildId: guild.id, userId: interaction.user.id, channelId: channel.id, reason });
     await interaction.reply({
-      content: text("nukeConfirm", { channel: `<#${channel.id}>` }),
+      content: replyText(Status.SUCCESS, "nukeConfirm", text("nukeConfirm", { channel: `<#${channel.id}>` })),
       components: [confirmRow(NUKE_PREFIX, token, language, "nukeConfirmButton")],
       flags: MessageFlags.Ephemeral,
       allowedMentions: { parse: [] },
@@ -317,7 +318,7 @@ export function createCleanupCommands({ guildSettings, moderation, modLog = noMo
       }
       return answer(Status.FAILED, "nukeBotNoPermission", { channel: `<#${channel.id}>` });
     }
-    await interaction.editReply({ content: text("nukeDone", { channel: `<#${copy.id}>` }), components: [] }).catch(() => {});
+    await interaction.editReply({ content: replyText(Status.SUCCESS, "nukeDone", text("nukeDone", { channel: `<#${copy.id}>` })), components: [] }).catch(() => {});
     return result(Status.SUCCESS, "nukeDone", { channel: `<#${copy.id}>` });
   }
 

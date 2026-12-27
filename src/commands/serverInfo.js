@@ -6,6 +6,7 @@
 // dashboard's Branding page. Nothing is fetched from Discord: everything comes
 // from the cache, so it answers instantly even on big servers.
 
+import { replyText } from "../messages/replies.js";
 import { ChannelType, InteractionContextType, MessageFlags, SlashCommandBuilder } from "discord.js";
 import { accentColor, brandFooter } from "../branding/branding.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
@@ -134,7 +135,7 @@ export function createServerInfoCommand({ guildSettings, forcedLanguage }) {
   async function execute(interaction) {
     const language = pickLanguage(interaction.locale, forcedLanguage);
     if (!interaction.inCachedGuild()) {
-      await interaction.reply({ content: translate(language, "guildOnly"), flags: MessageFlags.Ephemeral });
+      await interaction.reply({ content: replyText(Status.REFUSED, "guildOnly", translate(language, "guildOnly")), flags: MessageFlags.Ephemeral });
       return result(Status.REFUSED, "guildOnly");
     }
     const guild = interaction.guild;

@@ -6,6 +6,7 @@
 // button under the bot's reply; that choice is saved in data/bot.db, table
 // role_confirm_prefs, and forgotten when they leave the server.
 
+import { replyText } from "../messages/replies.js";
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
@@ -83,7 +84,7 @@ export function createRoleConfirmations({ guildSettings, store, forcedLanguage }
   async function setOwn(interaction, enabled) {
     const language = pickLanguage(interaction.locale, forcedLanguage);
     if (!interaction.inGuild()) {
-      await interaction.reply({ content: translate(language, "guildOnly"), flags: MessageFlags.Ephemeral });
+      await interaction.reply({ content: replyText(Status.REFUSED, "guildOnly", translate(language, "guildOnly")), flags: MessageFlags.Ephemeral });
       return result(Status.REFUSED, "guildOnly");
     }
     store.set(interaction.guildId, interaction.user.id, enabled);

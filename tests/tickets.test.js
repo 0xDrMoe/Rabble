@@ -1,3 +1,4 @@
+import { done } from "./helpers/replies.js";
 import { ChannelType, ComponentType, MessageFlags, PermissionFlagsBits } from "discord.js";
 import { describe, expect, it, vi } from "vitest";
 import { buildTicketsCommandData, CLOSE_REQUEST_PREFIX, createTicketsCommand, OPEN_GRACE_MS } from "../src/commands/tickets.js";
@@ -522,7 +523,7 @@ describe("tickets", () => {
       await t.postPanel();
       const blocked = block(t, { reason: "Opens joke tickets" });
       expect(await t.command.execute(blocked)).toMatchObject({ status: "success", key: "ticketBlockDone" });
-      expect(t.lastText(blocked)).toBe(`<@${MEMBER_ID}> can no longer open tickets. Undo it with \`/tickets unblock\`.`);
+      expect(t.lastText(blocked)).toBe(done(`<@${MEMBER_ID}> can no longer open tickets. Undo it with \`/tickets unblock\`.`));
       expect(t.tickets.blockOf(GUILD_ID, MEMBER_ID)).toMatchObject({ moderatorId: ADMIN_ID, reason: "Opens joke tickets" });
 
       // The button says so without opening the form, and a form sent anyway is refused too.

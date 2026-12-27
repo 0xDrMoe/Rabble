@@ -10,6 +10,7 @@
 // messages, so they can be edited there later with every option (author,
 // fields, thumbnail, text above the embed). Editing here keeps those parts.
 
+import { replyText } from "../messages/replies.js";
 import {
   ChannelType,
   ColorPickerBuilder,
@@ -145,7 +146,7 @@ export function createEmbedCommand({ guildSettings, forcedLanguage, sentMessages
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const text = (key, values) => translate(language, key, values);
     const answer = async (status, key, values = {}) => {
-      const payload = { content: text(key, values), allowedMentions: { parse: [] } };
+      const payload = { content: replyText(status, key, text(key, values)), allowedMentions: { parse: [] } };
       await (interaction.deferred || interaction.replied ? interaction.editReply(payload) : interaction.reply({ ...payload, flags: MessageFlags.Ephemeral }));
       return result(status, key, values);
     };

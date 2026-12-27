@@ -12,6 +12,7 @@
 // the giveaway (and click again to leave). Giveaways are saved in data/bot.db
 // and ended on time by giveaways/giveawayScheduler.js.
 
+import { replyText } from "../messages/replies.js";
 import { ChannelType, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import {
   BONUS_ENTRIES,
@@ -135,7 +136,7 @@ export function createGiveawayCommand({ giveaways, guildSettings, logger, forced
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const text = (key, values) => translate(language, key, values);
     const answer = async (status, key, values = {}) => {
-      const payload = { content: text(key, values), allowedMentions: { parse: [] } };
+      const payload = { content: replyText(status, key, text(key, values)), allowedMentions: { parse: [] } };
       if (interaction.deferred || interaction.replied) {
         await interaction.editReply(payload);
       } else {
@@ -330,8 +331,8 @@ export function createGiveawayCommand({ giveaways, guildSettings, logger, forced
   // logs channel: a big giveaway would flood it.
   async function handleButton(interaction) {
     const language = pickLanguage(interaction.locale, forcedLanguage);
-    const reply = async (key, values = {}) => {
-      await interaction.reply({ content: translate(language, key, values), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+    const reply = async (key, values = {}, status = Status.REFUSED) => {
+      await interaction.reply({ content: replyText(status, key, translate(language, key, values)), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
     };
     const giveaway = giveaways.get(parseButtonId(interaction.customId));
     if (!interaction.inCachedGuild() || !giveaway || giveaway.guildId !== interaction.guildId) {
@@ -348,9 +349,9 @@ export function createGiveawayCommand({ giveaways, guildSettings, logger, forced
     const entered = giveaways.toggleEntry(giveaway.id, interaction.user.id, bonus ? BONUS_ENTRIES : 1);
     refreshSoon(giveaway, interaction.guild);
     if (entered && bonus) {
-      return reply("giveawayJoinedBonus", { prize: giveaway.prize, count: BONUS_ENTRIES });
+      return reply("giveawayJoinedBonus", { prize: giveaway.prize, count: BONUS_ENTRIES }, Status.SUCCESS);
     }
-    return reply(entered ? "giveawayJoined" : "giveawayLeft", { prize: giveaway.prize });
+    return reply(entered ? "giveawayJoined" : "giveawayLeft", { prize: giveaway.prize }, Status.SUCCESS);
   }
 
   return {

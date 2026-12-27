@@ -6,6 +6,7 @@
 //
 // Anyone can look; only Manage Server can switch tracking. It's on by default.
 
+import { replyText } from "../messages/replies.js";
 import { EmbedBuilder, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { accentColor, withBrandFooter } from "../branding/branding.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
@@ -84,7 +85,7 @@ export function createVoiceTimeCommand({ guildSettings, store = new VoiceTimeSto
     if (subcommand === "top") {
       const { members } = store.summary(guild.id);
       if (members === 0) {
-        await interaction.reply({ content: text("voiceTimeTopEmpty"), allowedMentions: { parse: [] } });
+        await interaction.reply({ content: replyText(Status.SUCCESS, "voiceTimeTopEmpty", text("voiceTimeTopEmpty")), allowedMentions: { parse: [] } });
         return result(Status.SUCCESS, "voiceTimeTopEmpty");
       }
       const pages = Math.ceil(members / VOICE_TOP_PAGE);
@@ -112,7 +113,7 @@ export function createVoiceTimeCommand({ guildSettings, store = new VoiceTimeSto
     }
     const total = totalFor(guild.id, user.id);
     if (total < 60_000) {
-      await interaction.reply({ content: text("voiceTimeMemberNone", { user: `<@${user.id}>` }), allowedMentions: { parse: [] } });
+      await interaction.reply({ content: replyText(Status.SUCCESS, "voiceTimeMemberNone", text("voiceTimeMemberNone", { user: `<@${user.id}>` })), allowedMentions: { parse: [] } });
       return result(Status.SUCCESS, "voiceTimeMemberNone");
     }
     const lines = [text("voiceTimeMember", { user: `<@${user.id}>`, time: formatVoiceTime(total) })];

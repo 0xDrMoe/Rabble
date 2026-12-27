@@ -17,6 +17,7 @@
 // ("Remove my country" button). Every custom ID is fixed, so buttons on old
 // messages keep working after the bot restarts.
 
+import { replyText } from "../messages/replies.js";
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -209,7 +210,7 @@ export function createCountryPicker({
   const memberOf = (interaction) => wrapMember(interaction.member);
 
   async function refuseOutsideServer(interaction) {
-    await interaction.reply({ content: translate(languageOf(interaction), "guildOnly"), flags: MessageFlags.Ephemeral });
+    await interaction.reply({ content: replyText(Status.REFUSED, "guildOnly", translate(languageOf(interaction), "guildOnly")), flags: MessageFlags.Ephemeral });
     return logged(result(Status.REFUSED, "guildOnly"));
   }
 
@@ -222,7 +223,7 @@ export function createCountryPicker({
     const values = { country: outcome === Outcome.LOCKED ? role.name : place.name };
     const key = placeMessageKey(outcome, kindOf(place), options.memberRemove);
     return {
-      reply: { content: translate(language, key, values), components: outcome === Outcome.LOCKED ? removeRows(language, options) : [] },
+      reply: { content: replyText(statusForOutcome(outcome), key, translate(language, key, values)), components: outcome === Outcome.LOCKED ? removeRows(language, options) : [] },
       outcome: logged(result(statusForOutcome(outcome), outcome, values), { ...fields, country: place.name }),
     };
   }
@@ -237,7 +238,7 @@ export function createCountryPicker({
     const values = { country: held.name };
     const key = placeMessageKey(Outcome.LOCKED, kindFor(options), options.memberRemove);
     const rows = removeRows(language, options);
-    await interaction.reply({ content: translate(language, key, values), ...(rows.length > 0 ? { components: rows } : {}), flags: MessageFlags.Ephemeral });
+    await interaction.reply({ content: replyText(Status.REFUSED, key, translate(language, key, values)), ...(rows.length > 0 ? { components: rows } : {}), flags: MessageFlags.Ephemeral });
     return logged(result(Status.REFUSED, Outcome.LOCKED, values));
   }
 
@@ -338,7 +339,7 @@ export function createCountryPicker({
     const matches = places.search(typed, MAX_CHOICES);
     if (matches.length === 0) {
       await interaction.editReply({
-        content: translate(language, "pickNoMatch"),
+        content: replyText(Status.REFUSED, "pickNoMatch", translate(language, "pickNoMatch")),
         components: [buildTryAgainRow(language)],
       });
       return logged(result(Status.REFUSED, "pickNoMatch"), { typed });
@@ -368,7 +369,7 @@ export function createCountryPicker({
       if (known) {
         return refuseNotOffered(interaction, language, known.name);
       }
-      await interaction.editReply({ content: translate(language, "invalidCountry"), components: [] });
+      await interaction.editReply({ content: replyText(Status.REFUSED, "invalidCountry", translate(language, "invalidCountry")), components: [] });
       return logged(result(Status.REFUSED, "invalidCountry"));
     }
     if (await askFirst(interaction, place, language, options)) {
@@ -408,7 +409,7 @@ export function createCountryPicker({
       if (known) {
         return refuseNotOffered(interaction, language, known.name);
       }
-      await interaction.editReply({ content: translate(language, "invalidCountry"), components: [] });
+      await interaction.editReply({ content: replyText(Status.REFUSED, "invalidCountry", translate(language, "invalidCountry")), components: [] });
       return logged(result(Status.REFUSED, "invalidCountry"));
     }
     const { reply, outcome } = await giveRole(interaction, place, language, options);
@@ -433,13 +434,13 @@ export function createCountryPicker({
     }
     const answer = (message) => interaction.editReply({ components: [], ...message });
     if (!options.memberRemove) {
-      await answer({ content: translate(language, "selfRemoveOff") });
+      await answer({ content: replyText(Status.REFUSED, "selfRemoveOff", translate(language, "selfRemoveOff")) });
       return logged(result(Status.REFUSED, "selfRemoveOff"));
     }
     const kinds = [kindFor(options)];
     const held = roleService.heldCountryRoles(serverOf(interaction), memberOf(interaction), kinds);
     if (held.length === 0) {
-      await answer({ content: translate(language, "selfNothingToRemove") });
+      await answer({ content: replyText(Status.REFUSED, "selfNothingToRemove", translate(language, "selfNothingToRemove")) });
       return logged(result(Status.REFUSED, "selfNothingToRemove"));
     }
     const names = held.map((role) => role.name).join(", ");
@@ -453,7 +454,7 @@ export function createCountryPicker({
     const change = await roleService.removeCountryRoles(serverOf(interaction), memberOf(interaction), undefined, kinds);
     const key = change.outcome === Outcome.REMOVED ? "selfRemoved" : change.outcome === Outcome.NOTHING_TO_REMOVE ? "selfNothingToRemove" : change.outcome;
     const values = { country: change.outcome === Outcome.REMOVED ? change.removed.map((role) => role.name).join(", ") : (change.role?.name ?? names), member: `<@${interaction.user.id}>` };
-    await answer({ content: translate(language, key, values), allowedMentions: { parse: [] } });
+    await answer({ content: replyText(statusForOutcome(change.outcome), key, translate(language, key, values)), allowedMentions: { parse: [] } });
     return logged(result(statusForOutcome(change.outcome), key, values));
   }
 

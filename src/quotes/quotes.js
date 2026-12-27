@@ -16,6 +16,7 @@
 // only shown in channels @everyone can't see either (or only to you), and one
 // from an age-restricted channel only in age-restricted channels.
 
+import { replyText } from "../messages/replies.js";
 import { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, PermissionFlagsBits, StringSelectMenuBuilder } from "discord.js";
 import { accentColor, withBrandFooter } from "../branding/branding.js";
 import { BRAND_COLOR } from "../guilds/guildJoin.js";
@@ -190,7 +191,7 @@ export function createQuotes({ guildSettings, store, logger, forcedLanguage, now
   }
 
   const answer = async (interaction, status, key, values = {}) => {
-    const payload = { content: translate(languageOf(interaction), key, values), allowedMentions: { parse: [] } };
+    const payload = { content: replyText(status, key, translate(languageOf(interaction), key, values)), allowedMentions: { parse: [] } };
     if (interaction.deferred || interaction.replied) {
       await interaction.editReply({ ...payload, files: [], components: [], embeds: [] });
     } else {
@@ -306,7 +307,7 @@ export function createQuotes({ guildSettings, store, logger, forcedLanguage, now
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       const posted = await channel.send(await cardPayload(quote, guild, language));
       store.setCard(guild.id, quote.number, channel.id, posted.id);
-      await interaction.editReply({ content: translate(languageOf(interaction), "quoteSavedIn", { number: quote.number, link: posted.url }), allowedMentions: { parse: [] } });
+      await interaction.editReply({ content: replyText(Status.SUCCESS, "quoteSavedIn", translate(languageOf(interaction), "quoteSavedIn", { number: quote.number, link: posted.url })), allowedMentions: { parse: [] } });
       return;
     }
     await interaction.deferReply();
@@ -397,7 +398,7 @@ export function createQuotes({ guildSettings, store, logger, forcedLanguage, now
     if (existing) {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       const payload = await cardPayload(existing, guild, languageOf(interaction));
-      await interaction.editReply({ ...payload, content: translate(languageOf(interaction), "quoteAlready", { number: existing.number }) });
+      await interaction.editReply({ ...payload, content: replyText(Status.REFUSED, "quoteAlready", translate(languageOf(interaction), "quoteAlready", { number: existing.number })) });
       return result(Status.REFUSED, "quoteAlready", { number: existing.number });
     }
     if (await tooSoon(interaction)) {
@@ -767,10 +768,10 @@ export function createQuotes({ guildSettings, store, logger, forcedLanguage, now
         await deleteCardMessage(interaction.guild, quote, pressedOn?.id);
         if (pressedOn && !pressedOn.flags?.has?.(MessageFlags.Ephemeral)) {
           await interaction.deferUpdate();
-          await pressedOn.delete().catch(() => interaction.editReply({ content: translate(serverLanguage(interaction.guild), "quoteRemoved", { number }), files: [], attachments: [], embeds: [], components: [] }));
-          await interaction.followUp({ content: translate(languageOf(interaction), "quoteRemoved", { number }), flags: MessageFlags.Ephemeral });
+          await pressedOn.delete().catch(() => interaction.editReply({ content: replyText(Status.SUCCESS, "quoteRemoved", translate(serverLanguage(interaction.guild), "quoteRemoved", { number })), files: [], attachments: [], embeds: [], components: [] }));
+          await interaction.followUp({ content: replyText(Status.SUCCESS, "quoteRemoved", translate(languageOf(interaction), "quoteRemoved", { number })), flags: MessageFlags.Ephemeral });
         } else {
-          await interaction.update({ content: translate(languageOf(interaction), "quoteRemoved", { number }), files: [], attachments: [], embeds: [], components: [] });
+          await interaction.update({ content: replyText(Status.SUCCESS, "quoteRemoved", translate(languageOf(interaction), "quoteRemoved", { number })), files: [], attachments: [], embeds: [], components: [] });
         }
         return { status: Status.SUCCESS, note: `Removed quote #${number} of <@${quote.authorId}>.` };
       }

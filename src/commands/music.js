@@ -26,6 +26,7 @@
 //
 // Sources: see music/sources.js. YouTube isn't one: YouTube doesn't allow it.
 
+import { replyText } from "../messages/replies.js";
 import { randomBytes } from "node:crypto";
 import { ChannelType, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
@@ -201,7 +202,7 @@ export function createMusicCommands({ guildSettings, forcedLanguage, logger, mus
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const text = (key, values) => translate(language, key, values);
     const answer = async (status, key, values = {}, { publicly = false } = {}) => {
-      const payload = { content: text(key, values).trim(), allowedMentions: { parse: [] } };
+      const payload = { content: replyText(status, key, text(key, values).trim()), allowedMentions: { parse: [] } };
       if (interaction.deferred || interaction.replied) {
         await interaction.editReply(payload);
       } else {
@@ -401,11 +402,11 @@ export function createMusicCommands({ guildSettings, forcedLanguage, logger, mus
     const search = searches.get(session);
     if (!search || Date.now() - search.at > SEARCH_TTL_MS) {
       searches.delete(session);
-      await interaction.update({ content: text("musicSearchExpired"), embeds: [], components: [] });
+      await interaction.update({ content: replyText(Status.REFUSED, "musicSearchExpired", text("musicSearchExpired")), embeds: [], components: [] });
       return null;
     }
     if (search.userId !== interaction.user.id) {
-      await interaction.reply({ content: text("musicSearchNotYours"), flags: MessageFlags.Ephemeral });
+      await interaction.reply({ content: replyText(Status.REFUSED, "musicSearchNotYours", text("musicSearchNotYours")), flags: MessageFlags.Ephemeral });
       return null;
     }
     if (choice === "cancel") {
@@ -916,7 +917,7 @@ export function createMusicCommands({ guildSettings, forcedLanguage, logger, mus
     const { language, text } = replier(interaction);
     const active = interaction.inCachedGuild() ? player().get(interaction.guildId) : null;
     if (!active) {
-      await interaction.update({ content: text("musicNothingPlaying"), embeds: [], components: [] });
+      await interaction.update({ content: replyText(Status.REFUSED, "musicNothingPlaying", text("musicNothingPlaying")), embeds: [], components: [] });
       return null;
     }
     const page = Number(interaction.customId.slice(QUEUE_PAGE_PREFIX.length)) || 1;

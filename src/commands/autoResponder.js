@@ -7,6 +7,7 @@
 // Needs Manage Server. The same list is on the dashboard's Custom commands page.
 // See community/autoResponders.js.
 
+import { replyText } from "../messages/replies.js";
 import {
   ChannelType,
   InteractionContextType,
@@ -118,7 +119,7 @@ export function createAutoResponderCommand({ guildSettings, forcedLanguage }) {
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const text = (key, values) => translate(language, key, values);
     const answer = async (status, key, values = {}) => {
-      await interaction.reply({ content: text(key, values), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+      await interaction.reply({ content: replyText(status, key, text(key, values)), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
       return result(status, key, values);
     };
     return { language, text, answer };

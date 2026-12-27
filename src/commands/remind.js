@@ -9,6 +9,7 @@
 // Anyone can use it. Reminders are saved in data/bot.db, so they survive
 // restarts, and are sent by reminders/reminderScheduler.js.
 
+import { replyText } from "../messages/replies.js";
 import { noTimeZones } from "../members/timeZones.js";
 import { parseMoment } from "../utils/timestamps.js";
 import {
@@ -99,7 +100,7 @@ export function createRemindCommand({ reminders, timeZones = noTimeZones, forced
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const text = (key, values) => translate(language, key, values);
     const answer = async (status, key, values = {}) => {
-      await interaction.reply({ content: text(key, values), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+      await interaction.reply({ content: replyText(status, key, text(key, values)), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
       return result(status, key, values);
     };
     // In a server that has Rabble, reminders belong to that server and can be
@@ -169,7 +170,7 @@ export function createRemindCommand({ reminders, timeZones = noTimeZones, forced
           extra.push(`-# ${text("remindAtUtc")}`);
         }
         if (extra.length > 0) {
-          await interaction.reply({ content: [text(key, values), ...extra].join("\n"), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+          await interaction.reply({ content: [replyText(Status.SUCCESS, key, text(key, values)), ...extra].join("\n"), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
           return result(Status.SUCCESS, key, values);
         }
         return answer(Status.SUCCESS, key, values);
@@ -219,7 +220,7 @@ export function createRemindCommand({ reminders, timeZones = noTimeZones, forced
   async function snooze(interaction) {
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const reply = async (key, values = {}, status = Status.SUCCESS) => {
-      await interaction.reply({ content: translate(language, key, values), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+      await interaction.reply({ content: replyText(status, key, translate(language, key, values)), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
       return result(status, key, values);
     };
     const parsed = parseSnoozeId(interaction.customId);
@@ -272,7 +273,7 @@ export function createRemindMeMenu({ reminders, forcedLanguage, now = Date.now }
 
   const answer = async (interaction, key, values = {}, status = Status.SUCCESS) => {
     const language = pickLanguage(interaction.locale, forcedLanguage);
-    await interaction.reply({ content: translate(language, key, values), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+    await interaction.reply({ content: replyText(status, key, translate(language, key, values)), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
     return result(status, key, values);
   };
 

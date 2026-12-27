@@ -16,6 +16,7 @@
 // at most once per UPSELL_EVERY_MS in a server, and never on a Pro server.
 // Every feature stays free: this only ever offers more room.
 
+import { replyText } from "../messages/replies.js";
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, InteractionContextType, MessageFlags, SlashCommandBuilder } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
@@ -85,7 +86,7 @@ export function createProCommand({ plans = null, guildSettings, forcedLanguage, 
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const text = (key, values) => translate(language, key, values);
     if (!interaction.inGuild()) {
-      await interaction.reply({ content: text("guildOnly"), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+      await interaction.reply({ content: replyText(Status.REFUSED, "guildOnly", text("guildOnly")), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
       return result(Status.REFUSED, "guildOnly");
     }
     const state = stateOf(interaction.guildId);
@@ -114,7 +115,7 @@ export function createProCommand({ plans = null, guildSettings, forcedLanguage, 
   async function startTrial(interaction) {
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const respond = async (status, key, values = {}) => {
-      await interaction.reply({ content: translate(language, key, values), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+      await interaction.reply({ content: replyText(status, key, translate(language, key, values)), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
       return result(status, key, values);
     };
     if (!interaction.inGuild() || !plans) {

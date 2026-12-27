@@ -7,6 +7,7 @@
 //
 // Needs Manage Server. The same settings are on the dashboard's Community page.
 
+import { replyText } from "../messages/replies.js";
 import { ChannelType, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { cleanEmoji } from "../community/rolePanels.js";
 import { DEFAULT_EMOJI, DEFAULT_THRESHOLD, MAX_THRESHOLD, MIN_THRESHOLD, starboardOf } from "../community/starboard.js";
@@ -53,7 +54,7 @@ export function createStarboardCommand({ guildSettings, forcedLanguage }) {
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const answer = async (status, key, values = {}) => {
       await interaction.reply({
-        content: translate(language, key, values),
+        content: replyText(status, key, translate(language, key, values)),
         flags: MessageFlags.Ephemeral,
         allowedMentions: { parse: [] },
       });

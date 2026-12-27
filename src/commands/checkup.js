@@ -3,6 +3,7 @@
 // to give that sit above its own). The same check as the dashboard's warnings
 // (permissions/featureNeeds.js). Staff only (Manage Server), and private.
 
+import { replyText } from "../messages/replies.js";
 import { EmbedBuilder, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
@@ -67,12 +68,12 @@ export function createCheckupCommand({ guildSettings, forcedLanguage, dashboardU
   async function execute(interaction) {
     const language = pickLanguage(interaction.locale, forcedLanguage);
     if (!interaction.inCachedGuild()) {
-      await interaction.reply({ content: translate(language, "guildOnly"), flags: MessageFlags.Ephemeral });
+      await interaction.reply({ content: replyText(Status.REFUSED, "guildOnly", translate(language, "guildOnly")), flags: MessageFlags.Ephemeral });
       return result(Status.REFUSED, "guildOnly");
     }
     const problems = serverProblems(interaction.guild, guildSettings);
     if (!problems.checked) {
-      await interaction.reply({ content: translate(language, "checkupUnknown"), flags: MessageFlags.Ephemeral });
+      await interaction.reply({ content: replyText(Status.FAILED, "checkupUnknown", translate(language, "checkupUnknown")), flags: MessageFlags.Ephemeral });
       return result(Status.FAILED, "checkupUnknown");
     }
     const link = dashboardLink(dashboardUrl, interaction.guildId);

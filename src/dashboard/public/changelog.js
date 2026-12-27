@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "3.79.0",
+    date: "2026-12-27",
+    changes: [
+      {
+        title: "Changed",
+        items: ["**Replies**: every answer now starts with the same mark in every command: ✅ done, ⚠️ check and try again, 🔒 you need a permission or role, ❌ the bot couldn't do it."],
+      },
+    ],
+  },
+  {
     version: "3.78.0",
     date: "2026-12-27",
     changes: [

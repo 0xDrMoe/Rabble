@@ -1,3 +1,4 @@
+import { attention, denied } from "./helpers/replies.js";
 import { MessageFlags, PermissionFlagsBits } from "discord.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createModerationCommands, MAX_TIMEOUT_MS } from "../src/commands/moderation.js";
@@ -126,7 +127,7 @@ describe("moderation commands", () => {
     expect(outcome).toMatchObject({ status: Status.REFUSED, key: "modNoPermission" });
     expect(interaction.reply).toHaveBeenCalledWith(
       expect.objectContaining({
-        content: "You need the **Kick Members** permission or the mod role to use this command.",
+        content: denied("You need the **Kick Members** permission or the mod role to use this command."),
         flags: MessageFlags.Ephemeral,
       }),
     );
@@ -146,7 +147,7 @@ describe("moderation commands", () => {
     const interaction = fakeInteraction("kick", guild, { target });
     expect(await commands.get("kick").execute(interaction)).toMatchObject({ status: Status.REFUSED, key: "modTargetHigher" });
     expect(interaction.deferReply).not.toHaveBeenCalled();
-    expect(lastAnswer(interaction)).toBe(translate("en", "modTargetHigher", { user: `<@${TARGET_ID}>` }));
+    expect(lastAnswer(interaction)).toBe(attention(translate("en", "modTargetHigher", { user: `<@${TARGET_ID}>` })));
   });
 
   it("refuses the server owner", async () => {

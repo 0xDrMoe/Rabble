@@ -1,5 +1,6 @@
 // Starts the bot. Slash commands are registered separately with `npm run register`.
 
+import { replyText } from "./messages/replies.js";
 import { readFileSync } from "node:fs";
 import { forgetPanelsIn } from "./tickets/panels.js";
 import { ReportStore } from "./moderation/reports.js";
@@ -83,7 +84,7 @@ import { createLeveling } from "./leveling/leveling.js";
 import { LevelStore } from "./leveling/levelStore.js";
 import { BoardArchiveStore, createBoardArchive } from "./leveling/boardArchive.js";
 import { createWeeklyBoard, WeeklyBoardStore } from "./leveling/weeklyBoard.js";
-import { createActionLog } from "./logs/actionLog.js";
+import { createActionLog, Status } from "./logs/actionLog.js";
 import { createLogChannelPoster } from "./logs/logChannel.js";
 import { REPORT_SETTINGS, setPermissionReportRecorder, setPermissionReportSink } from "./permissions/botAccess.js";
 import { BotProblemStore } from "./logs/botProblems.js";
@@ -736,7 +737,7 @@ async function start() {
       onDropped: (event, [interaction]) => {
         if (event === Events.InteractionCreate && !isCustom && interaction?.isRepliable?.() && !interaction.isAutocomplete?.()) {
           const language = pickLanguage(interaction.locale, config.forcedLanguage);
-          interaction.reply({ content: translate(language, "customBotInCharge"), flags: MessageFlags.Ephemeral }).catch(() => {});
+          interaction.reply({ content: replyText(Status.REFUSED, "customBotInCharge", translate(language, "customBotInCharge")), flags: MessageFlags.Ephemeral }).catch(() => {});
         }
       },
     });

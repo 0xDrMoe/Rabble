@@ -10,6 +10,7 @@
 //
 // Usable by members with Moderate Members or the mod role from /settings.
 
+import { replyText } from "../messages/replies.js";
 import {
   EmbedBuilder,
   InteractionContextType,
@@ -55,7 +56,7 @@ export function begin(interaction, { guildSettings, forcedLanguage }) {
   const language = pickLanguage(interaction.locale, forcedLanguage);
   const text = (key, values) => translate(language, key, values);
   const answer = async (status, key, values = {}) => {
-    await interaction.reply({ content: text(key, values), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+    await interaction.reply({ content: replyText(status, key, text(key, values)), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
     return result(status, key, values);
   };
   let refusal;
@@ -136,7 +137,7 @@ export function createClearWarnsCommand({ moderation, modLog = noModLog, forcedL
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const answer = async (status, key, values = {}) => {
       await interaction.reply({
-        content: translate(language, key, values),
+        content: replyText(status, key, translate(language, key, values)),
         flags: MessageFlags.Ephemeral,
         allowedMentions: { parse: [] },
       });

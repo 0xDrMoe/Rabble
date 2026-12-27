@@ -10,6 +10,7 @@
 // cancelled there and counts toward the server's reminders-per-member limit.
 // Voting stays cosmetic (stats/votes.js): a badge on the rank card.
 
+import { replyText } from "../messages/replies.js";
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, InteractionContextType, MessageFlags, SlashCommandBuilder } from "discord.js";
 import { voteUrls } from "../config.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
@@ -62,7 +63,7 @@ export function createVoteCommand({ votes, reminders, forcedLanguage, voteLinks 
   const voteLink = links[0] ?? null;
   const respond = async (interaction, status, key, values = {}, components = []) => {
     const language = pickLanguage(interaction.locale, forcedLanguage);
-    await interaction.reply({ content: translate(language, key, values), components, allowedMentions: { parse: [] }, flags: MessageFlags.Ephemeral });
+    await interaction.reply({ content: replyText(status, key, translate(language, key, values)), components, allowedMentions: { parse: [] }, flags: MessageFlags.Ephemeral });
     return result(status, key, values);
   };
 

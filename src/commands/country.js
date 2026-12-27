@@ -6,6 +6,7 @@
 // Servers that pick continents and regions instead (countries/options.js)
 // offer those here, and places the server took off its list aren't offered.
 
+import { replyText } from "../messages/replies.js";
 import { MessageFlags, SlashCommandBuilder, InteractionContextType } from "discord.js";
 import { countryList, MAX_NAME_LENGTH } from "../countries/countries.js";
 import { kindOf, normalizeCountryOptions, PlaceMode, placesFor, regionList } from "../countries/options.js";
@@ -99,17 +100,17 @@ export function createCountryCommand(options) {
 
   async function execute(interaction) {
     const language = pickLanguage(interaction.locale, forcedLanguage);
-    const message = (key, values) => ({ content: translate(language, key, values) });
+    const message = (status, key, values) => ({ content: replyText(status, key, translate(language, key, values)) });
 
     if (!interaction.inCachedGuild()) {
-      await interaction.reply({ ...message("guildOnly"), flags: MessageFlags.Ephemeral });
+      await interaction.reply({ ...message(Status.REFUSED, "guildOnly"), flags: MessageFlags.Ephemeral });
       return result(Status.REFUSED, "guildOnly");
     }
 
     const allowedChannelId = guildSettings?.get(interaction.guildId, Setting.COUNTRY_CHANNEL);
     if (allowedChannelId && !isInChannel(interaction, allowedChannelId)) {
       const values = { channel: `<#${allowedChannelId}>` };
-      await interaction.reply({ ...message("wrongChannel", values), flags: MessageFlags.Ephemeral });
+      await interaction.reply({ ...message(Status.REFUSED, "wrongChannel", values), flags: MessageFlags.Ephemeral });
       return result(Status.REFUSED, "wrongChannel", values);
     }
 
@@ -125,7 +126,7 @@ export function createCountryCommand(options) {
       const known = all.find(typed);
       if (known) {
         const values = { country: known.name };
-        await interaction.editReply(message("placeNotOffered", values));
+        await interaction.editReply(message(Status.REFUSED, "placeNotOffered", values));
         return result(Status.REFUSED, "placeNotOffered", values);
       }
       logger.debug("Rejected an unknown country", {
@@ -133,7 +134,7 @@ export function createCountryCommand(options) {
         inputLength: typed?.length ?? 0,
       });
       const key = placeOptions.mode === PlaceMode.REGIONS ? "invalidRegion" : "invalidCountry";
-      await interaction.editReply(message(key));
+      await interaction.editReply(message(Status.REFUSED, key));
       return result(Status.REFUSED, key);
     }
 
@@ -144,7 +145,7 @@ export function createCountryCommand(options) {
     );
     // When they already have a country, name the one they have.
     const values = { country: outcome === Outcome.LOCKED ? role.name : country.name };
-    await interaction.editReply(message(placeMessageKey(outcome, kindOf(country), placeOptions.memberRemove), values));
+    await interaction.editReply(message(statusForOutcome(outcome), placeMessageKey(outcome, kindOf(country), placeOptions.memberRemove), values));
     return result(statusForOutcome(outcome), outcome, values);
   }
 

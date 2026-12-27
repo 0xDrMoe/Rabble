@@ -1,3 +1,4 @@
+import { attention, failed } from "./helpers/replies.js";
 import { MessageFlags } from "discord.js";
 import { describe, expect, it, vi } from "vitest";
 import { createDashboardCommand, dashboardLink } from "../src/commands/dashboard.js";
@@ -42,7 +43,7 @@ describe("/dashboard", () => {
     const interaction = fakeInteraction();
     const outcome = await createDashboardCommand({}).execute(interaction);
     expect(outcome.status).toBe("failed");
-    expect(replyOf(interaction).content).toBe(translate("en", "dashboardNotSetUp"));
+    expect(replyOf(interaction).content).toBe(failed(translate("en", "dashboardNotSetUp")));
     expect(replyOf(interaction).components).toEqual([]);
   });
 
@@ -50,7 +51,7 @@ describe("/dashboard", () => {
     const interaction = fakeInteraction({ inGuild: false });
     const outcome = await createDashboardCommand({ dashboardUrl: DASHBOARD }).execute(interaction);
     expect(outcome.status).toBe("refused");
-    expect(replyOf(interaction).content).toBe(translate("en", "guildOnly"));
+    expect(replyOf(interaction).content).toBe(attention(translate("en", "guildOnly")));
   });
 
   it.each(SUPPORTED_LANGUAGES)("has every string in %s", (language) => {

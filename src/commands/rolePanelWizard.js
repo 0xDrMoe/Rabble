@@ -18,6 +18,7 @@
 // admin who opened the editor, and expire after 30 idle minutes (or when the
 // bot restarts). Saving checks every role again, as /rolepanel add does.
 
+import { replyText } from "../messages/replies.js";
 import { randomBytes } from "node:crypto";
 import {
   ActionRowBuilder,
@@ -413,7 +414,7 @@ export function createRolePanelWizard({ guildSettings, logger, forcedLanguage, l
     const session = parsed ? sessions.get(parsed.sessionId) : undefined;
     if (!session || !interaction.inCachedGuild() || session.guildId !== interaction.guildId || session.userId !== interaction.user.id) {
       const language = pickLanguage(interaction.locale, forcedLanguage);
-      await interaction.update({ content: translate(language, "rolePanelWizardExpired"), embeds: [], components: [] });
+      await interaction.update({ content: replyText(Status.REFUSED, "rolePanelWizardExpired", translate(language, "rolePanelWizardExpired")), embeds: [], components: [] });
       return null;
     }
     touch(session);

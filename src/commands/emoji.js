@@ -12,6 +12,7 @@
 // addresses only, size cap, type read from the file), never handed to
 // discord.js as a URL, which would fetch it with no such checks.
 
+import { replyText } from "../messages/replies.js";
 import {
   ActionRowBuilder,
   ApplicationCommandType,
@@ -134,7 +135,7 @@ export function createEmojiCommands({ forcedLanguage, logger, fetchImageImpl = f
   const languageOf = (interaction) => pickLanguage(interaction.locale, forcedLanguage);
 
   async function answer(interaction, status, key, values = {}) {
-    const payload = { content: translate(languageOf(interaction), key, values), allowedMentions: { parse: [] } };
+    const payload = { content: replyText(status, key, translate(languageOf(interaction), key, values)), allowedMentions: { parse: [] } };
     if (interaction.deferred || interaction.replied) {
       await interaction.editReply({ ...payload, components: [] });
     } else {

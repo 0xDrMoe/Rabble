@@ -18,6 +18,7 @@
 // staff member sends it. Every use is in the ticket's history and the ticket
 // log (TicketEvent.AI_USED).
 
+import { replyText } from "../messages/replies.js";
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -387,15 +388,15 @@ export function createTicketAi({
     const ticketId = Number(interaction.customId.slice((solved ? SOLVED : PERSON).length));
     const ticket = tickets.get(ticketId);
     if (!interaction.inCachedGuild() || !ticket || ticket.guildId !== interaction.guildId || ticket.threadId !== interaction.channelId) {
-      await interaction.reply({ content: translate(language, "ticketNotATicket"), flags: MessageFlags.Ephemeral });
+      await interaction.reply({ content: replyText(Status.REFUSED, "ticketNotATicket", translate(language, "ticketNotATicket")), flags: MessageFlags.Ephemeral });
       return result(Status.REFUSED, "ticketNotATicket");
     }
     if (ticket.userId !== interaction.user.id && !isTicketStaff(interaction, guildSettings, ticket)) {
-      await interaction.reply({ content: translate(language, "ticketAiMemberOnly"), flags: MessageFlags.Ephemeral });
+      await interaction.reply({ content: replyText(Status.REFUSED, "ticketAiMemberOnly", translate(language, "ticketAiMemberOnly")), flags: MessageFlags.Ephemeral });
       return result(Status.REFUSED, "ticketAiMemberOnly");
     }
     if (ticket.closedAt !== null) {
-      await interaction.reply({ content: translate(language, "ticketAlreadyClosed"), flags: MessageFlags.Ephemeral });
+      await interaction.reply({ content: replyText(Status.REFUSED, "ticketAlreadyClosed", translate(language, "ticketAlreadyClosed")), flags: MessageFlags.Ephemeral });
       return result(Status.REFUSED, "ticketAlreadyClosed");
     }
     const serverLang = serverLanguage(interaction.guild, forcedLanguage);
@@ -418,7 +419,7 @@ export function createTicketAi({
   // The ticket a button was pressed in, if the person is its staff.
   async function staffTicket(interaction, language) {
     const ticket = tickets.byThread(interaction.channelId);
-    const reply = (key, values) => interaction.reply({ content: translate(language, key, values), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+    const reply = (key, values) => interaction.reply({ content: replyText(Status.REFUSED, key, translate(language, key, values)), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
     if (!interaction.inCachedGuild() || !ticket || ticket.guildId !== interaction.guildId) {
       await reply("ticketNotATicket");
       return { refused: result(Status.REFUSED, "ticketNotATicket") };
@@ -448,7 +449,7 @@ export function createTicketAi({
     }
     const reason = assistant.blocked(interaction.guildId, ticket.panelId, AiFeature.HELPERS);
     if (reason !== null && reason !== "limit") {
-      await interaction.reply({ content: translate(language, "ticketAiErrorOff"), flags: MessageFlags.Ephemeral });
+      await interaction.reply({ content: replyText(Status.REFUSED, "ticketAiErrorOff", translate(language, "ticketAiErrorOff")), flags: MessageFlags.Ephemeral });
       return result(Status.REFUSED, "ticketAiErrorOff");
     }
     const status = assistant.status(interaction.guildId);
@@ -465,7 +466,7 @@ export function createTicketAi({
       new ButtonBuilder().setCustomId(SUGGEST).setStyle(ButtonStyle.Secondary).setEmoji("💬").setLabel(translate(language, "ticketAiSuggestButton")).setDisabled(limited),
     );
     await interaction.reply({
-      ...(limited ? { content: translate(language, "ticketAiErrorLimit") } : {}),
+      ...(limited ? { content: replyText(Status.REFUSED, "ticketAiErrorLimit", translate(language, "ticketAiErrorLimit")) } : {}),
       embeds: [embed],
       components: [row],
       flags: MessageFlags.Ephemeral,
@@ -489,7 +490,7 @@ export function createTicketAi({
     }
     const seconds = options.access?.cooldownSeconds ?? AI_COOLDOWN_MS / 1000;
     if (coolingDown(interaction.user.id, seconds * 1000)) {
-      await interaction.reply({ content: translate(language, "ticketAiCooldown", { seconds }), flags: MessageFlags.Ephemeral });
+      await interaction.reply({ content: replyText(Status.REFUSED, "ticketAiCooldown", translate(language, "ticketAiCooldown", { seconds })), flags: MessageFlags.Ephemeral });
       return result(Status.REFUSED, "ticketAiCooldown", { seconds });
     }
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
@@ -556,7 +557,7 @@ export function createTicketAi({
     }
     const draft = takeDraft(id);
     if (!draft || draft.userId !== interaction.user.id || draft.channelId !== interaction.channelId || draft.guildId !== interaction.guildId || draft.ticketId !== ticket.id) {
-      await interaction.reply({ content: translate(language, "ticketAiDraftGone"), flags: MessageFlags.Ephemeral });
+      await interaction.reply({ content: replyText(Status.REFUSED, "ticketAiDraftGone", translate(language, "ticketAiDraftGone")), flags: MessageFlags.Ephemeral });
       return undefined;
     }
     return draft;
@@ -590,7 +591,7 @@ export function createTicketAi({
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const ticket = tickets.get(draft.ticketId);
     if (!ticket || ticket.closedAt !== null) {
-      await interaction.reply({ content: translate(language, "ticketAlreadyClosed"), flags: MessageFlags.Ephemeral });
+      await interaction.reply({ content: replyText(Status.REFUSED, "ticketAlreadyClosed", translate(language, "ticketAlreadyClosed")), flags: MessageFlags.Ephemeral });
       return result(Status.REFUSED, "ticketAlreadyClosed");
     }
     drafts.delete(interaction.customId.slice(interaction.customId.lastIndexOf(":") + 1));
@@ -606,11 +607,11 @@ export function createTicketAi({
       await channel.send({ embeds: [embed], allowedMentions: { parse: [] } });
     } catch (error) {
       logger.warn("Couldn't post an AI-suggested ticket reply", { guildId: interaction.guildId, ticket: ticket.number, error });
-      await interaction.reply({ content: translate(language, "ticketAiSendFailed"), flags: MessageFlags.Ephemeral });
+      await interaction.reply({ content: replyText(Status.FAILED, "ticketAiSendFailed", translate(language, "ticketAiSendFailed")), flags: MessageFlags.Ephemeral });
       return result(Status.FAILED, "ticketAiSendFailed");
     }
     tickets.noteActivity(ticket.id, interaction.user.id, now());
-    const done = { content: translate(language, "ticketAiSent"), embeds: [], components: [] };
+    const done = { content: replyText(Status.SUCCESS, "ticketAiSent", translate(language, "ticketAiSent")), embeds: [], components: [] };
     if (interaction.isFromMessage?.() || interaction.isButton?.()) {
       await interaction.update(done);
     } else {
@@ -638,7 +639,7 @@ export function createTicketAi({
     }
     const text = interaction.fields.getTextInputValue(REPLY_INPUT).replace(/\r\n?/g, "\n").trim().slice(0, MAX_REPLY_LENGTH);
     if (!text) {
-      await interaction.reply({ content: translate(language, "ticketAiDraftEmpty"), flags: MessageFlags.Ephemeral });
+      await interaction.reply({ content: replyText(Status.REFUSED, "ticketAiDraftEmpty", translate(language, "ticketAiDraftEmpty")), flags: MessageFlags.Ephemeral });
       return result(Status.REFUSED, "ticketAiDraftEmpty");
     }
     return postReply(interaction, draft, text, text !== draft.text);

@@ -1,4 +1,5 @@
 // /vote: the voting page, when you can vote again, and the opt-in reminder.
+import { attention, failed } from "./helpers/replies.js";
 import { MessageFlags } from "discord.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createVoteCommand, nextVoteAt, VOTE_EVERY_MS, VOTE_REMIND_PREFIX } from "../src/commands/vote.js";
@@ -81,7 +82,7 @@ describe("/vote", () => {
     const none = createVoteCommand({ votes, reminders, voteLinks: [], now: () => NOW });
     const interaction = fakeInteraction();
     expect((await none.execute(interaction)).status).toBe("failed");
-    expect(replyOf(interaction).content).toBe(translate("en", "voteNotSetUp"));
+    expect(replyOf(interaction).content).toBe(failed(translate("en", "voteNotSetUp")));
     const outside = fakeInteraction({ inGuild: false });
     expect((await command.execute(outside)).status).toBe("refused");
   });
@@ -100,7 +101,7 @@ describe("/vote", () => {
     // A second press doesn't set a second one.
     const again = fakeInteraction();
     expect((await press(again)).status).toBe("refused");
-    expect(replyOf(again).content).toBe(translate("en", "voteRemindAlready", { when: `<t:${Math.floor(reminder.dueAt / 1000)}:R>` }));
+    expect(replyOf(again).content).toBe(attention(translate("en", "voteRemindAlready", { when: `<t:${Math.floor(reminder.dueAt / 1000)}:R>` })));
     expect(reminders.listForUser(GUILD_ID, USER_ID)).toHaveLength(1);
   });
 

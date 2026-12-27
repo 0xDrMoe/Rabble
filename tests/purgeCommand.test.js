@@ -1,3 +1,4 @@
+import { done } from "./helpers/replies.js";
 import { Collection, PermissionFlagsBits } from "discord.js";
 import { describe, expect, it, vi } from "vitest";
 import { buildPurgeCommandData, createPurgeCommand, findDuplicates, parseMessageReference, pickMessagesToPurge, PURGE_SUBCOMMANDS } from "../src/commands/purge.js";
@@ -154,7 +155,7 @@ describe("/purge", () => {
 
     expect(channel.bulkDelete.mock.calls[0][0].map((entry) => entry.id)).toEqual(["1", "3"]);
     expect(outcome).toMatchObject({ status: Status.SUCCESS, key: "purgeDone", values: { count: 2 } });
-    expect(interaction.editReply).toHaveBeenCalledWith({ content: "Deleted 2 messages." });
+    expect(interaction.editReply).toHaveBeenCalledWith({ content: done("Deleted 2 messages.")});
     expect(botDeletions.has("1")).toBe(true);
     const built = await modLog.post.mock.results[0].value;
     expect(built.embed.toJSON().title).toBe("Purged 2 messages");
@@ -306,7 +307,7 @@ describe("/purge everywhere", () => {
     expect(general.bulkDelete.mock.calls[0][1]).toBe(true);
     expect(media.bulkDelete.mock.calls[0][0].map((entry) => entry.id)).toEqual(["2"]);
     expect(outcome).toMatchObject({ status: Status.SUCCESS, key: "purgeEverywhereDone", values: { count: 3, channels: 2 } });
-    expect(lastReply(interaction)).toBe(`Deleted 3 messages from <@${TARGET_ID}> in 2 channels.`);
+    expect(lastReply(interaction)).toBe(done(`Deleted 3 messages from <@${TARGET_ID}> in 2 channels.`));
     expect(["1", "2", "3"].every((id) => botDeletions.has(id))).toBe(true);
     expect(botDeletions.has("4")).toBe(false);
 

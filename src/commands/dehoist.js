@@ -6,6 +6,7 @@
 //
 // Needs Manage Nicknames, for the member and the bot.
 
+import { replyText } from "../messages/replies.js";
 import { InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
@@ -35,7 +36,7 @@ export function createDehoistCommand({ guildSettings, logger, dehoist = createDe
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const text = (key, values) => translate(language, key, values);
     const answer = async (status, key, values = {}, edit = false) => {
-      const payload = { content: text(key, values), allowedMentions: { parse: [] } };
+      const payload = { content: replyText(status, key, text(key, values)), allowedMentions: { parse: [] } };
       await (edit ? interaction.editReply(payload) : interaction.reply({ ...payload, flags: MessageFlags.Ephemeral }));
       return result(status, key, values);
     };
