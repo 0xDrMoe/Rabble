@@ -61,6 +61,7 @@ import { createAfk } from "./afk/afk.js";
 import { AfkStore } from "./afk/afkStore.js";
 import { createStickies } from "./sticky/stickies.js";
 import { StickyStore } from "./sticky/stickyStore.js";
+import { ApplicationStore } from "./applications/applicationStore.js";
 import { createHighlights } from "./highlights/highlights.js";
 import { HighlightStore } from "./highlights/highlightStore.js";
 import { createRoleConfirmations, RoleConfirmStore } from "./roles/roleConfirmations.js";
@@ -394,6 +395,7 @@ async function start() {
     countSafely("command usage cleanup", () => commandUsage.prune());
     countSafely("problems cleanup", () => botProblems.prune());
     countSafely("error groups cleanup", () => errorGroups.prune());
+    countSafely("old applications cleanup", () => applicationStore.prune());
   }, 6 * 60 * 60 * 1000);
   dbHousekeeping.unref();
   // A copy of data/bot.db every day, kept 14 days (storage/backups.js).
@@ -528,6 +530,8 @@ async function start() {
   // Sticky messages (/sticky), kept at the bottom of their channel.
   const stickyStore = new StickyStore(db);
   const stickies = createStickies({ store: stickyStore, logger });
+  // Staff applications (/apply and the dashboard's Applications page).
+  const applicationStore = new ApplicationStore(db);
   // Words members get a DM about (/highlight).
   const highlightStore = new HighlightStore(db);
   const highlights = createHighlights({ store: highlightStore, logger, forcedLanguage });
@@ -631,6 +635,7 @@ async function start() {
     afk,
     stickyStore,
     stickies,
+    applicationStore,
     highlightStore,
     highlights,
     roleConfirmations,

@@ -100,6 +100,7 @@ const showEmbeds = dashboardPage("showEmbeds");
 const showFeeds = dashboardPage("showFeeds");
 const showAutomation = dashboardPage("showAutomation");
 const showStickies = dashboardPage("showStickies");
+const showApplications = dashboardPage("showApplications");
 const showEvents = dashboardPage("showEvents");
 const showForms = dashboardPage("showForms");
 const showBackup = dashboardPage("showBackup");
@@ -184,6 +185,7 @@ const NAV = [
     group: "tickets",
     pages: [
       { id: "tickets", icon: "ticket", tone: "cyan" },
+      { id: "applications", icon: "file", tone: "purple", manage: true },
       { id: "ai", icon: "sparkles", tone: "purple", manage: true, on: (s) => Boolean(s.ticketAi?.enabled), soon: () => !aiReady() },
     ],
   },
@@ -4444,6 +4446,7 @@ const SHOW_PAGE = {
   feeds: showFeeds,
   counters: showCounters,
   sticky: showStickies,
+  applications: showApplications,
   events: showEvents,
   forms: showForms,
   automation: showAutomation,

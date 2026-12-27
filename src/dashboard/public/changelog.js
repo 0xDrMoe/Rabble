@@ -17,6 +17,20 @@
 
 export const CHANGELOG = [
   {
+    version: "3.88.0",
+    date: "2026-12-27",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "Applications: members apply for a role or a staff position with a short form, using /apply or an Apply button you post in a channel.",
+          "Each application arrives in a private review channel where your reviewers vote, then accept or deny it with one press. The applicant gets the result by DM, and an accepted member can be given a role.",
+          "A new Applications page on the dashboard to build the forms, pick the reviewers, and read what came in.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.87.0",
     date: "2026-12-27",
     changes: [

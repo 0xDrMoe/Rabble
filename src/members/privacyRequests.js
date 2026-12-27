@@ -67,6 +67,16 @@ export const USER_TABLES = {
 
   // More about the person, deleted here.
   reminders: { columns: ["user_id"], erase: ["DELETE FROM reminders WHERE user_id = ?"] },
+  // Their own applications go; where they reviewed someone else's, only their name does.
+  applications: {
+    columns: ["user_id", "decided_by"],
+    erase: [
+      "DELETE FROM applications WHERE user_id = ?1",
+      "UPDATE applications SET decided_by = NULL WHERE decided_by = ?1",
+      `UPDATE applications SET votes = json_remove(votes, '$."' || ?1 || '"') WHERE instr(votes, ?1) > 0`,
+    ],
+  },
+  application_forms: { columns: ["created_by"], keep: STAFF },
   board_archives: { columns: ["user_id"], erase: ["DELETE FROM board_archives WHERE user_id = ?"] },
   bot_votes: { columns: ["user_id"], erase: ["DELETE FROM bot_votes WHERE user_id = ?"] },
   dashboard_layouts: { columns: ["user_id"], erase: ["DELETE FROM dashboard_layouts WHERE user_id = ?"] },

@@ -73,6 +73,7 @@ describe("command list", () => {
       "8ball",
       "colorpreview",
       "sticky",
+      "apply",
       "highlight",
       "mediaonly",
       "automate",

@@ -16237,6 +16237,258 @@ export async function showAutomation(guildId) {
 
 // --- Sticky messages ---------------------------------------------------------------
 
+// One question of an application form: its text, the size of the answer box
+// and whether it must be answered.
+function applicationQuestionRow(question, onRemove) {
+  const value = question ?? { label: "", long: true, required: true };
+  const row = h(
+    "div",
+    { class: "question-row" },
+    h(
+      "div",
+      { class: "question-grid" },
+      ticketField("applicationQuestion", h("input", { class: "question-label", type: "text", maxLength: 45, required: true, value: value.label, placeholder: t("applicationQuestionPlaceholder") })),
+      ticketField(
+        "ticketQuestionSize",
+        h("select", { class: "question-style" }, h("option", { value: "short", selected: value.long === false }, t("ticketQuestionShort")), h("option", { value: "paragraph", selected: value.long !== false }, t("ticketQuestionParagraph"))),
+      ),
+    ),
+    h(
+      "div",
+      { class: "toolbar" },
+      h("label", { class: "switch" }, h("input", { class: "question-required", type: "checkbox", checked: value.required !== false }), h("span", {}, t("ticketQuestionRequired"))),
+      h("span", { class: "grow" }),
+      h("button", { class: "ghost small", type: "button", onclick: () => onRemove(row) }, t("tagRemove")),
+    ),
+  );
+  return row;
+}
+
+const APPLICATION_STATUS_TONE = { pending: "badge-amber", accepted: "badge-green", denied: "badge-red" };
+
+function applicationRow(application) {
+  return h(
+    "li",
+    { class: "application-row" },
+    h(
+      "details",
+      {},
+      h(
+        "summary",
+        { class: "application-summary" },
+        h(
+          "span",
+          { class: "ticket-main" },
+          h("span", { class: "ticket-subject" }, h("strong", { dir: "auto" }, application.userTag ?? application.userId), h("span", { class: `badge ${APPLICATION_STATUS_TONE[application.status] ?? ""}` }, t(`applicationStatus_${application.status}`))),
+          h("span", { class: "muted small-text" }, t("applicationRowMeta", { form: application.formName, number: application.id, date: formatDate(application.createdAt), up: application.votes.up, down: application.votes.down })),
+        ),
+      ),
+      h(
+        "dl",
+        { class: "application-answers" },
+        application.answers.flatMap((answer) => [h("dt", { dir: "auto" }, answer.label), h("dd", { dir: "auto" }, answer.value || t("applicationNoAnswer"))]),
+        application.reason ? [h("dt", {}, t("applicationReason")), h("dd", { dir: "auto" }, application.reason)] : [],
+      ),
+    ),
+  );
+}
+
+export async function showApplications(guildId) {
+  const data = await loadManagedGuild(guildId);
+  if (!data) {
+    return;
+  }
+  const channels = postableChannels(data);
+  const roles = roleOptions(data).filter((role) => role.id !== guildId);
+  const channelName = (id) => {
+    const channel = data.channels.find((item) => item.id === id);
+    return channel ? `#${channel.name}` : t("unknownOption", { id });
+  };
+
+  const formList = h("ul", { class: "ticket-list" });
+  const noForms = h("p", { class: "muted empty" }, t("applicationFormsNone"));
+  const formCount = h("span", { class: "count-pill" });
+  const newButton = h("button", { class: "primary small", type: "button", onclick: () => edit(null) }, icon("plus", "icon small"), t("applicationFormNew"));
+  const editorSlot = h("div", { class: "application-editor", hidden: true });
+  const inbox = h("ul", { class: "ticket-list" });
+  const noApplications = h("p", { class: "muted empty" }, t("applicationsNone"));
+  const pendingPill = h("span", { class: "count-pill" });
+  const statusFilter = h(
+    "select",
+    { "aria-label": t("applicationFilter"), onchange: () => load(1) },
+    h("option", { value: "" }, t("applicationFilterAll")),
+    ["pending", "accepted", "denied"].map((status) => h("option", { value: status }, t(`applicationStatus_${status}`))),
+  );
+  const previous = h("button", { class: "ghost small", type: "button", onclick: () => load(page - 1) }, t("memberPrevPage"));
+  const next = h("button", { class: "ghost small", type: "button", onclick: () => load(page + 1) }, t("memberNextPage"));
+  const pager = h("div", { class: "toolbar" }, previous, h("span", { class: "grow" }), next);
+  let forms = [];
+  let limits = { forms: 1, questions: 5, name: 45, description: 500, reviewerRoles: 5, cooldownDays: 365, defaultCooldownDays: 14 };
+  let page = 1;
+
+  function formRow(form) {
+    const actions = h("span", { class: "row-actions" });
+    const normal = () =>
+      actions.replaceChildren(
+        h("button", { class: "ghost small", type: "button", onclick: () => edit(form) }, t("embedEdit")),
+        h("button", { class: "ghost small", type: "button", onclick: choosing }, t(form.panelMessageId ? "applicationPostAgain" : "applicationPost")),
+        h("button", { class: "ghost small", type: "button", onclick: remove }, t("tagRemove")),
+      );
+    function choosing() {
+      const where = picker({ id: `applicationPanel${form.id}`, options: channels, value: form.panelChannelId, emptyLabel: t("embedPickChannel") });
+      where.setAttribute("aria-label", t("applicationPostWhere"));
+      const post = h(
+        "button",
+        {
+          class: "primary small",
+          type: "button",
+          onclick: async () => {
+            if (!where.value) {
+              where.focus();
+              return;
+            }
+            setBusy(post, true);
+            try {
+              await api(`/api/guilds/${guildId}/applications/forms/${form.id}/panel`, { method: "POST", body: { channelId: where.value } });
+              toast(t("applicationPosted"));
+              await load(page);
+            } catch (error) {
+              failed(error);
+              setBusy(post, false);
+            }
+          },
+        },
+        t("applicationPostHere"),
+      );
+      actions.replaceChildren(where, post, h("button", { class: "ghost small", type: "button", onclick: normal }, t("cancel")));
+      where.focus();
+    }
+    async function remove() {
+      if (!confirm(t("applicationFormRemoveConfirm", { name: form.name }))) {
+        return;
+      }
+      try {
+        await api(`/api/guilds/${guildId}/applications/forms/${form.id}`, { method: "DELETE" });
+        toast(t("applicationFormRemoved"));
+        editorSlot.hidden = true;
+        await load(page);
+      } catch (error) {
+        failed(error);
+      }
+    }
+    normal();
+    return h(
+      "li",
+      { class: "sent-row" },
+      iconChip("file", "purple", "sm"),
+      h(
+        "span",
+        { class: "ticket-main" },
+        h("span", { class: "ticket-subject" }, h("strong", { dir: "auto" }, form.name), h("span", { class: `badge ${form.open ? "badge-green" : ""}`.trim() }, t(form.open ? "applicationOpen" : "applicationClosed"))),
+        h("span", { class: "muted small-text" }, t("applicationFormMeta", { questions: form.questions.length, channel: channelName(form.reviewChannelId) })),
+        h("span", { class: "muted small-text" }, form.panelMessageId ? t("applicationPanelIn", { channel: channelName(form.panelChannelId) }) : t("applicationPanelNone")),
+      ),
+      actions,
+    );
+  }
+
+  function edit(form) {
+    const value = form ?? { name: "", description: "", questions: [], reviewChannelId: null, reviewerRoleIds: [], acceptRoleId: null, open: true, cooldownDays: limits.defaultCooldownDays };
+    const name = h("input", { id: "applicationName", type: "text", maxLength: limits.name, required: true, value: value.name, placeholder: t("applicationNamePlaceholder") });
+    const description = h("textarea", { id: "applicationDescription", rows: 3, maxLength: limits.description }, value.description ?? "");
+    const questions = editableList({ items: value.questions, max: limits.questions, makeRow: applicationQuestionRow, focus: ".question-label", emptyKey: "applicationQuestionsNone", addKey: "ticketQuestionAdd" });
+    const review = picker({ id: "applicationReview", options: channels, value: value.reviewChannelId, emptyLabel: t("embedPickChannel") });
+    review.required = true;
+    const reviewers = roleChooser({ className: "application-reviewers", roles, value: value.reviewerRoleIds, emptyKey: "applicationReviewersNone", labelKey: "applicationReviewers", max: limits.reviewerRoles });
+    const acceptRole = picker({ id: "applicationRole", options: roles.filter((role) => !data.roles.find((item) => item.id === role.id)?.managed), value: value.acceptRoleId, emptyLabel: t("applicationRoleNone") });
+    const cooldown = h("input", { id: "applicationCooldown", type: "number", min: 0, max: limits.cooldownDays, step: 1, required: true, value: value.cooldownDays });
+    const open = h("input", { id: "applicationOpenSwitch", type: "checkbox", role: "switch", checked: value.open, "aria-label": t("applicationOpenLabel") });
+    const save = h("button", { class: "primary", type: "submit" }, t("save"));
+    const editor = h(
+      "form",
+      {
+        onsubmit: async (event) => {
+          event.preventDefault();
+          const rows = [...questions.list.children];
+          if (rows.length === 0) {
+            toast(t("applicationQuestionsNone"), "error");
+            return;
+          }
+          const body = {
+            name: name.value,
+            description: description.value,
+            questions: rows.map((row) => ({ label: row.querySelector(".question-label").value, long: row.querySelector(".question-style").value !== "short", required: row.querySelector(".question-required").checked })),
+            reviewChannelId: review.value,
+            reviewerRoleIds: readRoleChooser(reviewers),
+            acceptRoleId: acceptRole.value || null,
+            open: open.checked,
+            cooldownDays: Number(cooldown.value),
+          };
+          setBusy(save, true);
+          try {
+            await api(form ? `/api/guilds/${guildId}/applications/forms/${form.id}` : `/api/guilds/${guildId}/applications/forms`, { method: form ? "PUT" : "POST", body });
+            toast(t(form ? "applicationFormChanged" : "applicationFormAdded"));
+            editorSlot.hidden = true;
+            await load(page);
+          } catch (error) {
+            failed(error);
+          } finally {
+            setBusy(save, false);
+          }
+        },
+      },
+      field("applicationName", "applicationNameHelp", name),
+      field("applicationDescription", "applicationDescriptionHelp", description),
+      h("div", { class: "field" }, h("div", { class: "toolbar" }, h("span", { class: "field-label grow" }, t("applicationQuestions")), questions.count, questions.addButton), h("span", { class: "help" }, t("applicationQuestionsHelp")), questions.empty, questions.list),
+      field("applicationReview", "applicationReviewHelp", review),
+      h("div", { class: "field" }, h("span", { class: "field-label" }, t("applicationReviewers")), reviewers, h("span", { class: "help" }, t("applicationReviewersHelp"))),
+      field("applicationRole", "applicationRoleHelp", acceptRole),
+      field("applicationCooldown", "applicationCooldownHelp", cooldown),
+      h("label", { class: "switch-card" }, h("span", { class: "switch-text" }, h("strong", {}, t("applicationOpenLabel")), h("span", { class: "help" }, t("applicationOpenHelp"))), h("span", { class: "switch" }, open)),
+      h("div", { class: "toolbar" }, h("span", { class: "grow" }), h("button", { class: "ghost", type: "button", onclick: () => (editorSlot.hidden = true) }, t("cancel")), save),
+    );
+    editorSlot.replaceChildren(h("h3", { class: "application-editor-title" }, form ? t("applicationFormEdit", { name: form.name }) : t("applicationFormNew")), editor);
+    editorSlot.hidden = false;
+    name.focus();
+  }
+
+  async function load(wanted = 1) {
+    const query = new URLSearchParams({ page: String(Math.max(1, wanted)) });
+    if (statusFilter.value) {
+      query.set("status", statusFilter.value);
+    }
+    const result = await api(`/api/guilds/${guildId}/applications?${query}`);
+    forms = result.forms;
+    limits = result.limits;
+    page = result.page;
+    formList.replaceChildren(...forms.map(formRow));
+    noForms.hidden = forms.length > 0;
+    showLimitCount(formCount, "applicationForms", forms.length, limits.forms);
+    newButton.disabled = forms.length >= limits.forms;
+    inbox.replaceChildren(...result.applications.map(applicationRow));
+    noApplications.hidden = result.applications.length > 0;
+    pendingPill.textContent = t("applicationPendingCount", { count: formatNumber(result.counts.pending) });
+    previous.disabled = page <= 1;
+    next.disabled = !result.more;
+    pager.hidden = page <= 1 && !result.more;
+  }
+
+  show(
+    guildLayout(
+      data,
+      "applications",
+      pageHero("applications", t("applicationsIntro"), data),
+      withGuide(
+        "applications",
+        data,
+        card(t("applicationForms"), "file", "purple", h("div", { class: "toolbar" }, h("p", { class: "help grow" }, t("applicationFormsHelp")), formCount, newButton), noForms, formList, editorSlot),
+        card(t("applicationsReceived"), "inbox", "blue", h("div", { class: "toolbar" }, h("p", { class: "help grow" }, t("applicationsReceivedHelp")), pendingPill, statusFilter), noApplications, inbox, pager),
+      ),
+    ),
+  );
+  await load();
+}
+
 function stickyRow(sticky, data, onEdit, onRemove) {
   const channel = data.channels.find((item) => item.id === sticky.channelId);
   return h(

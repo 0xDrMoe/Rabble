@@ -117,6 +117,7 @@ import { KeyedLock } from "../utils/keyedLock.js";
 import { BACKUP_LIMITS, buildBackup, InvalidBackup, planRestore, readBackupFile, settingLabel, validateBackup } from "./backup.js";
 import { AUTO_BACKUP_EVERY, AUTO_BACKUP_KEEP, AutoBackupStore, backUpNow, InvalidAutoBackup, startAutoBackups } from "./autoBackups.js";
 import { StickyStore } from "../sticky/stickyStore.js";
+import { ApplicationStore } from "../applications/applicationStore.js";
 import { FormFeedStore } from "../forms/formFeedStore.js";
 import { BotStatsStore } from "../stats/botStats.js";
 import { IncidentStore } from "../stats/incidents.js";
@@ -187,6 +188,7 @@ import { registerLayoutRoutes } from "./routes/layouts.js";
 import { registerNewsRoutes } from "./routes/news.js";
 import { registerSecretRoutes } from "./routes/secrets.js";
 import { registerStickyRoutes } from "./routes/stickies.js";
+import { registerApplicationRoutes } from "./routes/applications.js";
 import { FORM_HOOK_PREFIX, registerFormRoutes } from "./routes/forms.js";
 import { PRO_FEATURES, ProFeature } from "./public/proFeatures.js";
 import { registerBillingRoutes, STRIPE_HOOK_PATH } from "./routes/billing.js";
@@ -552,6 +554,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   const sentMessages = new SentMessageStore(db);
   const feeds = new FeedStore(db);
   const stickies = new StickyStore(db);
+  const applications = new ApplicationStore(db);
   const layouts = new LayoutStore(db);
   const secrets = new SecretStore(db);
   // Per-account choices (Rabble news by DM) and the news the developers write.
@@ -3458,6 +3461,8 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   registerNewsRoutes(app, { news, prefs: accountPrefs, developers, devActions, requireSession });
   registerSecretRoutes(app, { secrets, requireSession, currentSession: (request) => sessions.get(sessionTokenOf(request)) });
   registerStickyRoutes(app, { discord, stickies, requireGuild, logAction, POSTABLE, discordRefused });
+  // Staff applications: forms, their Apply button and what came in (routes/applications.js).
+  registerApplicationRoutes(app, { discord, applications, config, requireGuild, logAction, POSTABLE, discordRefused });
   registerFormRoutes(app, { discord, formFeeds, baseUrl, requireGuild, logAction, POSTABLE, discordRefused, testLimiter, logger });
 
   // --- Role panels ------------------------------------------------------------
