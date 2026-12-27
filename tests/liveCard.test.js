@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createFeedPoller, LIVE_CHECK_EVERY_MS as YOUTUBE_LIVE_EVERY_MS } from "../src/feeds/feedPoller.js";
 import { FeedStore } from "../src/feeds/feedStore.js";
 import { buildFeedPost } from "../src/feeds/feeds.js";
-import { endedCard, ENDS_AFTER_MISSES, liveCard, REFRESH_EVERY_MS } from "../src/feeds/liveCard.js";
+import { endedCard, ENDS_AFTER_MISSES, liveCard, LiveMode, normalizeLiveMode, REFRESH_EVERY_MS } from "../src/feeds/liveCard.js";
 import { createLivePoller, LIVE_CHECK_EVERY_MS } from "../src/feeds/livePoller.js";
 import { createTwitchApi } from "../src/feeds/twitch.js";
 import { readLivePage } from "../src/feeds/youtubeLive.js";
@@ -21,7 +21,7 @@ function fakeChannel({ embedLinks = true } = {}) {
     id: CHANNEL_ID,
     isTextBased: () => true,
     send: vi.fn(async () => ({ id: `message-${(next += 1)}`, channelId: CHANNEL_ID })),
-    messages: { edit: vi.fn(async () => ({})) },
+    messages: { edit: vi.fn(async () => ({})), delete: vi.fn(async () => {}) },
     guild: { members: { me: { id: "bot" } } },
     permissionsFor: () => ({ has: (flags) => embedLinks || [flags].flat().length < 3 }),
   };
@@ -119,10 +119,10 @@ describe("live card", () => {
 });
 
 describe("live cards on Twitch and Kick", () => {
-  function setup(options) {
+  function setup({ liveMode, ...options } = {}) {
     const state = { time: START };
     const store = new FeedStore();
-    store.add({ ...base, kind: "twitch", source: "shroud", url: "https://www.twitch.tv/shroud", name: "shroud", createdAt: 0 });
+    store.add({ ...base, kind: "twitch", source: "shroud", url: "https://www.twitch.tv/shroud", name: "shroud", createdAt: 0, liveMode });
     const twitch = fakeApi({});
     const channel = fakeChannel(options);
     const poller = createLivePoller({ client: fakeClient(channel), store, providers: { twitch }, logger: fakeLogger(), now: () => state.time });
@@ -233,6 +233,80 @@ describe("live cards on Twitch and Kick", () => {
     expect(sent).not.toHaveProperty("embeds");
     // The post is still remembered, so the end of the stream is shown on it.
     expect(store.get(1).livePost).toMatchObject({ messageId: "message-1" });
+  });
+});
+
+describe("how a feed's live alert looks", () => {
+  function setup(liveMode) {
+    const state = { time: START };
+    const store = new FeedStore();
+    store.add({ ...base, kind: "twitch", source: "shroud", url: "https://www.twitch.tv/shroud", name: "shroud", createdAt: 0, liveMode });
+    const twitch = fakeApi({});
+    const channel = fakeChannel();
+    const poller = createLivePoller({ client: fakeClient(channel), store, providers: { twitch }, logger: fakeLogger(), now: () => state.time });
+    const tick = async () => {
+      state.time += LIVE_CHECK_EVERY_MS;
+      await poller.tick();
+    };
+    return { store, twitch, channel, tick };
+  }
+
+  it("is a card unless the feed says otherwise, and keeps its look when other things are edited", () => {
+    const store = new FeedStore();
+    const feed = store.add({ ...base, kind: "twitch", source: "a", url: "https://www.twitch.tv/a", name: "a" });
+    expect(feed.liveMode).toBe("card");
+    expect(store.update(GUILD_ID, feed.id, { channelId: CHANNEL_ID, roleIds: [], liveMode: "delete" }).liveMode).toBe("delete");
+    expect(store.update(GUILD_ID, feed.id, { channelId: CHANNEL_ID, roleIds: [] }).liveMode).toBe("delete");
+    expect(normalizeLiveMode("nonsense")).toBe(LiveMode.CARD);
+  });
+
+  it("deletes the alert when the stream ends, if the feed asks for that", async () => {
+    const { store, twitch, channel, tick } = setup("delete");
+    twitch.live.shroud = stream();
+    await tick();
+    expect(channel.send.mock.calls[0][0].embeds).toHaveLength(1);
+    delete twitch.live.shroud;
+    await tick();
+    expect(channel.messages.delete).not.toHaveBeenCalled();
+    await tick();
+    expect(channel.messages.delete).toHaveBeenCalledWith("message-1");
+    expect(channel.messages.edit).not.toHaveBeenCalled();
+    expect(store.get(1).livePost).toBeNull();
+
+    // Someone deleted it first: nothing to report.
+    twitch.live.shroud = stream({ id: "stream-2" });
+    await tick();
+    channel.messages.delete.mockRejectedValueOnce(discordError(10008));
+    delete twitch.live.shroud;
+    await tick();
+    await tick();
+    expect(store.get(1)).toMatchObject({ livePost: null, lastError: null });
+  });
+
+  it("posts plain text and never touches it again, if the feed asks for that", async () => {
+    const { store, twitch, channel, tick } = setup("plain");
+    twitch.live.shroud = stream();
+    await tick();
+    const sent = channel.send.mock.calls[0][0];
+    expect(sent.content).toBe("🔴 **SHROUD** is live on Twitch: **Ranked grind**\nhttps://www.twitch.tv/shroud");
+    expect(sent).not.toHaveProperty("embeds");
+    expect(store.get(1).livePost).toBeNull();
+    delete twitch.live.shroud;
+    await tick();
+    await tick();
+    expect(channel.messages.edit).not.toHaveBeenCalled();
+    expect(channel.messages.delete).not.toHaveBeenCalled();
+  });
+
+  it("leaves a card alone once its feed is switched to plain", async () => {
+    const { store, twitch, channel, tick } = setup("card");
+    twitch.live.shroud = stream();
+    await tick();
+    store.update(GUILD_ID, 1, { channelId: CHANNEL_ID, roleIds: [], liveMode: "plain" });
+    twitch.live.shroud = stream({ title: "New title" });
+    await tick();
+    expect(channel.messages.edit).not.toHaveBeenCalled();
+    expect(store.get(1).livePost).toBeNull();
   });
 });
 

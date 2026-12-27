@@ -15259,6 +15259,20 @@ function feedMessageField(data, { id, kind, value, label = null }) {
   };
 }
 
+// How a live alert looks (Twitch, Kick, YouTube live): a card that says when
+// the stream ended, a card that's deleted with the alert when it ends, or
+// plain text. The same values as feeds/liveCard.js LiveMode.
+const LIVE_FEED_KINDS = ["twitch", "kick", "youtube_live"];
+const LIVE_MODES = ["card", "delete", "plain"];
+function liveModeField(id, value = "card") {
+  const select = h(
+    "select",
+    { id },
+    LIVE_MODES.map((mode) => h("option", { value: mode, selected: mode === value }, t(`feedsLiveMode_${mode}`))),
+  );
+  return { select, element: field("feedsLiveMode", "feedsLiveModeHelp", select) };
+}
+
 // One followed feed. Edit opens a form under it for where it posts, who it
 // pings and its message; what it follows stays (that's a new feed).
 function feedRow(guildId, feed, data, roles, onChanged) {
@@ -15284,6 +15298,7 @@ function feedRow(guildId, feed, data, roles, onChanged) {
     const ping = pingRolesField({ labelKey: "feedsRole", helpKey: "feedsRoleHelp", roles, value: pingRolesOf(feed), emptyKey: "feedsNoRole" });
     const message = feedMessageField(data, { id: `feedMessage-${feed.id}`, kind: feed.kind, value: feed.message });
     const messageInput = message.box;
+    const liveMode = LIVE_FEED_KINDS.includes(feed.kind) ? liveModeField(`feedLiveMode-${feed.id}`, feed.liveMode) : null;
     const save = h("button", { class: "primary small", type: "submit" }, t("feedsSave"));
     const form = h(
       "form",
@@ -15294,7 +15309,7 @@ function feedRow(guildId, feed, data, roles, onChanged) {
           try {
             await api(`/api/guilds/${guildId}/feeds/${feed.id}`, {
               method: "PATCH",
-              body: { channelId: channelPicker.value, roleIds: readRoleChooser(ping.chooser), message: messageInput.value.trim() || null },
+              body: { channelId: channelPicker.value, roleIds: readRoleChooser(ping.chooser), message: messageInput.value.trim() || null, ...(liveMode ? { liveMode: liveMode.select.value } : {}) },
             });
             toast(t("feedsEdited", { name: feed.name }));
             onChanged();
@@ -15311,6 +15326,7 @@ function feedRow(guildId, feed, data, roles, onChanged) {
         ping.element,
       ),
       message.element,
+      liveMode?.element ?? null,
       h("div", { class: "toolbar" }, h("span", { class: "grow" }), h("button", { class: "ghost small", type: "button", onclick: closeEditor }, t("cancel")), save),
     );
     editor.replaceChildren(form);
@@ -15438,6 +15454,8 @@ function youtubeGroupRow(guildId, group, data, roles, onChanged) {
         label: t("feedsYoutubeMessageFor", { type: t(`feedsYoutubeType_${YOUTUBE_TYPES.find(([, kind]) => kind === feed.kind)[0]}`) }),
       }),
     }));
+    const liveFeed = group.find((feed) => LIVE_FEED_KINDS.includes(feed.kind));
+    const liveMode = liveFeed ? liveModeField(`feedLiveMode-${liveFeed.id}`, liveFeed.liveMode) : null;
     const save = h("button", { class: "primary small", type: "submit" }, t("feedsSave"));
     const form = h(
       "form",
@@ -15449,7 +15467,7 @@ function youtubeGroupRow(guildId, group, data, roles, onChanged) {
             for (const { feed, field: message } of messages) {
               await api(`/api/guilds/${guildId}/feeds/${feed.id}`, {
                 method: "PATCH",
-                body: { channelId: channelPicker.value, roleIds: readRoleChooser(ping.chooser), message: message.box.value.trim() || null },
+                body: { channelId: channelPicker.value, roleIds: readRoleChooser(ping.chooser), message: message.box.value.trim() || null, ...(liveMode && feed === liveFeed ? { liveMode: liveMode.select.value } : {}) },
               });
             }
             toast(t("feedsEdited", { name: first.name }));
@@ -15464,6 +15482,7 @@ function youtubeGroupRow(guildId, group, data, roles, onChanged) {
       },
       h("div", { class: "embed-grid" }, field("feedsChannel", null, channelPicker), ping.element),
       ...messages.map(({ field: message }) => message.element),
+      liveMode?.element ?? null,
       h("div", { class: "toolbar" }, h("span", { class: "grow" }), h("button", { class: "ghost small", type: "button", onclick: closeEditor }, t("cancel")), save),
     );
     editor.replaceChildren(form);
@@ -15565,6 +15584,8 @@ export async function showFeeds(guildId) {
     const youtube = kind === "youtube";
     youtubeBox.hidden = !youtube;
     message.element.hidden = youtube;
+    // Only live alerts have a look to pick: Twitch, Kick, or YouTube with live ticked.
+    newLiveMode.element.hidden = !(LIVE_FEED_KINDS.includes(kind) || (youtube && youtubeTypes.some((item) => item.type === "live" && item.input.checked)));
     add.disabled = full && !youtube;
   };
   // @everyone is the role with the server's ID; listed first.
@@ -15573,12 +15594,14 @@ export async function showFeeds(guildId) {
   const add = h("button", { class: "primary", type: "submit" }, icon("plus", "icon small"), t("feedsAdd"));
   const message = feedMessageField(data, { id: "feedMessage", kind, value: null });
   const messageInput = message.box;
+  const newLiveMode = liveModeField("feedLiveMode");
   // YouTube: a switch per type, each with its own message box while it's on.
   const youtubeTypes = YOUTUBE_TYPES.map(([type, typeKind]) => {
     const input = h("input", { type: "checkbox", name: "youtubeType", value: type, checked: true });
     const typeMessage = feedMessageField(data, { id: `feedMessage-${type}`, kind: typeKind, value: null, label: t("feedsYoutubeMessageFor", { type: t(`feedsYoutubeType_${type}`) }) });
     input.addEventListener("change", () => {
       typeMessage.element.hidden = !input.checked;
+      showKind();
     });
     return { type, input, message: typeMessage, check: h("label", { class: "check" }, input, h("span", {}, t(`feedsYoutubeType_${type}`))) };
   });
@@ -15624,6 +15647,7 @@ export async function showFeeds(guildId) {
           channelId: form.querySelector("#feedChannel").value || null,
           roleIds: readRoleChooser(newPing.chooser),
           message: messageInput.value.trim() || null,
+          ...(newLiveMode.element.hidden ? {} : { liveMode: newLiveMode.select.value }),
         };
         try {
           const result = await api(`/api/guilds/${guildId}/feeds`, {
@@ -15676,6 +15700,7 @@ export async function showFeeds(guildId) {
     ),
     youtubeBox,
     message.element,
+    newLiveMode.element,
     h("div", { class: "toolbar" }, h("span", { class: "grow" }), add),
   );
   form.querySelector("#feedChannel").required = true;

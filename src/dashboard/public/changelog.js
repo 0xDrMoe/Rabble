@@ -17,6 +17,18 @@
 
 export const CHANGELOG = [
   {
+    version: "3.82.0",
+    date: "2026-12-27",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "**Live alert look**: each Twitch, Kick and YouTube live feed can now pick how its alert looks on the Feeds page: a card marked as ended, a card deleted when the stream ends, or plain text.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.81.0",
     date: "2026-12-27",
     changes: [
