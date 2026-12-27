@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "3.80.1",
+    date: "2026-12-27",
+    changes: [
+      {
+        title: "Changed",
+        items: ["**Terms and Privacy Policy**: now name Ontario law and say where data is kept."],
+      },
+    ],
+  },
+  {
     version: "3.80.0",
     date: "2026-12-27",
     changes: [
