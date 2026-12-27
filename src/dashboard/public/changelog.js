@@ -17,6 +17,20 @@
 
 export const CHANGELOG = [
   {
+    version: "3.74.0",
+    date: "2026-12-27",
+    changes: [
+      {
+        title: "Changed",
+        items: ["**Terms and Privacy Policy**: updated to cover the AI assistant and AI credits."],
+      },
+      {
+        title: "Security",
+        items: ["**AI assistant**: security improvements."],
+      },
+    ],
+  },
+  {
     version: "3.73.2",
     date: "2026-12-26",
     changes: [

@@ -1542,6 +1542,29 @@ const MIGRATIONS = [
   (db) => {
     addColumns(db, "feeds", { live_post: "TEXT" });
   },
+  // 92: AI safety flags (ai/flagStore.js): each time one of the AI
+  // assistant's safeguards steps in, for the bot's developers to review.
+  // `excerpt` is a short piece of the text that set it off, with private
+  // details taken out. Rows go after 90 days.
+  (db) => {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS ai_flags (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        at INTEGER NOT NULL,
+        guild_id TEXT NOT NULL,
+        user_id TEXT,
+        ticket INTEGER,
+        feature TEXT,
+        kind TEXT NOT NULL,
+        signals TEXT NOT NULL DEFAULT '',
+        excerpt TEXT NOT NULL DEFAULT '',
+        reviewed_at INTEGER,
+        reviewed_by TEXT
+      );
+      CREATE INDEX IF NOT EXISTS ai_flags_open ON ai_flags (reviewed_at, at);
+      CREATE INDEX IF NOT EXISTS ai_flags_by_guild ON ai_flags (guild_id, at);
+    `);
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

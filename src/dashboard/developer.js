@@ -306,7 +306,7 @@ async function eachLimited(items, limit, work) {
 
 // Registers the /api/dev routes. `requireSession` is app.js's (401 without a
 // login). `developers` from createDeveloperCheck.
-export function registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, serverGrowth, feeds, devActions, incidents, plans, applications, news = null, accountPrefs = null, logger }) {
+export function registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, serverGrowth, feeds, devActions, incidents, plans, applications, news = null, accountPrefs = null, aiFlags = null, logger }) {
   const health = new BotHealthStore(db);
   const errorGroups = new ErrorGroupStore(db);
   const ownerNames = new Map();
@@ -404,6 +404,8 @@ export function registerDeveloperRoutes(app, { db, discord, guildSettings, devel
       proServers: guilds.filter((guild) => guild.plan === "pro").length,
       // Free Pro requests nobody has answered yet.
       pendingRequests: applications ? applications.pending().length : 0,
+      // Times an AI assistant safeguard stepped in that nobody has reviewed yet (ai/flagStore.js).
+      aiFlags: aiFlags ? aiFlags.counts().open : 0,
       // Rabble news: who asked for DMs, what is on the site, the latest posts (news/newsStore.js).
       news: news
         ? {
@@ -549,6 +551,40 @@ export function registerDeveloperRoutes(app, { db, discord, guildSettings, devel
     devActions.record({ userId: session.userId, userName: session.username, action: DevAction.APPLICATION, guildId: decided.guildId, details: { decision, kind: decided.kind } });
     logger.info("Developer decided a free Pro request", { userId: session.userId, guildId: decided.guildId, decision });
     return decided;
+  });
+
+  // AI safety: each time one of the AI assistant's safeguards stepped in
+  // (ai/flagStore.js). Only developers see these; servers never do.
+  app.get("/api/dev/ai-flags", devLimit, async (request, reply) => {
+    const session = await requireDeveloper(request, reply);
+    if (!session || !aiFlags) {
+      return session ? reply.code(404).send({ error: "not-found" }) : reply;
+    }
+    const names = new Map(health.guilds().map((row) => [row.id, row.name]));
+    reply.header("Cache-Control", "no-store");
+    return {
+      counts: aiFlags.counts(),
+      flags: aiFlags.list({ open: request.query?.open === "1" }).map((flag) => ({ ...flag, guildName: names.get(flag.guildId) ?? null })),
+    };
+  });
+
+  app.post("/api/dev/ai-flags/review-all", devLimit, async (request, reply) => {
+    const session = await requireDeveloper(request, reply);
+    if (!session || !aiFlags) {
+      return session ? reply.code(404).send({ error: "not-found" }) : reply;
+    }
+    return { reviewed: aiFlags.reviewAll(session.userId), counts: aiFlags.counts() };
+  });
+
+  app.post("/api/dev/ai-flags/:id/review", devLimit, async (request, reply) => {
+    const session = await requireDeveloper(request, reply);
+    if (!session || !aiFlags) {
+      return session ? reply.code(404).send({ error: "not-found" }) : reply;
+    }
+    if (!/^\d{1,12}$/.test(request.params.id)) {
+      return reply.code(404).send({ error: "not-found" });
+    }
+    return { reviewed: aiFlags.review(Number(request.params.id), session.userId), counts: aiFlags.counts() };
   });
 
   app.get("/api/dev/actions", devLimit, async (request, reply) => {

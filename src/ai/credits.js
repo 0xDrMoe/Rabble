@@ -12,10 +12,14 @@
 //
 // The check is before a request and the charge after it, when its tokens are
 // known, so the last request of a balance can cost a little more than what
-// was left. That difference is let go.
+// was left. That difference is let go: a balance never goes below zero.
+// Requests running at the same time each hold what they may cost
+// (ai/ticketAssistant.js), so they can't all spend the same last credits.
+// Every change here is one database transaction, so the bot and the
+// dashboard writing at the same moment can't count a credit twice.
 
 import { AI_LOW_SHARE, AI_TIERS, aiTier, aiTopup, CREDIT_USD, FREE_AI_CREDITS, PRO_AI_CREDITS } from "../dashboard/public/aiCredits.js";
-import { openDatabase } from "../storage/database.js";
+import { inTransaction, openDatabase } from "../storage/database.js";
 import { monthOf } from "./usageStore.js";
 
 // US dollars per million tokens: [input, output]. `long` is the price of a
@@ -69,6 +73,7 @@ const toAddon = (row) =>
     : null;
 
 export class AiCreditStore {
+  #db;
   #statements;
   #subscriptions;
   #now;
@@ -77,12 +82,13 @@ export class AiCreditStore {
   // paid monthly or yearly. Without it Pro adds no credits.
   constructor(database = ":memory:", { subscriptions = null, now = Date.now } = {}) {
     const db = typeof database === "string" ? openDatabase(database) : database;
+    this.#db = db;
     this.#subscriptions = subscriptions;
     this.#now = now;
     this.#statements = {
       row: db.prepare("SELECT * FROM ai_credits WHERE guild_id = ?"),
       start: db.prepare("INSERT INTO ai_credits (guild_id, free, topup, created_at) VALUES (?, ?, 0, ?) ON CONFLICT DO NOTHING"),
-      take: db.prepare("UPDATE ai_credits SET free = free - :free, topup = topup - :topup WHERE guild_id = :guildId"),
+      take: db.prepare("UPDATE ai_credits SET free = MAX(0, free - :free), topup = MAX(0, topup - :topup) WHERE guild_id = :guildId"),
       addTopup: db.prepare("UPDATE ai_credits SET topup = topup + ? WHERE guild_id = ?"),
       month: db.prepare("SELECT credits, month_credits FROM ai_usage WHERE guild_id = ? AND month = ?"),
       useAddon: db.prepare("UPDATE ai_addons SET used = used + ? WHERE external_id = ?"),
@@ -185,6 +191,14 @@ export class AiCreditStore {
   // plans', then free, then bought. Returns what was really taken (less when
   // it ran out).
   spend(guildId, credits, at = this.#now()) {
+    const amount = Number(credits);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return 0;
+    }
+    return inTransaction(this.#db, () => this.#spend(guildId, amount, at));
+  }
+
+  #spend(guildId, credits, at) {
     let wanted = Math.max(0, Math.ceil(credits));
     const before = this.balance(guildId, at);
     const take = (available) => {
@@ -220,28 +234,41 @@ export class AiCreditStore {
     if (!bought || !SNOWFLAKE.test(String(guildId ?? "")) || !id) {
       return 0;
     }
-    this.#row(guildId);
-    const added = this.#statements.addPayment.run(String(id), paymentIntent, String(guildId), userId ? String(userId) : null, bought.id, bought.credits, this.#now());
-    if (Number(added.changes) === 0) {
-      return 0;
-    }
-    this.#statements.addTopup.run(bought.credits, String(guildId));
-    return bought.credits;
+    // The payment and its credits are saved together or not at all, so a
+    // payment Stripe reports twice (or to two processes at once) counts once.
+    return inTransaction(this.#db, () => {
+      this.#row(guildId);
+      // One payment, one set of credits, whichever Checkout page reports it.
+      if (paymentIntent && this.#statements.payment.get(String(paymentIntent), String(paymentIntent))) {
+        return 0;
+      }
+      const added = this.#statements.addPayment.run(String(id), paymentIntent, String(guildId), userId ? String(userId) : null, bought.id, bought.credits, this.#now());
+      if (Number(added.changes) === 0) {
+        return 0;
+      }
+      this.#statements.addTopup.run(bought.credits, String(guildId));
+      return bought.credits;
+    });
   }
 
   // Money back for a top-up, or a dispute over it: what's left of its
   // credits goes. Returns the credits taken back.
   refundTopup(paymentIntent) {
-    const payment = paymentIntent ? this.#statements.payment.get(String(paymentIntent), String(paymentIntent)) : null;
-    if (!payment || payment.refunded_at !== null) {
+    if (!paymentIntent) {
       return 0;
     }
-    this.#statements.refund.run(this.#now(), payment.id);
-    const back = Math.min(payment.credits, this.#row(payment.guild_id).topup);
-    if (back > 0) {
-      this.#statements.take.run({ guildId: payment.guild_id, free: 0, topup: back });
-    }
-    return back;
+    return inTransaction(this.#db, () => {
+      const payment = this.#statements.payment.get(String(paymentIntent), String(paymentIntent));
+      // Only the first report of a refund takes credits back.
+      if (!payment || payment.refunded_at !== null || Number(this.#statements.refund.run(this.#now(), payment.id).changes) === 0) {
+        return 0;
+      }
+      const back = Math.min(payment.credits, this.#row(payment.guild_id).topup);
+      if (back > 0) {
+        this.#statements.take.run({ guildId: payment.guild_id, free: 0, topup: back });
+      }
+      return back;
+    });
   }
 
   // Saves what Stripe says about an AI plan. Which server it's on is ours to

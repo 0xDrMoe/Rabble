@@ -28,7 +28,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 //   the Pro extras it had, if it adds the bot back.
 // ai_credits, ai_addons, ai_payments: credits and AI plans are paid for, and
 //   the free credits are given once.
-const KEEP_TABLES = new Set(["settings_changes", "dev_actions", "bot_guilds", "departed_guilds", "guild_plans", "pro_servers", "legacy_guilds", "kept_features", "ai_credits", "ai_addons", "ai_payments"]);
+// ai_flags: records of the AI assistant's safeguards stepping in, which go by
+// themselves after 90 days; removing the bot must not wipe them sooner.
+const KEEP_TABLES = new Set(["settings_changes", "dev_actions", "bot_guilds", "departed_guilds", "guild_plans", "pro_servers", "legacy_guilds", "kept_features", "ai_credits", "ai_addons", "ai_payments", "ai_flags"]);
 // Rows that belong to a server through another table instead of a guild_id.
 const CHILD_TABLES = [{ parent: "giveaways", sql: "DELETE FROM giveaway_entries WHERE giveaway_id IN (SELECT id FROM giveaways WHERE guild_id = ?)" }];
 // Stop marking servers as gone when more than this share of the known ones

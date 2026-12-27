@@ -3,14 +3,17 @@
 // without it every AI feature says it's off on this bot.
 //
 // The model never gets tools: it reads text and writes text (or JSON for
-// triage), so it can't act on Discord whatever a ticket says.
+// triage), so it can't act on Discord whatever a ticket says. ask() takes
+// no `tools` and sends none.
 
 import Anthropic from "@anthropic-ai/sdk";
 
 // Small and fast: summaries and triage don't need more, and it keeps the cost low.
 export const DEFAULT_AI_MODEL = "claude-haiku-5-5";
-const TIMEOUT_MS = 45_000;
-const MAX_RETRIES = 2;
+// One try may take this long, and a failed one is tried once more: a member
+// or a staff member is waiting on it.
+const TIMEOUT_MS = 30_000;
+const MAX_RETRIES = 1;
 
 export const AiErrorCode = Object.freeze({
   OFF: "off", // no API key on this bot
@@ -18,16 +21,34 @@ export const AiErrorCode = Object.freeze({
   REFUSED: "refused", // the model declined
   RATE_LIMITED: "rateLimited", // the provider said slow down
   BAD_OUTPUT: "badOutput", // cut off, empty, or not the JSON asked for
+  BLOCKED: "blocked", // a safeguard stopped it (ai/safety.js); people are told only that it failed
   FAILED: "failed", // anything else (network, provider down, bad key)
 });
 
+// What a person may be told for each code. Fixed words: nothing the provider
+// said, and nothing about which safeguard stepped in, ever reaches them.
+const MESSAGES = Object.freeze({
+  off: "The AI assistant is off here.",
+  limit: "This server is out of AI credits, or reached its own limit for the month.",
+  refused: "The AI couldn't answer. Try again in a moment.",
+  rateLimited: "The AI is busy right now. Try again in a minute.",
+  badOutput: "The AI couldn't answer. Try again in a moment.",
+  blocked: "The AI couldn't answer. Try again in a moment.",
+  failed: "The AI couldn't answer. Try again in a moment.",
+});
+export const publicMessage = (code) => MESSAGES[code] ?? MESSAGES.failed;
+
 export class AiError extends Error {
   name = "AiError";
-  constructor(code, message, { cause } = {}) {
+  // `status` is the provider's HTTP status, when it answered with an error.
+  constructor(code, message, { cause, status = null } = {}) {
     super(message, { cause });
     this.code = code;
+    this.status = status;
   }
 }
+
+const FINISHED = new Set(["end_turn", "stop_sequence"]);
 
 function errorCode(error) {
   if (error instanceof Anthropic.RateLimitError) {
@@ -60,7 +81,10 @@ export function createAiClient({ apiKey, model = DEFAULT_AI_MODEL, sdk } = {}) {
         output_config: { effort, ...(schema ? { format: { type: "json_schema", schema } } : {}) },
       });
     } catch (error) {
-      throw new AiError(errorCode(error), error?.message ?? "The AI request failed.", { cause: error });
+      // The provider's own words stay out of the error: they can name the
+      // account, the request or the key's state.
+      const code = errorCode(error);
+      throw new AiError(code, publicMessage(code), { status: Number.isInteger(error?.status) ? error.status : null });
     }
     const usage = { inputTokens: response.usage?.input_tokens ?? 0, outputTokens: response.usage?.output_tokens ?? 0 };
     if (response.stop_reason === "refusal") {
@@ -71,7 +95,10 @@ export function createAiClient({ apiKey, model = DEFAULT_AI_MODEL, sdk } = {}) {
       .map((block) => block.text)
       .join("")
       .trim();
-    if (!text || response.stop_reason === "max_tokens") {
+    // Only an answer the model finished is used: not one that was cut off,
+    // that didn't fit the JSON asked for, or that stopped for any reason
+    // this code doesn't know.
+    if (!text || !FINISHED.has(response.stop_reason)) {
       throw Object.assign(new AiError(AiErrorCode.BAD_OUTPUT, "The AI's answer was empty or cut off."), { usage });
     }
     if (!schema) {
@@ -79,8 +106,8 @@ export function createAiClient({ apiKey, model = DEFAULT_AI_MODEL, sdk } = {}) {
     }
     try {
       return { text, json: JSON.parse(text), usage };
-    } catch (error) {
-      throw Object.assign(new AiError(AiErrorCode.BAD_OUTPUT, "The AI's answer wasn't valid JSON.", { cause: error }), { usage });
+    } catch {
+      throw Object.assign(new AiError(AiErrorCode.BAD_OUTPUT, "The AI's answer wasn't valid JSON."), { usage });
     }
   }
 

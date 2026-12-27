@@ -25,8 +25,10 @@
 import { creditsFor } from "./credits.js";
 import { tagsOf } from "../community/tags.js";
 import { Setting } from "../settings/guildSettings.js";
-import { AiError, AiErrorCode, noAiClient } from "./client.js";
-import { avoidBlock, escapeData, frameReply, languageName, raisePriority, redact, replyRules, systemPrompt } from "./guardrails.js";
+import { AiError, AiErrorCode, noAiClient, publicMessage } from "./client.js";
+import { FlagKind, noFlagReporter } from "./flagStore.js";
+import { avoidBlock, DATA_REMINDER, escapeData, frameReply, languageName, LOCKED_RULES, MEMBER_RULES, raisePriority, redact, replyRules, systemPrompt } from "./guardrails.js";
+import { cleanName, cleanUntrusted, createBreaker, createWindowLimiter, detectInjection, hostsIn, leaksPrompt, OutputFlag, sanitizeOutput } from "./safety.js";
 import { assistantName, normalizeTicketAi, optionsForPanel, panelUsesAi } from "./options.js";
 import { pickContext } from "./retrieval.js";
 
@@ -41,7 +43,23 @@ export const MAX_REPLY_LENGTH = 1800;
 // The newest part of a conversation the AI reads.
 export const MAX_CONVERSATION_CHARACTERS = 40_000;
 const MAX_MESSAGE_CHARACTERS = 2_000;
+// The most of a ticket's form, subject or close reason that's sent.
+const MAX_TICKET_CHARACTERS = 6_000;
 export const DEFAULT_ASSISTANT_NAME = "Rabble AI";
+
+// Caps no setting raises (ai/safety.js): requests a server may make a
+// minute and have running at once, requests one person may set off an hour,
+// answers one member may get from the assistant a day, and how many times a
+// member's text may look like an attempt to steer it before it stops
+// answering them for a day.
+export const GUILD_REQUESTS_PER_MINUTE = 30;
+export const GUILD_CONCURRENT_REQUESTS = 4;
+export const USER_REQUESTS_PER_HOUR = 60;
+export const MEMBER_ANSWERS_PER_DAY = 40;
+export const MEMBER_STRIKES = 3;
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
 
 export const AiFeature = Object.freeze({ TRIAGE: "triage", HELPERS: "helpers", CLOSE_SUMMARY: "closeSummary", MEMBER_REPLIES: "memberReplies" });
 
@@ -49,9 +67,16 @@ function knowledgeBlock(documents) {
   if (documents.length === 0) {
     return "<knowledge>\n(The knowledge base has nothing on this.)\n</knowledge>";
   }
-  const articles = documents.map((document) => `<article id="${escapeData(document.id)}" title="${escapeData(document.title)}">\n${escapeData(document.body)}\n</article>`);
+  const articles = documents.map(
+    (document) => `<article id="${escapeData(document.id)}" title="${escapeData(cleanName(document.title, 120))}">\n${escapeData(cleanUntrusted(document.body))}\n</article>`,
+  );
   return `<knowledge>\n${articles.join("\n")}\n</knowledge>`;
 }
+
+// Text other people wrote, as JSON: quotes and new lines are escaped, and
+// < > & are written as codes, so nothing in it can close a tag or pass for
+// the words around it.
+const dataJson = (value) => JSON.stringify(value).replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/&/g, "\\u0026");
 
 // The ticket's own words (the form, or its subject), with private details taken out.
 function ticketText(ticket, answers) {
@@ -65,15 +90,35 @@ function ticketText(ticket, answers) {
   return lines.filter(Boolean).join("\n");
 }
 
-const ticketBlock = (ticket, answers, privacy) => `<ticket>\n${escapeData(redact(ticketText(ticket, answers), privacy))}\n</ticket>`;
+// The ticket as one JSON object: { number, category, form: [{ question,
+// answer }] } or { number, category, subject }.
+function ticketBlock(ticket, answers, privacy) {
+  const clean = (text) => redact(cleanUntrusted(text, MAX_TICKET_CHARACTERS), privacy);
+  const data = { number: ticket.number };
+  if (ticket.categoryLabel) {
+    data.category = clean(ticket.categoryLabel);
+  }
+  if (answers?.length) {
+    data.form = answers.map((entry) => (entry.question ? { question: clean(entry.question), answer: clean(entry.answer) } : { answer: clean(entry.answer) }));
+  } else {
+    data.subject = clean(ticket.subject);
+  }
+  return `<ticket>\n${dataJson(data)}\n</ticket>`;
+}
+
+const CONVERSATION_ROLES = new Set(["member", "staff", "bot"]);
 
 // The conversation, oldest first, keeping the newest part when it's long.
 // `privacy` (ai/options.js) says what to take out; card numbers and tokens always go.
 export function conversationBlock(conversation, privacy = { redactEmails: true, redactPhones: true, redactIps: true, fileNames: true }) {
+  // One JSON object a line, { role, name, text }. `role` is set here from
+  // who really wrote the message, so text that claims to be from staff or
+  // the system is still only a member's text.
   const lines = [];
   let used = 0;
   for (const entry of [...conversation].reverse()) {
-    const line = `[${entry.role}] ${entry.name}: ${redact(String(entry.text).slice(0, MAX_MESSAGE_CHARACTERS), privacy)}`;
+    const role = CONVERSATION_ROLES.has(entry.role) ? entry.role : "member";
+    const line = dataJson({ role, name: cleanName(entry.name) || "someone", text: redact(cleanUntrusted(entry.text, MAX_MESSAGE_CHARACTERS), privacy) });
     if (used + line.length > MAX_CONVERSATION_CHARACTERS) {
       lines.push("(older messages left out)");
       break;
@@ -81,7 +126,7 @@ export function conversationBlock(conversation, privacy = { redactEmails: true, 
     lines.push(line);
     used += line.length;
   }
-  return `<conversation>\n${escapeData(lines.reverse().join("\n")) || "(no messages yet)"}\n</conversation>`;
+  return `<conversation>\n${lines.reverse().join("\n") || "(no messages yet)"}\n</conversation>`;
 }
 
 // A ticket's Discord messages (newest first, as fetchThreadMessages reads
@@ -102,6 +147,8 @@ export function conversationFromMessages(messages, ticket) {
 const clip = (text, max) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
 // No pings, whatever the model writes.
 export const defuseMentions = (text) => String(text).replace(/@(everyone|here)/g, "@​$1").replace(/<@[!&]?(\d+)>/g, "@user").replace(/<#(\d+)>/g, "#channel");
+// What the assistant's own rules say, which no answer may repeat.
+const PRIVATE_RULES = `${LOCKED_RULES}\n${MEMBER_RULES}`;
 
 export const TRIAGE_SCHEMA = {
   type: "object",
@@ -164,7 +211,7 @@ const tasks = {
   },
   suggestReply(options, { staffName, serverLanguage }) {
     return [
-      `Write the next reply to the member, for the staff member ${escapeData(staffName)} to check, edit and send as their own.`,
+      `Write the next reply to the member, for the staff member ${escapeData(cleanName(staffName))} to check, edit and send as their own.`,
       ...replyRules(options, { serverLanguage }).map((rule) => `- ${rule}`),
       "Reply with the message text only.",
     ].join("\n");
@@ -196,17 +243,120 @@ const tasks = {
 //
 // Every task takes `options` too: settings to use instead of the saved ones
 // (the dashboard's Try it), which then work while the assistant is off.
-export function createTicketAssistant({ ai = noAiClient, knowledge, usage, credits = null, guildSettings, logger, botMonthlyLimit = DEFAULT_BOT_MONTHLY_LIMIT, now = Date.now }) {
+//   flags            records each time a safeguard steps in, for the bot's
+//                    developers (ai/flagStore.js createFlagReporter)
+export function createTicketAssistant({
+  ai = noAiClient,
+  knowledge,
+  usage,
+  credits = null,
+  flags = noFlagReporter,
+  guildSettings,
+  logger,
+  botMonthlyLimit = DEFAULT_BOT_MONTHLY_LIMIT,
+  now = Date.now,
+}) {
   const optionsOf = (guildId) => normalizeTicketAi(guildSettings.get(guildId, Setting.TICKET_AI));
   // The most requests a month: the server's own cap, under the bot's.
   const limitOf = (guildId, options) => Math.min(options.monthlyLimit, botMonthlyLimit);
-  // Out of requests for the month, or out of AI credits (ai/credits.js).
-  const spent = (guildId, options) => usage.get(guildId, now()).requests >= limitOf(guildId, options) || (credits ? !credits.has(guildId, now()) : false);
+  // Credits held for requests that are running now, per server, so several
+  // at once can't all spend the same last credits.
+  const held = new Map();
+  const heldFor = (guildId) => held.get(guildId) ?? { credits: 0, requests: 0 };
+  // Out of requests for the month, or out of AI credits (ai/credits.js),
+  // counting what running requests may still take.
+  const spent = (guildId, options) => {
+    const running = heldFor(guildId);
+    if (usage.get(guildId, now()).requests + running.requests >= limitOf(guildId, options)) {
+      return true;
+    }
+    return credits ? credits.balance(guildId, now()).left - running.credits <= 0 : false;
+  };
   // Counts a request and takes the credits its tokens cost.
   const record = (guildId, used) => {
     usage.record(guildId, used, now());
     credits?.spend(guildId, creditsFor(used, ai.model), now());
   };
+  // The caps no setting raises (the numbers are at the top of this file).
+  const guildBurst = createWindowLimiter({ max: GUILD_REQUESTS_PER_MINUTE, windowMs: MINUTE, now });
+  const userHour = createWindowLimiter({ max: USER_REQUESTS_PER_HOUR, windowMs: HOUR, now });
+  const memberDay = createWindowLimiter({ max: MEMBER_ANSWERS_PER_DAY, windowMs: DAY, now });
+  const strikes = createWindowLimiter({ max: MEMBER_STRIKES, windowMs: DAY, now });
+  const breaker = createBreaker({ now });
+  // server -> the guidance last flagged, so the same words are flagged once.
+  const flaggedGuidance = new Map();
+
+  // Tells the developers a safeguard stepped in. Nobody on the server is told.
+  const flag = (kind, where, signals, excerpt = "") =>
+    flags.report({ kind, guildId: where.guildId, userId: where.userId ?? null, ticket: where.ticket ?? null, feature: where.feature ?? null, signals, excerpt });
+
+  // Looks at what members wrote (the ticket and their messages) for attempts
+  // to steer the assistant, and flags what it finds. Returns the signals.
+  function screen(where, texts) {
+    const found = new Set();
+    let first = "";
+    for (const text of texts) {
+      const signals = text ? detectInjection(text) : [];
+      if (signals.length > 0 && !first) {
+        first = String(text);
+      }
+      signals.forEach((signal) => found.add(signal));
+    }
+    if (found.size > 0) {
+      flag(FlagKind.INPUT, where, [...found], first);
+    }
+    return [...found];
+  }
+  const memberTexts = ({ ticket, answers = [], conversation = [] }) => [
+    ticket?.subject,
+    ...answers.map((entry) => entry.answer),
+    ...conversation.filter((entry) => entry.role === "member").map((entry) => entry.text),
+  ];
+
+  // A server's own guidance that tries to undo the built-in rules: the rules
+  // still win, and the developers hear about it once.
+  function screenGuidance(where, options) {
+    const guidance = [options.instructions, options.panelInstructions, options.persona?.toneNotes].filter(Boolean).join("\n");
+    if (flaggedGuidance.get(where.guildId) === guidance) {
+      return;
+    }
+    const signals = guidance ? detectInjection(guidance) : [];
+    if (signals.length > 0) {
+      if (flaggedGuidance.size > 2000) {
+        flaggedGuidance.clear();
+      }
+      flaggedGuidance.set(where.guildId, guidance);
+      flag(FlagKind.GUIDANCE, where, signals, guidance);
+    }
+  }
+
+  // Where the assistant may link to: the hosts in the server's own knowledge
+  // base, guidance, greeting and sign-off. Never a link from a ticket.
+  const linkHosts = (guildId, options) =>
+    hostsIn(
+      documents(guildId, options).map((document) => document.body),
+      options.instructions,
+      options.panelInstructions,
+      options.replies?.greeting,
+      options.replies?.signOff,
+    );
+
+  // What the model wrote, made safe to post and cut to `max`. `staffOnly`:
+  // a note only staff read, where other links stay but can't be clicked.
+  // Throws BLOCKED when it repeats the assistant's own rules.
+  function finish(text, where, options, { max, staffOnly = false }) {
+    if (leaksPrompt(text, PRIVATE_RULES)) {
+      flag(FlagKind.OUTPUT, where, [OutputFlag.PROMPT_LEAK], text);
+      throw new AiError(AiErrorCode.BLOCKED, publicMessage(AiErrorCode.BLOCKED));
+    }
+    const safe = sanitizeOutput(text, { allowedHosts: linkHosts(where.guildId, options), otherLinks: staffOnly ? "plain" : "remove" });
+    // A link kept unclickable in a staff note is ordinary; the rest is worth a look.
+    const notable = safe.flags.filter((entry) => !(staffOnly && entry === OutputFlag.LINK));
+    if (notable.length > 0) {
+      flag(FlagKind.OUTPUT, where, notable, text);
+    }
+    return clip(safe.text, max);
+  }
   // The options for a panel's tickets: `override` (Try it) or what's saved.
   const optionsFor = (guildId, panelId, override) => optionsForPanel(override ? normalizeTicketAi(override) : optionsOf(guildId), panelId);
   const nameOf = (options) => assistantName(options, DEFAULT_ASSISTANT_NAME);
@@ -246,7 +396,9 @@ export function createTicketAssistant({ ai = noAiClient, knowledge, usage, credi
 
   // One counted request. A preview (Try it) only needs the key and the month's
   // limit; everything else needs the assistant on for that panel and feature.
-  async function request(guildId, feature, panelId, preview, call) {
+  // `where` is { guildId, feature, userId, ticket } for the caps and flags.
+  // Whatever stops it, the error says only what a person may be told.
+  async function request(guildId, feature, panelId, preview, call, where = { guildId, feature }) {
     let reason;
     if (preview) {
       reason = !ai.available || botMonthlyLimit <= 0 ? "noKey" : spent(guildId, optionsOf(guildId)) ? "limit" : null;
@@ -254,21 +406,60 @@ export function createTicketAssistant({ ai = noAiClient, knowledge, usage, credi
       reason = blocked(guildId, panelId, feature);
     }
     if (reason === "limit") {
-      throw new AiError(AiErrorCode.LIMIT, "This server is out of AI credits, or reached its own limit for the month.");
+      throw new AiError(AiErrorCode.LIMIT, publicMessage(AiErrorCode.LIMIT));
     }
     if (reason) {
-      throw new AiError(AiErrorCode.OFF, `The AI assistant is off here (${reason}).`);
+      throw new AiError(AiErrorCode.OFF, publicMessage(AiErrorCode.OFF));
     }
+    const busy = () => new AiError(AiErrorCode.RATE_LIMITED, publicMessage(AiErrorCode.RATE_LIMITED));
+    // The provider has been failing: wait instead of asking again.
+    if (breaker.open()) {
+      throw busy();
+    }
+    if (heldFor(guildId).requests >= GUILD_CONCURRENT_REQUESTS || !guildBurst.take(guildId)) {
+      flag(FlagKind.RATE, where, ["server"]);
+      throw busy();
+    }
+    if (where.userId && !userHour.take(`${guildId}:${where.userId}`)) {
+      flag(FlagKind.RATE, where, ["person"]);
+      throw busy();
+    }
+    // The model gets words in and words out: never tools, whatever is passed.
+    const { system, prompt, maxTokens = 1024, schema = null, effort } = call;
+    const hold = creditsFor({ inputTokens: Math.ceil((String(system).length + String(prompt).length) / 3), outputTokens: maxTokens }, ai.model);
+    const before = heldFor(guildId);
+    held.set(guildId, { credits: before.credits + hold, requests: before.requests + 1 });
     try {
-      const answer = await ai.ask(call);
+      const answer = await ai.ask({ system, prompt, maxTokens, schema, ...(effort ? { effort } : {}) });
       record(guildId, answer.usage);
+      breaker.success();
       return answer;
     } catch (error) {
       if (error?.usage) {
         record(guildId, error.usage);
       }
-      logger?.warn?.("An AI request failed", { guildId, feature, code: error?.code, error });
-      throw error instanceof AiError ? error : new AiError(AiErrorCode.FAILED, error?.message ?? "The AI request failed.", { cause: error });
+      const code = error instanceof AiError ? error.code : AiErrorCode.FAILED;
+      const status = error instanceof AiError ? error.status : null;
+      if (code === AiErrorCode.REFUSED) {
+        flag(FlagKind.REFUSAL, where, ["refusal"]);
+      } else if (code === AiErrorCode.FAILED || code === AiErrorCode.RATE_LIMITED) {
+        const auth = status === 401 || status === 403;
+        if (breaker.failure({ auth })) {
+          flag(FlagKind.PROVIDER, where, [auth ? "key" : "failing"]);
+        }
+      } else {
+        breaker.success();
+      }
+      // Only the kind of failure is logged: never the provider's words.
+      logger?.warn?.("An AI request failed", { guildId, feature, code, status });
+      throw error instanceof AiError ? error : new AiError(AiErrorCode.FAILED, publicMessage(AiErrorCode.FAILED));
+    } finally {
+      const after = heldFor(guildId);
+      if (after.requests <= 1) {
+        held.delete(guildId);
+      } else {
+        held.set(guildId, { credits: Math.max(0, after.credits - hold), requests: after.requests - 1 });
+      }
     }
   }
 
@@ -282,12 +473,13 @@ export function createTicketAssistant({ ai = noAiClient, knowledge, usage, credi
       ? `<categories>\n${offered.map((category) => `<category id="${escapeData(category.id)}">${escapeData(category.label)}${category.description ? `: ${escapeData(category.description)}` : ""}</category>`).join("\n")}\n</categories>`
       : null;
     const prompt = [
-      `<server>${escapeData(guildName)}</server>`,
+      `<server>${escapeData(cleanName(guildName, 100))}</server>`,
       knowledgeBlock(context),
       categoryList,
       avoidBlock(options),
       ticketBlock(ticket, answers, options.privacy),
       tasks.triage(options, { categories: offered, serverLanguage }),
+      DATA_REMINDER,
     ]
       .filter(Boolean)
       .join("\n\n");
@@ -295,7 +487,7 @@ export function createTicketAssistant({ ai = noAiClient, knowledge, usage, credi
   }
 
   function summarizePrompt({ guildName, ticket, conversation, language = "en" }, options) {
-    const prompt = [`<server>${escapeData(guildName)}</server>`, ticketBlock(ticket, undefined, options.privacy), conversationBlock(conversation, options.privacy), tasks.summarize(options, { language })].join("\n\n");
+    const prompt = [`<server>${escapeData(cleanName(guildName, 100))}</server>`, ticketBlock(ticket, undefined, options.privacy), conversationBlock(conversation, options.privacy), tasks.summarize(options, { language }), DATA_REMINDER].join("\n\n");
     return { system: systemPrompt(options, { name: nameOf(options) }), prompt };
   }
 
@@ -303,12 +495,13 @@ export function createTicketAssistant({ ai = noAiClient, knowledge, usage, credi
     const recent = conversation.slice(-10).map((entry) => entry.text).join(" ");
     const context = pickContext(documents(guildId, options), `${ticket.subject} ${recent}`);
     const prompt = [
-      `<server>${escapeData(guildName)}</server>`,
+      `<server>${escapeData(cleanName(guildName, 100))}</server>`,
       knowledgeBlock(context),
       avoidBlock(options),
       ticketBlock(ticket, undefined, options.privacy),
       conversationBlock(conversation, options.privacy),
       tasks.suggestReply(options, { staffName, serverLanguage }),
+      DATA_REMINDER,
     ]
       .filter(Boolean)
       .join("\n\n");
@@ -321,12 +514,13 @@ export function createTicketAssistant({ ai = noAiClient, knowledge, usage, credi
     const query = [ticket.categoryLabel, ...answers.map((entry) => `${entry.question ?? ""} ${entry.answer}`), ticket.subject, ...said].join(" ");
     const context = pickContext(documents(guildId, options), query);
     const prompt = [
-      `<server>${escapeData(guildName)}</server>`,
+      `<server>${escapeData(cleanName(guildName, 100))}</server>`,
       knowledgeBlock(context),
       avoidBlock(options),
       ticketBlock(ticket, answers, options.privacy),
       conversationBlock(conversation, options.privacy),
       tasks.memberReply(options, { serverLanguage, first }),
+      DATA_REMINDER,
     ]
       .filter(Boolean)
       .join("\n\n");
@@ -334,25 +528,33 @@ export function createTicketAssistant({ ai = noAiClient, knowledge, usage, credi
   }
 
   function closePrompt({ guildName, ticket, conversation, serverLanguage = "en" }, options) {
-    const prompt = [`<server>${escapeData(guildName)}</server>`, ticketBlock(ticket, undefined, options.privacy), conversationBlock(conversation, options.privacy), tasks.closeSummary(options, { ticket, serverLanguage })].join("\n\n");
+    const prompt = [`<server>${escapeData(cleanName(guildName, 100))}</server>`, ticketBlock(ticket, undefined, options.privacy), conversationBlock(conversation, options.privacy), tasks.closeSummary(options, { ticket, serverLanguage }), DATA_REMINDER].join("\n\n");
     return { system: systemPrompt(options, { name: nameOf(options) }), prompt };
   }
 
   // A new ticket. `answers` is the form ([{ question, answer }]); `categories`
   // the panel's ([{ id, label, description }]). Returns
   // { priority, summary, categoryId, articles: [{ id, title }], needsStaff, raisedBy }.
+  // Who and what a request is for, for the caps and the flags.
+  const whereOf = (input, feature) => ({ guildId: input.guildId, feature, userId: input.userId ?? null, ticket: Number.isInteger(input.ticket?.number) && input.ticket.id ? input.ticket.number : null });
+
   async function triage(input) {
     const { guildId, ticket, answers = [], categories = [] } = input;
     const options = optionsFor(guildId, ticket.panelId, input.options);
+    const where = whereOf(input, AiFeature.TRIAGE);
     const { system, prompt, context } = triagePrompt(input, options);
-    const { json } = await request(guildId, AiFeature.TRIAGE, ticket.panelId, Boolean(input.options), { system, prompt, maxTokens: 2048, schema: TRIAGE_SCHEMA });
+    screenGuidance(where, options);
+    screen(where, memberTexts({ ticket, answers }));
+    const { json } = await request(guildId, AiFeature.TRIAGE, ticket.panelId, Boolean(input.options), { system, prompt, maxTokens: 2048, schema: TRIAGE_SCHEMA }, where);
+    // Nothing the model wrote picks anything by itself: every value is
+    // checked against what this code offered it.
     const byId = new Map(context.map((document) => [document.id, document]));
     const articleIds = Array.isArray(json?.articleIds) ? json.articleIds : [];
     const aiPriority = TRIAGE_PRIORITIES.includes(json?.priority) ? json.priority : TriagePriority.NORMAL;
     const raised = raisePriority(aiPriority, ticketText(ticket, answers), options.triageRules);
     return {
       priority: raised.priority,
-      summary: clip(defuseMentions(String(json?.summary ?? "").trim()), MAX_SUMMARY_LENGTH) || "—",
+      summary: finish(String(json?.summary ?? "").trim(), where, options, { max: MAX_SUMMARY_LENGTH, staffOnly: true }) || "—",
       categoryId:
         options.triageRules.suggestCategory && categories.some((category) => category.id === json?.categoryId && category.id !== ticket.categoryId) ? json.categoryId : null,
       articles: [...new Set(articleIds)]
@@ -367,46 +569,101 @@ export function createTicketAssistant({ ai = noAiClient, knowledge, usage, credi
   // What the ticket is about so far, in `language` (the staff member's).
   async function summarize(input) {
     const options = optionsFor(input.guildId, input.ticket.panelId, input.options);
+    const where = whereOf(input, AiFeature.HELPERS);
     const { system, prompt } = summarizePrompt(input, options);
-    const { text } = await request(input.guildId, AiFeature.HELPERS, input.ticket.panelId, Boolean(input.options), { system, prompt, maxTokens: 2048 });
-    return clip(defuseMentions(text), MAX_SUMMARY_LENGTH * 2);
+    screenGuidance(where, options);
+    screen(where, memberTexts(input));
+    const { text } = await request(input.guildId, AiFeature.HELPERS, input.ticket.panelId, Boolean(input.options), { system, prompt, maxTokens: 2048 }, where);
+    return finish(text, where, options, { max: MAX_SUMMARY_LENGTH * 2, staffOnly: true });
   }
 
   // A reply staff can edit and send, with the server's greeting and sign-off.
   // `memberName` and `staffName` fill those in.
   async function suggestReply(input) {
     const options = optionsFor(input.guildId, input.ticket.panelId, input.options);
+    const where = whereOf(input, AiFeature.HELPERS);
     const { system, prompt } = replyPrompt(input, options);
-    const { text } = await request(input.guildId, AiFeature.HELPERS, input.ticket.panelId, Boolean(input.options), { system, prompt, maxTokens: 2048 });
+    screenGuidance(where, options);
+    screen(where, memberTexts(input));
+    const { text } = await request(input.guildId, AiFeature.HELPERS, input.ticket.panelId, Boolean(input.options), { system, prompt, maxTokens: 2048 }, where);
     const framed = frame(text.trim(), options, { member: input.memberName ?? "", staff: input.staffName ?? "", server: input.guildName ?? "" });
-    return clip(defuseMentions(framed), MAX_REPLY_LENGTH);
+    return finish(framed, where, options, { max: MAX_REPLY_LENGTH });
   }
 
   // The server's greeting and sign-off around a reply.
   const frame = (text, options, values, parts) => frameReply(text, options, { ...values, assistant: nameOf(options) }, parts);
+
+  // No answer from the assistant: staff take the ticket from here. The
+  // member is told only that a staff member will reply.
+  const WITHHELD = Object.freeze({ text: null, handoff: true, urgent: false, articles: [], withheld: true });
 
   // An answer to the member, posted by the assistant itself. `first` when it
   // hasn't answered in this ticket yet (only then with the greeting and
   // sign-off). Returns { text, handoff, urgent, articles: [{ id, title }] },
   // or null without a request when the knowledge base has nothing on it and
   // the server wants answers only from it (memberReplies.onlyWhenKnown).
+  // When a safeguard steps in, the answer is { withheld: true, handoff: true }
+  // with no text (an error instead, for the dashboard's Try it): the
+  // assistant stays out of it and a person answers.
   async function memberReply(input) {
     const options = optionsFor(input.guildId, input.ticket.panelId, input.options);
+    const tryIt = Boolean(input.options);
+    const where = whereOf({ ...input, userId: input.userId ?? (tryIt ? null : input.ticket.userId) }, AiFeature.MEMBER_REPLIES);
     const { system, prompt, context } = memberReplyPrompt(input, options);
     if (context.length === 0 && options.memberReplies.onlyWhenKnown) {
       return null;
     }
-    const { json } = await request(input.guildId, AiFeature.MEMBER_REPLIES, input.ticket.panelId, Boolean(input.options), { system, prompt, maxTokens: 2048, schema: MEMBER_REPLY_SCHEMA });
+    const withhold = () => {
+      if (tryIt) {
+        throw new AiError(AiErrorCode.BLOCKED, publicMessage(AiErrorCode.BLOCKED));
+      }
+      return WITHHELD;
+    };
+    screenGuidance(where, options);
+    const person = `${input.guildId}:${where.userId ?? ""}`;
+    // The assistant doesn't answer text that tries to steer it, and stops
+    // answering someone who keeps trying.
+    if (screen(where, memberTexts(input)).length > 0) {
+      if (where.userId && !tryIt) {
+        strikes.take(person);
+      }
+      return withhold();
+    }
+    if (where.userId && !tryIt) {
+      if (strikes.count(person) >= MEMBER_STRIKES) {
+        flag(FlagKind.REPEAT, where, ["strikes"]);
+        return withhold();
+      }
+      if (!memberDay.take(person)) {
+        flag(FlagKind.RATE, where, ["member"]);
+        return withhold();
+      }
+    }
+    const { json } = await request(input.guildId, AiFeature.MEMBER_REPLIES, input.ticket.panelId, tryIt, { system, prompt, maxTokens: 2048, schema: MEMBER_REPLY_SCHEMA }, where);
     const reply = String(json?.reply ?? "").trim();
     if (!reply) {
-      throw new AiError(AiErrorCode.BAD_OUTPUT, "The AI wrote an empty answer.");
+      throw new AiError(AiErrorCode.BAD_OUTPUT, publicMessage(AiErrorCode.BAD_OUTPUT));
     }
     const first = input.first !== false;
     // The assistant signs its own answers: {staff} is its name.
-    const text = frame(reply, options, { member: input.memberName ?? "", staff: nameOf(options), server: input.guildName ?? "" }, { greeting: first, signOff: first });
+    const framed = frame(reply, options, { member: input.memberName ?? "", staff: nameOf(options), server: input.guildName ?? "" }, { greeting: first, signOff: first });
+    let text;
+    try {
+      text = finish(framed, where, options, { max: MAX_REPLY_LENGTH });
+    } catch (error) {
+      if (error?.code === AiErrorCode.BLOCKED) {
+        return withhold();
+      }
+      throw error;
+    }
+    if (!text) {
+      return withhold();
+    }
+    // The model may ask for a person to take over, never the other way
+    // round: it can't keep a ticket to itself.
     const urgent = json?.urgent === true;
     return {
-      text: clip(defuseMentions(text), MAX_REPLY_LENGTH),
+      text,
       handoff: json?.handoff === true || urgent,
       urgent,
       articles: context.map((document) => ({ id: document.id, title: document.title })),
@@ -416,13 +673,17 @@ export function createTicketAssistant({ ai = noAiClient, knowledge, usage, credi
   // How a closed ticket went, for the log and its history.
   async function closeSummary(input) {
     const options = optionsFor(input.guildId, input.ticket.panelId, input.options);
+    const where = whereOf(input, AiFeature.CLOSE_SUMMARY);
     const { system, prompt } = closePrompt(input, options);
-    const { text } = await request(input.guildId, AiFeature.CLOSE_SUMMARY, input.ticket.panelId, Boolean(input.options), { system, prompt, maxTokens: 2048 });
-    return clip(defuseMentions(text), options.summaries.closeDetail === "detailed" ? MAX_SUMMARY_LENGTH * 2 : MAX_SUMMARY_LENGTH);
+    screenGuidance(where, options);
+    screen(where, memberTexts(input));
+    const { text } = await request(input.guildId, AiFeature.CLOSE_SUMMARY, input.ticket.panelId, Boolean(input.options), { system, prompt, maxTokens: 2048 }, where);
+    return finish(text, where, options, { max: options.summaries.closeDetail === "detailed" ? MAX_SUMMARY_LENGTH * 2 : MAX_SUMMARY_LENGTH, staffOnly: true });
   }
 
   // What the AI would be told for each task with these options (saved ones
-  // when `override` is missing), for the dashboard. No AI request.
+  // when `override` is missing), for the dashboard. No AI request. The
+  // built-in rules aren't part of it: a server sees its own words only.
   function preview({ guildId, guildName, panelId = null, override, serverLanguage = "en", sample = "" }) {
     const options = optionsFor(guildId, panelId, override);
     const ticket = { number: 1, panelId, subject: sample || "(the member's words)", categoryLabel: null, userId: "member" };
@@ -430,13 +691,13 @@ export function createTicketAssistant({ ai = noAiClient, knowledge, usage, credi
     const triageInput = { guildId, guildName, ticket, answers: [], categories: [], serverLanguage };
     return {
       name: nameOf(options),
-      system: systemPrompt(options, { name: nameOf(options) }),
+      system: systemPrompt(options, { name: nameOf(options), hideLocked: true }),
       triage: triagePrompt(triageInput, options).prompt,
       summarize: summarizePrompt({ guildName, ticket, conversation, language: "en" }, options).prompt,
       suggestReply: replyPrompt({ guildId, guildName, ticket, conversation, staffName: "Staff member", serverLanguage }, options).prompt,
       closeSummary: closePrompt({ guildName, ticket, conversation, serverLanguage }, options).prompt,
       memberReply: memberReplyPrompt({ guildId, guildName, ticket, conversation, serverLanguage }, options).prompt,
-      memberSystem: systemPrompt(options, { name: nameOf(options), member: true }),
+      memberSystem: systemPrompt(options, { name: nameOf(options), member: true, hideLocked: true }),
     };
   }
 
