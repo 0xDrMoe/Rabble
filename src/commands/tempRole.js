@@ -7,6 +7,7 @@
 // Needs Manage Roles or the mod role. Nobody can hand out a role at or above
 // their own highest role, or above the bot's. See tempRoles/tempRoleScheduler.js.
 
+import { LogColor } from "../logs/logTemplate.js";
 import { InteractionContextType, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { Status } from "../logs/actionLog.js";
 import { hierarchyProblem } from "../moderation/checks.js";
@@ -59,7 +60,7 @@ const timestamp = (ms) => `<t:${Math.floor(ms / 1000)}:R>`;
 // Options: guildSettings, store (TempRoleStore), modLog, forcedLanguage, now
 export function createTempRoleCommand({ guildSettings, store, modLog = noModLog, forcedLanguage, now = Date.now }) {
   const log = (guild, moderator, summary, lines) =>
-    modLog.post(guild, () => ({ embed: buildActionLogEmbed({ moderator, summary, lines, color: 0x9b59b6 }) }), { route: LogRoute.TEMP_ROLE });
+    modLog.post(guild, () => ({ embed: buildActionLogEmbed({ moderator, summary, lines, color: LogColor.changed }) }), { route: LogRoute.TEMP_ROLE });
 
   // The member and role, or a refusal.
   function check(interaction, answer) {

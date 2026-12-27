@@ -8,7 +8,8 @@
 //
 // Log entries are in English, like every other log.
 
-import { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, escapeMarkdown } from "discord.js";
+import { buildLog, LogColor, LogSource } from "../logs/logEntry.js";
+import { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, escapeMarkdown } from "discord.js";
 import { LogRoute, ticketRoute } from "../logs/logRoutes.js";
 import { Setting } from "../settings/guildSettings.js";
 import { transcriptPath } from "../transcripts/linkPreview.js";
@@ -40,21 +41,21 @@ export const TICKET_EVENTS = Object.values(TicketEvent);
 export const TICKET_LOG_SETTINGS = [Setting.TICKET_LOG_CHANNEL, Setting.MOD_LOG_CHANNEL, Setting.LOGS_CHANNEL];
 
 const STYLE = {
-  [TicketEvent.OPENED]: { title: "opened", color: 0x57f287 },
-  [TicketEvent.CLOSED]: { title: "closed", color: 0x5865f2 },
-  [TicketEvent.REOPENED]: { title: "reopened", color: 0xfee75c },
-  [TicketEvent.MEMBER_ADDED]: { title: "people added", color: 0x3ba55c },
-  [TicketEvent.MEMBER_REMOVED]: { title: "people removed", color: 0xe67e22 },
-  [TicketEvent.RENAMED]: { title: "renamed", color: 0x99aab5 },
-  [TicketEvent.DELETED]: { title: "thread deleted", color: 0xed4245 },
-  [TicketEvent.CLAIMED]: { title: "claimed", color: 0x7c5cff },
-  [TicketEvent.UNCLAIMED]: { title: "unclaimed", color: 0x99aab5 },
-  [TicketEvent.TRANSFERRED]: { title: "transferred", color: 0x7c5cff },
-  [TicketEvent.SUB_REP_ADDED]: { title: "sub representative added", color: 0x3ba55c },
-  [TicketEvent.SUB_REP_REMOVED]: { title: "sub representative removed", color: 0xe67e22 },
-  [TicketEvent.RATED]: { title: "rated", color: 0xfee75c },
-  [TicketEvent.AI_TRIAGED]: { title: "triaged by AI", color: 0xc061cb },
-  [TicketEvent.AI_USED]: { title: "AI helper used", color: 0xc061cb },
+  [TicketEvent.OPENED]: { title: "opened", color: LogColor.positive },
+  [TicketEvent.CLOSED]: { title: "closed", color: LogColor.action },
+  [TicketEvent.REOPENED]: { title: "reopened", color: LogColor.warning },
+  [TicketEvent.MEMBER_ADDED]: { title: "people added", color: LogColor.added },
+  [TicketEvent.MEMBER_REMOVED]: { title: "people removed", color: LogColor.caution },
+  [TicketEvent.RENAMED]: { title: "renamed", color: LogColor.neutral },
+  [TicketEvent.DELETED]: { title: "thread deleted", color: LogColor.negative },
+  [TicketEvent.CLAIMED]: { title: "claimed", color: LogColor.brand },
+  [TicketEvent.UNCLAIMED]: { title: "unclaimed", color: LogColor.neutral },
+  [TicketEvent.TRANSFERRED]: { title: "transferred", color: LogColor.brand },
+  [TicketEvent.SUB_REP_ADDED]: { title: "sub representative added", color: LogColor.added },
+  [TicketEvent.SUB_REP_REMOVED]: { title: "sub representative removed", color: LogColor.caution },
+  [TicketEvent.RATED]: { title: "rated", color: LogColor.warning },
+  [TicketEvent.AI_TRIAGED]: { title: "triaged by AI", color: LogColor.assistant },
+  [TicketEvent.AI_USED]: { title: "AI helper used", color: LogColor.assistant },
 };
 
 const PRIORITY_LABEL = { low: "🟢 Low", normal: "🔵 Normal", high: "🟠 High", urgent: "🔴 Urgent" };
@@ -87,19 +88,11 @@ export function transcriptButtonRow(transcriptLink) {
 // `aiSummary` is a closed ticket's AI summary; `triage` a new ticket's AI triage.
 export function buildTicketEventEmbed({ ticket, event, actorId = null, userIds = [], detail = null, messageCount, aiSummary = null, triage = null, at = Date.now() }) {
   const style = STYLE[event] ?? STYLE[TicketEvent.CLOSED];
-  const embed = new EmbedBuilder()
-    .setColor(style.color)
-    .setTitle(`🎫 Ticket #${ticket.number} ${style.title}`)
-    .addFields(
-      { name: "Member", value: `<@${ticket.userId}>`, inline: true },
-      { name: "By", value: actorId ? `<@${actorId}>` : UNKNOWN, inline: true },
-    )
-    .setFooter({ text: `Member ID ${ticket.userId}${actorId ? ` · By ID ${actorId}` : ""}` })
-    .setTimestamp(at);
-  if (ticket.threadId && event !== TicketEvent.DELETED) {
-    embed.setDescription(`<#${ticket.threadId}>`);
-  }
-  const field = (name, value, inline = false) => value && embed.addFields({ name, value: String(value).slice(0, 1024), inline });
+  const fields = [
+    { name: "Member", value: `<@${ticket.userId}>`, inline: true },
+    { name: "By", value: actorId ? `<@${actorId}>` : UNKNOWN, inline: true },
+  ];
+  const field = (name, value, inline = false) => value && fields.push({ name, value: String(value), inline });
 
   switch (event) {
     case TicketEvent.OPENED:
@@ -143,7 +136,15 @@ export function buildTicketEventEmbed({ ticket, event, actorId = null, userIds =
     default:
       field("Note", detail);
   }
-  return embed;
+  return buildLog({
+    source: LogSource.TICKETS,
+    color: style.color,
+    title: `Ticket #${ticket.number} ${style.title}`,
+    summary: ticket.threadId && event !== TicketEvent.DELETED ? `<#${ticket.threadId}>` : null,
+    fields,
+    ids: [`User ID ${ticket.userId}`, actorId ? `By ID ${actorId}` : null],
+    timestamp: at,
+  });
 }
 
 // Options:

@@ -4,6 +4,7 @@
 // every 30 seconds and runs anything that ended while it was offline as soon
 // as it's back. One timer per channel and kind: a new one replaces the old.
 
+import { LogColor } from "../logs/logTemplate.js";
 import { buildActionLogEmbed, noModLog } from "./modLog.js";
 import { LogRoute } from "../logs/logRoutes.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
@@ -113,7 +114,7 @@ export function createChannelTimerScheduler({ client, store, unlock, modLog = no
           moderator: botAsModerator(),
           summary: `⏱️ **Channel unlocked automatically** · <#${channel.id}>`,
           lines: entry.moderatorId ? [`Locked by <@${entry.moderatorId}>`] : [],
-          color: 0x57f287,
+          color: LogColor.positive,
         }),
       }), { route: LogRoute.CHANNEL_LOCK });
       return;
@@ -128,7 +129,7 @@ export function createChannelTimerScheduler({ client, store, unlock, modLog = no
             ? `⏱️ **Slowmode set back to ${formatDuration(seconds * 1000)}** · <#${channel.id}>`
             : `⏱️ **Slowmode turned off automatically** · <#${channel.id}>`,
           lines: entry.moderatorId ? [`Set by <@${entry.moderatorId}>`] : [],
-          color: 0x95a5a6,
+          color: LogColor.neutral,
         }),
       }), { route: LogRoute.SLOWMODE });
     }

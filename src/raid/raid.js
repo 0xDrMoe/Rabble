@@ -10,6 +10,7 @@
 // their own, kicking the accounts of a join raid, and one command that locks
 // every public channel.
 
+import { LogColor } from "../logs/logTemplate.js";
 import { ChannelType, PermissionFlagsBits } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { buildActionLogEmbed, noModLog } from "../moderation/modLog.js";
@@ -313,7 +314,7 @@ export function createLockdowns({ guildSettings, modLog = noModLog, raidStore = 
           endsAt ? `Ends on its own <t:${Math.floor(endsAt / 1000)}:R>.` : "Ends with `/raid end` or the dashboard's Raid protection page.",
           skipped > 0 ? `${skipped} channel(s) skipped: the bot can't edit them.` : null,
         ].filter(Boolean),
-        0xed4245,
+        LogColor.negative,
       );
       return { status: "done", count: locked.length, skipped, endsAt };
     });
@@ -341,7 +342,7 @@ export function createLockdowns({ guildSettings, modLog = noModLog, raidStore = 
         moderator,
         `🔓 **Raid lockdown ended${by ? "" : " (automatically)"}** · ${restored} channel${restored === 1 ? "" : "s"} restored`,
         [reason ? `Reason: ${reason}` : null, failed > 0 ? `${failed} channel(s) couldn't be restored; check them by hand.` : null].filter(Boolean),
-        0x57f287,
+        LogColor.positive,
       );
       return { status: "done", restored, failed };
     });
@@ -429,7 +430,7 @@ export function createRaidGuard({ guildSettings, moderation, modLog = noModLog, 
 
   async function alert(guild, summary, lines = []) {
     await modLog.post(guild, () => ({
-      embed: buildActionLogEmbed({ moderator: botAuthor(guild), summary, lines, color: 0xed4245 }),
+      embed: buildActionLogEmbed({ moderator: botAuthor(guild), summary, lines, color: LogColor.negative }),
     }), { route: LogRoute.RAID_ALERT });
   }
 

@@ -9,6 +9,7 @@
 // counted too, against the moderator who ran them. The server owner and the
 // trusted users the owner picks are never counted.
 
+import { LogColor } from "../logs/logTemplate.js";
 import { AuditLogEvent, PermissionFlagsBits } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { buildActionLogEmbed, noModLog } from "../moderation/modLog.js";
@@ -226,7 +227,7 @@ export function createAntiNuke({ guildSettings, moderation, quarantine, modLog =
         moderator: guild.client?.user ?? { id: "0", tag: "Anti-nuke" },
         summary: `🛡️ **Anti-nuke:** <@${userId}> made ${sentence(action, count)} in under a minute.`,
         lines,
-        color: 0xed4245,
+        color: LogColor.negative,
       }),
     }), { route: LogRoute.ANTI_NUKE });
     await tellOwner(guild, (language) => ({

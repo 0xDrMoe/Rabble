@@ -93,7 +93,7 @@ describe("dashboard log entry", () => {
       author: { name: "Moe · on the dashboard", icon_url: `https://cdn.discordapp.com/avatars/${USER_ID}/abc.png?size=64` },
       description: "The ticket panel couldn't be updated.",
       fields: [{ name: "Log channels per log type", value: `**Bans:** none → <#${CHANNEL_A}>` }],
-      footer: { text: `User ID ${USER_ID}` },
+      footer: { text: `Dashboard · User ID ${USER_ID}` },
     });
   });
 

@@ -55,15 +55,18 @@ describe("log events and options", () => {
   it("builds compact entries without the author, avatar, details or IDs when asked", () => {
     const entry = { color: 1, title: "**Title**", lines: ["line"], details: ["detail"], user: author, thumbnail: "https://cdn.example/t.png", ids: ["User ID 1"] };
     const full = buildLogEntry(entry).toJSON();
-    expect(full.description).toBe("**Title**\nline\ndetail");
+    expect(full.title).toBe("Title");
+    expect(full.description).toBe("line\ndetail");
     expect(full.author.name).toBe("member");
     expect(full.thumbnail.url).toBe("https://cdn.example/t.png");
-    expect(full.footer.text).toBe("User ID 1");
+    expect(full.footer.text).toBe("Server log · User ID 1");
     const compact = buildLogEntry(entry, { ...DEFAULT_LOG_OPTIONS, compact: true, showIds: false }).toJSON();
-    expect(compact.description).toBe("**Title**\nline");
+    expect(compact.title).toBe("Title");
+    expect(compact.description).toBe("line");
     expect(compact.author).toBeUndefined();
     expect(compact.thumbnail).toBeUndefined();
-    expect(compact.footer).toBeUndefined();
+    // The footer still says which log it is, without the IDs.
+    expect(compact.footer.text).toBe("Server log");
   });
 
   it("says how long something lasted in its two biggest units", () => {
@@ -125,7 +128,8 @@ describe("server changes from the audit log", () => {
     };
     expect(eventOfAuditEntry(entry)).toBe(LogEvent.ROLE_UPDATE);
     const embed = buildServerChangeEmbed(entry, guild).toJSON();
-    expect(embed.description).toContain(`**Role changed** · <@&${ROLE_ID}>`);
+    expect(embed.title).toBe("Role changed");
+    expect(embed.description).toContain(`<@&${ROLE_ID}>`);
     expect(embed.description).toContain("**Permissions added:** Manage Messages");
     expect(embed.description).toContain("**Permissions removed:** Send Messages");
     expect(embed.description).toContain("**Colour:** Default → #ff0000");
@@ -150,7 +154,8 @@ describe("server changes from the audit log", () => {
       },
       guild,
     ).toJSON();
-    expect(deleted.description).toContain("**Channel deleted** · `#secret`");
+    expect(deleted.title).toBe("Channel deleted");
+    expect(deleted.description).toContain("`#secret`");
     expect(deleted.description).toContain("**Type:** Text → *none*");
 
     const overwrite = buildServerChangeEmbed(
@@ -164,14 +169,15 @@ describe("server changes from the audit log", () => {
       },
       guild,
     ).toJSON();
-    expect(overwrite.description).toContain(`**Channel permissions changed** · <#${CHANNEL_ID}>`);
+    expect(overwrite.title).toBe("Channel permissions changed");
+    expect(overwrite.description).toContain(`<#${CHANNEL_ID}>`);
     expect(overwrite.description).toContain("**For:** @everyone");
     expect(overwrite.description).toContain("**Denied added:** Send Messages");
   });
 
   it("logs channels and roles being reordered, with who did it", () => {
     const channels = buildServerChangeEmbed({ action: AuditLogEvent.ChannelPositionUpdate, targetType: "Channel", targetId: CHANNEL_ID, executorId: MOD_ID, changes: [] }, guild).toJSON();
-    expect(channels.description).toContain("**Channels reordered**");
+    expect(channels.title).toBe("Channels reordered");
     // Discord names who did it, not which ones moved: no channel in the title or the IDs.
     expect(channels.description).not.toContain(`<#${CHANNEL_ID}>`);
     expect(JSON.stringify(channels)).toContain(`By ID ${MOD_ID}`);
@@ -179,7 +185,7 @@ describe("server changes from the audit log", () => {
     expect(eventOfAuditEntry({ action: AuditLogEvent.ChannelPositionUpdate })).toBe(LogEvent.CHANNEL_UPDATE);
 
     const roles = buildServerChangeEmbed({ action: AuditLogEvent.RolePositionUpdate, targetType: "Role", targetId: ROLE_ID, executorId: MOD_ID, extra: { count: 3 }, changes: [] }, guild).toJSON();
-    expect(roles.description).toContain("**Roles reordered**");
+    expect(roles.title).toBe("Roles reordered");
     expect(roles.description).toContain("**Moved:** 3");
     expect(roles.description).not.toContain(`<@&${ROLE_ID}>`);
     expect(eventOfAuditEntry({ action: AuditLogEvent.RolePositionUpdate })).toBe(LogEvent.ROLE_UPDATE);
@@ -190,7 +196,8 @@ describe("server changes from the audit log", () => {
       { action: AuditLogEvent.MessagePin, targetType: "Message", targetId: USER_ID, executorId: MOD_ID, extra: { channel: { id: CHANNEL_ID }, messageId: "5" }, changes: [] },
       guild,
     ).toJSON();
-    expect(pin.description).toContain(`**Message pinned** · from <@${USER_ID}> in <#${CHANNEL_ID}> · [Jump to message](https://discord.com/channels/${GUILD_ID}/${CHANNEL_ID}/5)`);
+    expect(pin.title).toBe("Message pinned");
+    expect(pin.description).toContain(`From <@${USER_ID}> in <#${CHANNEL_ID}> · [Jump to message](https://discord.com/channels/${GUILD_ID}/${CHANNEL_ID}/5)`);
     expect(eventOfAuditEntry({ action: AuditLogEvent.MemberBanAdd })).toBeUndefined();
     expect(buildServerChangeEmbed({ action: AuditLogEvent.MemberKick }, guild)).toBeUndefined();
   });
@@ -349,7 +356,8 @@ describe("server log details", () => {
     clock += 5 * 60 * 1000;
     await serverLog.voiceStateUpdated(voice(OTHER_VOICE_ID), voice(null));
     const [joined, moved, left] = posted();
-    expect(joined.description).toBe(`**Joined voice** · <@${USER_ID}> → <#${VOICE_ID}>`);
+    expect(joined.title).toBe("Joined voice");
+    expect(joined.description).toBe(`<@${USER_ID}> → <#${VOICE_ID}>`);
     expect(moved.description).toContain(`<#${VOICE_ID}> → <#${OTHER_VOICE_ID}>`);
     expect(moved.description).toContain(`Spent 1 hour 30 minutes in <#${VOICE_ID}>`);
     expect(left.description).toContain(`Spent 5 minutes in <#${OTHER_VOICE_ID}>`);
@@ -380,12 +388,13 @@ describe("server log details", () => {
       await serverLog.voiceStatusUpdated(channel("Movie night"), channel("Movie `night` 2"));
       await serverLog.voiceStatusUpdated(channel("Movie `night` 2"), channel(null));
       const [set, changed, cleared] = posted();
-      expect(set.description).toBe(`**Voice status set** · <#${VOICE_ID}>\n\`Movie night\`\n**By:** <@${MOD_ID}>`);
-      expect(set.footer.text).toBe(`Channel ID ${VOICE_ID} · User ID ${MOD_ID}`);
+      expect(set.title).toBe("Voice status set");
+      expect(set.description).toBe(`<#${VOICE_ID}>\n\`Movie night\`\n**By:** <@${MOD_ID}>`);
+      expect(set.footer.text).toBe(`Server log · Channel ID ${VOICE_ID} · User ID ${MOD_ID}`);
       // Typed text can't add formatting of its own.
-      expect(changed.description).toContain("**Voice status changed**");
+      expect(changed.title).toBe("Voice status changed");
       expect(changed.description).toContain("`Movie night` → `Movie 'night' 2`");
-      expect(cleared.description).toContain("**Voice status cleared**");
+      expect(cleared.title).toBe("Voice status cleared");
       expect(cleared.description).toContain("`Movie 'night' 2`");
       // Set looks in the audit log for a status being added, cleared for one being removed.
       expect(auditTrail.find).toHaveBeenCalledTimes(3);
@@ -393,7 +402,7 @@ describe("server log details", () => {
 
     it("still logs the change when nobody can say who made it", async () => {
       await serverLog.voiceStatusUpdated(channel(null), channel("Movie night"));
-      expect(posted()[0].description).toBe(`**Voice status set** · <#${VOICE_ID}>\n\`Movie night\``);
+      expect(posted()[0].description).toBe(`<#${VOICE_ID}>\n\`Movie night\``);
       // Nothing changed (Discord repeats itself): nothing posted.
       await serverLog.voiceStatusUpdated(channel("Movie night"), channel("Movie night"));
       await serverLog.voiceStatusUpdated(channel(null), channel(""));
@@ -472,7 +481,8 @@ describe("server log details", () => {
     await serverLog.auditLogEntry(entry(BOT_ID), guild);
     expect(logChannel.send).not.toHaveBeenCalled();
     await serverLog.auditLogEntry(entry(MOD_ID), guild);
-    expect(posted()[0].description).toContain("**Role created** · `Helpers`");
+    expect(posted()[0].title).toBe("Role created");
+    expect(posted()[0].description).toContain("`Helpers`");
     await settings.set(GUILD_ID, Setting.LOG_IGNORED_ROLES, [ROLE_ID]);
     guild.members.cache.set(MOD_ID, { id: MOD_ID, roles: roles(ROLE_ID) });
     await serverLog.auditLogEntry(entry(MOD_ID), guild);

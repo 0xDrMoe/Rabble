@@ -26,6 +26,7 @@
 // - Deleting a role counts toward the anti-nuke limit of whoever asked.
 // Every change is posted in the mod-log channel with who did it.
 
+import { LogColor } from "../logs/logTemplate.js";
 import { randomBytes } from "node:crypto";
 import { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, escapeMarkdown, MessageFlags, PermissionFlagsBits } from "discord.js";
 import { hexToInt, intToHex, parseColor } from "../colors/colors.js";
@@ -75,7 +76,7 @@ export const ROLE_MANAGE_SUBCOMMANDS = Object.freeze([
   "list",
 ]);
 
-const LOG_COLOR = 0x9b59b6;
+const LOG_COLOR = LogColor.changed;
 
 const choicesOf = (values, prefix) =>
   values.map((value) => {

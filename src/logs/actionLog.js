@@ -8,11 +8,14 @@
 // command still works and a warning goes to the console (once, until posting
 // works again).
 
-import { ApplicationCommandOptionType, AttachmentBuilder, EmbedBuilder, GatewayIntentBits } from "discord.js";
+import { ApplicationCommandOptionType, AttachmentBuilder, GatewayIntentBits } from "discord.js";
 import { translate } from "../i18n/i18n.js";
 import { Outcome } from "../roles/countryRoles.js";
 import { Setting } from "../settings/guildSettings.js";
 import { createLogChannelPoster } from "./logChannel.js";
+import { authorOf, buildLog, LogColor, LogSource } from "./logEntry.js";
+
+export { authorOf };
 import { LogRoute } from "./logRoutes.js";
 import { stickersOf } from "./messageMedia.js";
 
@@ -28,10 +31,10 @@ export const Status = Object.freeze({
 });
 
 const STATUS_STYLE = {
-  [Status.SUCCESS]: { label: "Success", color: 0x57f287 },
-  [Status.REFUSED]: { label: "Refused", color: 0xfee75c },
-  [Status.FAILED]: { label: "Failed", color: 0xe67e22 },
-  [Status.ERROR]: { label: "Error", color: 0xed4245 },
+  [Status.SUCCESS]: { label: "Success", color: LogColor.positive },
+  [Status.REFUSED]: { label: "Refused", color: LogColor.warning },
+  [Status.FAILED]: { label: "Failed", color: LogColor.caution },
+  [Status.ERROR]: { label: "Error", color: LogColor.negative },
 };
 
 // The status of each country role outcome (see roles/countryRoles.js).
@@ -158,13 +161,6 @@ const styleOf = (outcome) => STATUS_STYLE[outcome.status] ?? STATUS_STYLE[Status
 // Prefixes every line with "> " so it shows as a quote.
 const asQuote = (text) => text.split("\n").map((line) => `> ${line}`).join("\n");
 
-// The member's name and avatar at the top of every entry.
-export function authorOf(user) {
-  const name = user.tag ?? user.username ?? user.id;
-  const iconURL = user.displayAvatarURL?.();
-  return iconURL ? { name, iconURL } : { name };
-}
-
 export function formatBytes(bytes) {
   if (bytes >= 1024 * 1024) {
     return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
@@ -199,12 +195,13 @@ export function textFile(name, text) {
   return new AttachmentBuilder(Buffer.from(text, "utf8"), { name });
 }
 
-// One compact entry:
+// One entry, in the shared log template (logTemplate.js):
 //   [avatar] name
-//   **Refused** · `/country-staff set` in #channel
+//   Refused · /country-staff set
+//   In #channel
 //   member: @someone · country: `Canada` · query: https://example.com/full/link
 //   > Only members with the @Staff role can use this command.
-//   User ID 123 · today at 21:43
+//   Commands · User ID 123 · today at 21:43
 // Every option is shown in full. When they don't fit in one embed, they go in
 // an attached options.txt instead (or, if the bot can't attach files there,
 // in a code block that says how much was left out).
@@ -212,33 +209,35 @@ export function textFile(name, text) {
 export function buildCommandLog(interaction, outcome, { canAttach = true } = {}) {
   const { command, options } = describeAction(interaction, outcome);
   const style = styleOf(outcome);
-  const where = interaction.channelId ? ` in <#${interaction.channelId}>` : "";
-  const head = `**${style.label}** · \`${command}\`${where}`;
+  const where = interaction.channelId ? `In <#${interaction.channelId}>` : "";
   const detail = describeResult(outcome);
   const tail = detail ? asQuote(detail) : "";
-  const join = (...parts) => parts.filter(Boolean).join("\n");
+  const size = (...parts) => parts.filter(Boolean).join("\n").length;
   const files = [];
 
-  let description = join(head, options.join(" · "), tail);
-  if (description.length > MAX_DESCRIPTION) {
+  let lines = [options.join(" · "), tail];
+  if (size(where, ...lines) > MAX_DESCRIPTION) {
     const full = options.join("\n");
     if (canAttach) {
       files.push(textFile("options.txt", `${command}\n\n${full}\n`));
-      description = join(head, `*The options are too long to show here (${full.length} characters): they're in the attached options.txt.*`, tail);
+      lines = [`*The options are too long to show here (${full.length} characters): they're in the attached options.txt.*`, tail];
     } else {
-      description = join(head, codeBlock(full), tail);
+      lines = [codeBlock(full), tail];
     }
   }
   // A very long result note is the only thing left that can overflow.
-  if (description.length > MAX_DESCRIPTION) {
-    description = join(head, tail ? codeBlock(detail) : "");
+  if (size(where, ...lines) > MAX_DESCRIPTION) {
+    lines = [tail ? codeBlock(detail) : ""];
   }
-  const embed = new EmbedBuilder()
-    .setColor(style.color)
-    .setAuthor(authorOf(interaction.user))
-    .setDescription(description)
-    .setFooter({ text: `User ID ${interaction.user.id}` })
-    .setTimestamp();
+  const embed = buildLog({
+    source: LogSource.COMMANDS,
+    color: style.color,
+    title: `${style.label} · ${command}`,
+    summary: where,
+    lines,
+    user: interaction.user,
+    ids: [`User ID ${interaction.user.id}`],
+  });
   return { embed, files };
 }
 
@@ -258,7 +257,7 @@ export function canReadContent(message) {
 export function buildDeletedMessageLogEmbed(message, outcome, saved = [], { textAttached = false } = {}) {
   const style = styleOf(outcome);
   const deleted = outcome.status === Status.SUCCESS;
-  const lines = [`**${deleted ? "Message deleted" : "Couldn't delete a message"}** in <#${message.channelId}>`];
+  const lines = [];
 
   if (message.content && textAttached && message.content.length > MAX_CONTENT_LENGTH) {
     lines.push(`*The text is too long to show here (${message.content.length} characters): it's in the attached message.txt.*`);
@@ -288,12 +287,16 @@ export function buildDeletedMessageLogEmbed(message, outcome, saved = [], { text
     lines.push(asQuote(outcome.note));
   }
 
-  const embed = new EmbedBuilder()
-    .setColor(style.color)
-    .setAuthor(authorOf(message.author))
-    .setDescription(lines.join("\n").slice(0, MAX_DESCRIPTION))
-    .setFooter({ text: `User ID ${message.author.id} · Message ID ${message.id}` })
-    .setTimestamp(message.createdTimestamp ?? Date.now());
+  const embed = buildLog({
+    source: LogSource.CLEANUP,
+    color: style.color,
+    title: deleted ? "Message deleted" : "Couldn't delete a message",
+    summary: `In <#${message.channelId}>`,
+    lines,
+    user: message.author,
+    ids: [`User ID ${message.author.id}`, `Message ID ${message.id}`],
+    timestamp: message.createdTimestamp ?? Date.now(),
+  });
   // Saved files show below on their own; a sticker is shown in the corner.
   const sticker = stickersOf(message).find((item) => item.url);
   return sticker ? embed.setThumbnail(sticker.url) : embed;

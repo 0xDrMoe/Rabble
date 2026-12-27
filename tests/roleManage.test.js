@@ -179,7 +179,7 @@ describe("/role management subcommands", () => {
     expect(created[0].reason).toContain("Cup");
     const [entry] = logged();
     expect(entry.title).toContain("Role created");
-    expect(entry.footer.text).toBe(`Moderator ID ${MOD_ID}`);
+    expect(entry.footer.text).toBe(`Moderation · Moderator ID ${MOD_ID}`);
     expect(modLog.post.mock.calls[0][2]).toEqual({ route: "roleChange" });
   });
 
