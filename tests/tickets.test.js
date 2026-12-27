@@ -2126,7 +2126,7 @@ describe("tickets with the AI assistant", () => {
     expect((await handle(suggest)).status).toBe(Status.SUCCESS);
     const draft = suggest.editReply.mock.calls.at(-1)[0];
     // No pings, whatever the model wrote.
-    expect(draft.embeds[0].toJSON().description).toBe("Please verify your game files. [check: which launcher?] @user @\u200beveryone");
+    expect(draft.embeds[0].toJSON().description).toBe("Please verify your game files. [check: which launcher?] @role @\u200beveryone");
     const [editId, sendId] = draft.components[0].toJSON().components.map((button) => button.custom_id);
 
     // One request per person every few seconds.
@@ -2334,7 +2334,7 @@ describe("the AI answering members in their ticket", () => {
     const [post] = aiPosts(thread);
     const embed = post.embeds[0].toJSON();
     expect(embed.author.name).toBe("Pip · AI assistant");
-    expect(embed.description).toBe("Hi!\n\nVerify the game files. @user @​everyone\n\nPip");
+    expect(embed.description).toBe("Hi!\n\nVerify the game files. @role @​everyone\n\nPip");
     expect(embed.footer.text).toBe("Pip is an AI, not a person, and can be wrong. Staff can see this ticket.");
     expect(post.allowedMentions).toEqual({ parse: [] });
     expect(post.components[0].toJSON().components.map((button) => button.custom_id)).toEqual([`${AI_PREFIX}ok:1`, `${AI_PREFIX}person:1`]);

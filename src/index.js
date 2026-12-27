@@ -126,6 +126,7 @@ import { createTicketLog } from "./tickets/ticketLog.js";
 import { createAiClient } from "./ai/client.js";
 import { KnowledgeStore } from "./ai/knowledgeStore.js";
 import { AiCreditStore } from "./ai/credits.js";
+import { AiApprovalStore } from "./ai/approvals.js";
 import { AiFlagStore, createFlagReporter } from "./ai/flagStore.js";
 import { createTicketAssistant } from "./ai/ticketAssistant.js";
 import { AiUsageStore } from "./ai/usageStore.js";
@@ -477,6 +478,8 @@ async function start() {
     credits: new AiCreditStore(db, { subscriptions: plans.subscriptions }),
     // Each time a safeguard steps in, for the developers (Developer page, AI safety).
     flags: createFlagReporter({ store: new AiFlagStore(db), alert: (text) => errorAlerts?.send(text), logger }),
+    // What it wanted to link or ping that no admin approved, for the server's admins.
+    approvals: new AiApprovalStore(db),
     guildSettings,
     logger,
     botMonthlyLimit: config.ai?.monthlyLimit,

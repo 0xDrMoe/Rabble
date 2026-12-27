@@ -38,6 +38,13 @@
 //                  the knowledge base, until staff reply, the member asks for
 //                  a person, or it has answered maxReplies times. Off by
 //                  default, even with the assistant on.
+//   approved       { linkDomains, roleIds, channels }: what an admin has
+//                  approved the assistant to use on members: sites it may
+//                  link to besides the server's own knowledge base, roles it
+//                  may ping, and whether it may point to channels. Anything
+//                  else it tries is taken out and waits for an admin's
+//                  approval on the dashboard (ai/approvals.js). Empty by
+//                  default: nothing is approved until an admin says so.
 //   panels         per-panel changes: { [panelId]: { enabled, triage, helpers,
 //                  closeSummary, memberReplies, tone, length, language,
 //                  instructions } }.
@@ -46,7 +53,9 @@
 // Some things are never settings (ai/guardrails.js): the assistant always
 // says it's an AI when asked, never claims to be staff or a person, can't
 // act on Discord, never asks for passwords, codes or card numbers, never
-// helps break Discord's Terms or Community Guidelines, never pings, and the
+// helps break Discord's Terms or Community Guidelines, never pings @everyone,
+// @here or a person, pings a role or links a site only when an admin approved
+// it (`approved`), and the
 // "AI" label on replies can't be turned off. When it answers members itself,
 // every answer says it's from an AI and has a button to reach a person, and
 // it stops as soon as staff reply. The server's instructions sit
@@ -100,6 +109,10 @@ export const MAX_POINTS = 8;
 export const MIN_MEMBER_REPLIES = 1;
 export const MAX_MEMBER_REPLIES = 10;
 // Placeholders a greeting and sign-off can use.
+export const MAX_APPROVED_DOMAINS = 25;
+export const MAX_APPROVED_ROLES = 5;
+export const MAX_DOMAIN = 100;
+export const MAX_ROLE_NAME = 100;
 export const REPLY_PLACEHOLDERS = Object.freeze(["member", "staff", "server", "assistant"]);
 
 const freeze = (value) => Object.freeze(value);
@@ -137,6 +150,7 @@ export const DEFAULT_TICKET_AI = freeze({
   privacy: freeze({ redactEmails: true, redactPhones: true, redactIps: true, fileNames: true }),
   access: freeze({ roleIds: freeze([]), cooldownSeconds: 8, messageLimit: MAX_MESSAGES }),
   memberReplies: freeze({ enabled: false, onOpen: true, followUps: true, maxReplies: 3, onlyWhenKnown: true }),
+  approved: freeze({ linkDomains: freeze([]), roleIds: freeze([]), roleNames: freeze({}), channels: false }),
   panels: freeze({}),
 });
 
@@ -255,6 +269,37 @@ function normalizeAccess(value) {
   };
 }
 
+// A site an admin typed ("https://www.Example.com/help", "example.com"), as
+// its bare host: "example.com". Null when it isn't one. Only ordinary web
+// hosts: no IP addresses, no ports, no single-word hosts.
+const DOMAIN = /^(?=.{4,100}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,23}$/;
+export function domainOf(value) {
+  if (typeof value !== "string") {
+    return null;
+  }
+  const host = value
+    .trim()
+    .toLowerCase()
+    .replace(/^[a-z][a-z0-9+.-]*:\/\//, "")
+    .replace(/[/?#].*$/, "")
+    .replace(/^www\./, "");
+  return DOMAIN.test(host) ? host : null;
+}
+
+function normalizeApproved(value) {
+  const saved = objectOr(value);
+  const domains = Array.isArray(saved.linkDomains) ? saved.linkDomains.map(domainOf).filter(Boolean) : [];
+  const roleIds = Array.isArray(saved.roleIds) ? [...new Set(saved.roleIds.filter((id) => typeof id === "string" && ROLE_ID.test(id)))].slice(0, MAX_APPROVED_ROLES) : [];
+  return {
+    linkDomains: [...new Set(domains)].slice(0, MAX_APPROVED_DOMAINS),
+    roleIds,
+    // Each approved role's name when it was saved, so the assistant can
+    // tell them apart. Filled in by the server, never by the browser.
+    roleNames: Object.fromEntries(roleIds.map((id) => [id, oneLine(objectOr(saved.roleNames)[id], MAX_ROLE_NAME).replace(/[<>@#`]/g, "")]).filter(([, name]) => name)),
+    channels: saved.channels === true,
+  };
+}
+
 function normalizeMemberReplies(value) {
   const saved = objectOr(value);
   const defaults = DEFAULT_TICKET_AI.memberReplies;
@@ -321,6 +366,7 @@ export function normalizeTicketAi(saved) {
     privacy: normalizePrivacy(value.privacy),
     access: normalizeAccess(value.access),
     memberReplies: normalizeMemberReplies(value.memberReplies),
+    approved: normalizeApproved(value.approved),
     panels: normalizePanels(value.panels),
   };
 }
@@ -520,6 +566,30 @@ function checkMemberReplies(value) {
   checkInteger(value.maxReplies, MIN_MEMBER_REPLIES, MAX_MEMBER_REPLIES, "Answers per ticket");
 }
 
+// `isSafeRole(id)`: a role that exists and may be pinged by the assistant
+// (never @everyone).
+function checkApproved(value, isRole) {
+  if (value === undefined) {
+    return;
+  }
+  checkKeys(value, DEFAULT_TICKET_AI.approved, "approved");
+  if (value.linkDomains !== undefined && (!Array.isArray(value.linkDomains) || value.linkDomains.length > MAX_APPROVED_DOMAINS)) {
+    fail(`Approve up to ${MAX_APPROVED_DOMAINS} sites.`);
+  }
+  for (const domain of value.linkDomains ?? []) {
+    if (domainOf(domain) === null) {
+      fail(`"${String(domain).slice(0, MAX_DOMAIN)}" isn't a site address. Write it like example.com.`);
+    }
+  }
+  if (value.roleIds !== undefined && (!Array.isArray(value.roleIds) || value.roleIds.length > MAX_APPROVED_ROLES || !value.roleIds.every((id) => typeof id === "string" && ROLE_ID.test(id) && isRole(id)))) {
+    fail(`Approve up to ${MAX_APPROVED_ROLES} roles from this server.`);
+  }
+  if (value.roleNames !== undefined && !isObject(value.roleNames)) {
+    fail("Role names are { roleId: name }.");
+  }
+  checkSwitch(value.channels, "Channel mentions");
+}
+
 function checkPanels(value, isPanel) {
   if (value === undefined) {
     return;
@@ -556,10 +626,10 @@ function isDefault(value, defaults = DEFAULT_TICKET_AI) {
   return value === defaults;
 }
 
-// Checks dashboard input. `isPanel(id)` says whether a panel exists and
-// `isRole(id)` whether a role does. Returns what to save, or null when
-// everything is the default.
-export function checkTicketAi(value, { isPanel = () => true, isRole = () => true } = {}) {
+// Checks dashboard input. `isPanel(id)` says whether a panel exists,
+// `isRole(id)` whether a role does and `roleName(id)` what it's called.
+// Returns what to save, or null when everything is the default.
+export function checkTicketAi(value, { isPanel = () => true, isRole = () => true, roleName = null } = {}) {
   checkKeys(value, DEFAULT_TICKET_AI, "AI assistant");
   for (const key of SWITCHES) {
     checkSwitch(value[key], key);
@@ -583,8 +653,11 @@ export function checkTicketAi(value, { isPanel = () => true, isRole = () => true
   checkPrivacy(value.privacy);
   checkAccess(value.access, isRole);
   checkMemberReplies(value.memberReplies);
+  checkApproved(value.approved, isRole);
   checkPanels(value.panels, isPanel);
-  const clean = normalizeTicketAi(value);
+  // The names come from the server itself, whatever was sent.
+  const names = roleName ? Object.fromEntries((Array.isArray(value.approved?.roleIds) ? value.approved.roleIds : []).map((id) => [id, roleName(id) ?? ""])) : value.approved?.roleNames;
+  const clean = normalizeTicketAi(value.approved ? { ...value, approved: { ...value.approved, roleNames: names } } : value);
   return isDefault(clean) ? null : clean;
 }
 

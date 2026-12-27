@@ -1593,6 +1593,21 @@ const MIGRATIONS = [
     last_run_at INTEGER NOT NULL
   ) WITHOUT ROWID;
   `,
+  // 95: what the AI assistant wanted to use on members that no admin had
+  // approved (ai/approvals.js): a site to link to or a role to ping. Only
+  // the site's name or the role's id, for the server's admins to answer.
+  `
+  CREATE TABLE IF NOT EXISTS ai_approval_requests (
+    guild_id     TEXT    NOT NULL,
+    kind         TEXT    NOT NULL,
+    value        TEXT    NOT NULL,
+    times        INTEGER NOT NULL DEFAULT 1,
+    first_at     INTEGER NOT NULL,
+    last_at      INTEGER NOT NULL,
+    dismissed_at INTEGER,
+    PRIMARY KEY (guild_id, kind, value)
+  ) WITHOUT ROWID;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

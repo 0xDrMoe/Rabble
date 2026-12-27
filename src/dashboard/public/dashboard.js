@@ -6069,6 +6069,8 @@ const AI_LOG_LANGUAGES = ["en", "server"];
 const AI_PRIORITIES = ["urgent", "high", "normal", "low"];
 const AI_PANEL_SWITCHES = ["enabled", "triage", "helpers", "closeSummary", "memberReplies"];
 const AI_LIMITS = {
+  approvedLinks: 25,
+  approvedRoles: 5,
   monthly: 20000,
   name: 32,
   toneNotes: 300,
@@ -6104,6 +6106,7 @@ const TICKET_AI_DEFAULTS = {
   privacy: { redactEmails: true, redactPhones: true, redactIps: true, fileNames: true },
   access: { roleIds: [], cooldownSeconds: 8, messageLimit: 300 },
   memberReplies: { enabled: false, onOpen: true, followUps: true, maxReplies: 3, onlyWhenKnown: true },
+  approved: { linkDomains: [], roleIds: [], roleNames: {}, channels: false },
   panels: {},
 };
 
@@ -6123,6 +6126,7 @@ function ticketAiOptions(saved) {
     privacy: merge("privacy"),
     access: merge("access"),
     memberReplies: merge("memberReplies"),
+    approved: merge("approved"),
     panels: value.panels ?? {},
   };
 }
@@ -6235,6 +6239,11 @@ function readTicketAi(form) {
       followUps: checked("aiMemberFollowUps"),
       maxReplies: integer("aiMemberMax", defaults.memberReplies.maxReplies),
       onlyWhenKnown: checked("aiMemberOnlyKnown"),
+    },
+    approved: {
+      linkDomains: aiTopicList(value("aiApprovedLinks"), AI_LIMITS.approvedLinks, 100),
+      roleIds: checkedList("aiApprovedRoles")(form) ?? [],
+      channels: checked("aiApprovedChannels"),
     },
     panels,
   };
@@ -6503,6 +6512,60 @@ export async function showAi(guildId) {
     locked("aiMemberLocked"),
   );
 
+  // What the assistant may use on members, each approved by an admin: sites
+  // to link to, roles to ping, channel mentions. What it wanted and didn't
+  // have approval for waits at the top for a yes or a no.
+  const waitingList = h("div", { class: "rule-body", "data-ai-approvals": "" });
+  const answer = async (button, entry, approve) => {
+    setBusy(button, true);
+    try {
+      await api(`/api/guilds/${guildId}/ai/approvals`, { method: "POST", body: { kind: entry.kind, value: entry.value, approve } });
+      toast(t(approve ? "aiApprovalApproved" : "aiApprovalDismissed"));
+      await showAi(guildId);
+    } catch (error) {
+      setBusy(button, false);
+      failed(error);
+    }
+  };
+  const roleNameOf = (id) => data.roles.find((role) => role.id === id)?.name ?? id;
+  const showWaiting = (requests) => {
+    const rows = requests.map((entry) => {
+      const approve = h("button", { type: "button", class: "button primary small" }, t("aiApprovalApprove"));
+      const dismiss = h("button", { type: "button", class: "button small" }, t("aiApprovalDismiss"));
+      approve.addEventListener("click", () => answer(approve, entry, true));
+      dismiss.addEventListener("click", () => answer(dismiss, entry, false));
+      const what = entry.kind === "role" ? t("aiApprovalRole", { role: `@${roleNameOf(entry.value)}` }) : t("aiApprovalLink", { site: entry.value });
+      return h(
+        "div",
+        { class: "switch-card" },
+        h("span", { class: "switch-text" }, h("strong", {}, what), h("span", { class: "help" }, t("aiApprovalTimes", { count: formatNumber(entry.times) }))),
+        h("span", { class: "row" }, approve, dismiss),
+      );
+    });
+    waitingList.replaceChildren(
+      h("span", { class: "field-label" }, t("aiApprovalWaiting")),
+      rows.length ? h("p", { class: "help" }, t("aiApprovalWaitingHelp")) : h("p", { class: "help" }, t("aiApprovalNone")),
+      ...rows,
+    );
+  };
+  showWaiting([]);
+  api(`/api/guilds/${guildId}/ai/approvals`)
+    .then((result) => showWaiting(result.requests ?? []))
+    .catch(() => undefined);
+  const approvals = card(
+    t("sectionAiApprovals"),
+    "shieldCheck",
+    "green",
+    h("p", { class: "help" }, t("aiApprovalsHelp")),
+    waitingList,
+    field("aiApprovedLinks", "aiApprovedLinksHelp", area("aiApprovedLinks", options.approved.linkDomains.join("\n"), AI_LIMITS.approvedLinks * 101, 4, "example.com")),
+    h("span", { class: "field-label" }, t("aiApprovedRoles")),
+    h("p", { class: "help" }, t("aiApprovedRolesHelp", { max: AI_LIMITS.approvedRoles })),
+    checkList({ name: "aiApprovedRoles", items: roleItems, checked: options.approved.roleIds, filterKey: "filterRoles" }),
+    toggle("aiApprovedChannels", "aiApprovedChannels", "aiApprovedChannelsHelp", options.approved.channels === true),
+    locked("aiApprovalsLocked"),
+  );
+
   const instructionsBox = area("aiInstructions", options.instructions, AI_LIMITS.instructions, 8, t("aiInstructionsPlaceholder"));
   const instructions = card(
     t("sectionAiInstructions"),
@@ -6639,7 +6702,7 @@ export async function showAi(guildId) {
     data,
     pageId: "ai",
     intro: t("aiHelp"),
-    cards: [status, aiCreditsCard(guildId, wallet, data), features, memberAnswers, personality, replies, instructions, triage, summaries, privacy, access, panelChanges, rules],
+    cards: [status, aiCreditsCard(guildId, wallet, data), features, memberAnswers, approvals, personality, replies, instructions, triage, summaries, privacy, access, panelChanges, rules],
     fields: { ticketAi: readTicketAi },
     after: [aiTryIt(guildId, info, panels), aiPromptPreview(guildId, panels), knowledgeBase(guildId, info), knowledgeSearch(guildId)],
   });

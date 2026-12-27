@@ -161,6 +161,7 @@ import { AiUsageStore } from "../ai/usageStore.js";
 import { tagsOf } from "../community/tags.js";
 import { AiErrorCode, createAiClient, DEFAULT_AI_MODEL, publicMessage } from "../ai/client.js";
 import { AiCreditStore } from "../ai/credits.js";
+import { AiApprovalStore, ApprovalKind } from "../ai/approvals.js";
 import { AiFlagStore, createFlagReporter } from "../ai/flagStore.js";
 import { createTicketAssistant, DEFAULT_BOT_MONTHLY_LIMIT } from "../ai/ticketAssistant.js";
 import { QuoteStore } from "../quotes/quoteStore.js";
@@ -4013,7 +4014,8 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   // The assistant itself, for Try it: the same code the bot runs, counting
   // toward the server's month like any other request.
   const ai = aiClient ?? createAiClient({ apiKey: config.ai?.apiKey, model: config.ai?.model });
-  const assistant = createTicketAssistant({ ai, knowledge, usage: aiUsage, credits: aiCredits, flags: aiFlagReporter, guildSettings, logger, botMonthlyLimit: botAiLimit });
+  const aiApprovals = new AiApprovalStore(db);
+  const assistant = createTicketAssistant({ ai, knowledge, usage: aiUsage, credits: aiCredits, flags: aiFlagReporter, approvals: aiApprovals, guildSettings, logger, botMonthlyLimit: botAiLimit });
   const aiTryLimit = { config: { rateLimit: { max: 6, timeWindow: "1 minute" } } };
   const TRY_KINDS = ["triage", "reply", "member", "summary", "close"];
   const MAX_SAMPLE = 2000;
@@ -4025,7 +4027,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       return null;
     }
     try {
-      return checkTicketAi(body.settings, { isRole: (id) => roles.some((role) => role.id === id) }) ?? {};
+      return checkTicketAi(body.settings, { isRole: (id) => roles.some((role) => role.id === id), roleName: (id) => roles.find((role) => role.id === id)?.name ?? null }) ?? {};
     } catch (error) {
       if (error instanceof InvalidTicketAi) {
         reply.code(400).send({ error: "invalid-settings", message: error.message });
@@ -4115,6 +4117,62 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       const status = code === AiErrorCode.OFF ? 409 : code === AiErrorCode.LIMIT || code === AiErrorCode.RATE_LIMITED ? 429 : 502;
       return reply.code(status).send({ error: "ai-failed", code, message: publicMessage(code) });
     }
+  });
+
+  // What the assistant wanted to link to or ping that no admin had approved
+  // (ai/approvals.js). Its answers went out without those; an admin says
+  // yes here (it joins the server's approved list) or no (not asked again).
+  app.get("/api/guilds/:id/ai/approvals", aiLimit, async (request, reply) => {
+    if (aiComingSoon(reply)) {
+      return reply;
+    }
+    const access = await requireGuild(request, reply, { manage: true });
+    if (!access) {
+      return reply;
+    }
+    return { requests: aiApprovals.list(access.guildId) };
+  });
+
+  app.post("/api/guilds/:id/ai/approvals", aiLimit, async (request, reply) => {
+    if (aiComingSoon(reply)) {
+      return reply;
+    }
+    const access = await requireGuild(request, reply, { manage: true });
+    if (!access) {
+      return reply;
+    }
+    const { guildId, session } = access;
+    const { kind, value, approve } = request.body ?? {};
+    const waiting = aiApprovals.list(guildId).find((entry) => entry.kind === kind && entry.value === value);
+    if (!waiting || typeof approve !== "boolean") {
+      return reply.code(404).send({ error: "not-found", ...apiMessage("aiApprovalGone") });
+    }
+    const guild = await discord.guild(guildId);
+    const roleName = (id) => (guild.roles ?? []).find((role) => role.id === id)?.name ?? null;
+    const shown = kind === ApprovalKind.ROLE ? `@${roleName(value) ?? value}` : value;
+    if (!approve) {
+      aiApprovals.dismiss(guildId, kind, value);
+      await logAction(guildId, session, `**AI assistant: request turned down** (${kind === ApprovalKind.ROLE ? "ping" : "link to"} ${shown})`, []);
+      return { requests: aiApprovals.list(guildId), approved: null };
+    }
+    const options = normalizeTicketAi(guildSettings.get(guildId, Setting.TICKET_AI));
+    const approved = {
+      ...options.approved,
+      ...(kind === ApprovalKind.ROLE ? { roleIds: [...new Set([...options.approved.roleIds, value])] } : { linkDomains: [...new Set([...options.approved.linkDomains, value])] }),
+    };
+    let saved;
+    try {
+      saved = checkTicketAi({ ...options, approved }, { isRole: (id) => id !== guildId && (guild.roles ?? []).some((role) => role.id === id), roleName });
+    } catch (error) {
+      if (error instanceof InvalidTicketAi) {
+        return reply.code(400).send({ error: "invalid-settings", message: error.message });
+      }
+      throw error;
+    }
+    await guildSettings.set(guildId, Setting.TICKET_AI, saved);
+    aiApprovals.settle(guildId, kind, value);
+    await logAction(guildId, session, `**AI assistant: ${kind === ApprovalKind.ROLE ? "role ping" : "link"} approved** (${shown})`, []);
+    return { requests: aiApprovals.list(guildId), approved: normalizeTicketAi(saved).approved };
   });
 
   registerQuoteRoutes(app, { quotes, guildSettings, discord, logger, requireGuild, logAction });
