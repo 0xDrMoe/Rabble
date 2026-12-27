@@ -26,7 +26,7 @@ import { createGuildJoinHandler, RECENT_JOIN_MS } from "./guilds/guildJoin.js";
 import { loadCommandMentions } from "./commands/commandMentions.js";
 import { normalizeAppeals } from "./appeals/config.js";
 import { AppealStore } from "./appeals/appealStore.js";
-import { ConfigError, loadBotConfig, voteUrlWarnings } from "./config.js";
+import { ConfigError, DEFAULT_LEGAL_CONTACT, loadBotConfig, voteUrlWarnings } from "./config.js";
 import { cancelGiveawayForDeletedMessage } from "./giveaways/giveaways.js";
 import { createGiveawayScheduler } from "./giveaways/giveawayScheduler.js";
 import { GiveawayStore } from "./giveaways/giveawayStore.js";
@@ -94,7 +94,7 @@ import { createAuditTrail } from "./logs/auditTrail.js";
 import { createInviteTracker } from "./logs/inviteTracker.js";
 import { GrowthStore } from "./members/growthStore.js";
 import { createInviteStats, inviteTrackingOn } from "./members/inviteStats.js";
-import { createPersonalData } from "./members/personalData.js";
+import { createPrivacyPurge, createPrivacyRequests } from "./members/privacyRequests.js";
 import { TimeZoneStore } from "./members/timeZones.js";
 import { createChannelRemap } from "./moderation/channelReset.js";
 import { createQuotes } from "./quotes/quotes.js";
@@ -420,6 +420,18 @@ async function start() {
     keepIds: () => customBots.guildIds(),
   });
   const forcedLanguage = config.forcedLanguage;
+  // Deletions people asked for by email, done after a 14-day hold
+  // (members/privacyRequests.js). Only the main bot runs them.
+  const privacyPurge = createPrivacyPurge({
+    requests: createPrivacyRequests({
+      database: db,
+      onErased: ({ highlightGuildIds }) => highlightGuildIds.forEach((guildId) => highlights.changed(guildId)),
+    }),
+    logger,
+  });
+  if (!isCustom) {
+    privacyPurge.start();
+  }
 
   // What the bot did itself, so the events Discord sends back aren't logged twice.
   const botDeletions = new RecentIds();
@@ -631,10 +643,7 @@ async function start() {
     growth,
     inviteTracker,
     dehoist,
-    personalData: createPersonalData({
-      database: db,
-      onDeleted: ({ highlightGuildIds }) => highlightGuildIds.forEach((guildId) => highlights.changed(guildId)),
-    }),
+    legalContact: process.env.LEGAL_CONTACT?.trim() || DEFAULT_LEGAL_CONTACT,
     accountPrefs,
     timeZones: new TimeZoneStore(db),
     remapChannel: createChannelRemap({ database: db, guildSettings }),
@@ -1295,6 +1304,7 @@ async function start() {
       storeSafely("saving recent messages", () => messageStore.flush());
       backups.stop();
       departedGuilds.stop();
+      privacyPurge.stop();
       botLists.stop();
       statusRotation?.stop();
       trialReminders?.stop();

@@ -779,7 +779,7 @@ const MIGRATIONS = [
   ALTER TABLE message_reports ADD COLUMN handled_at INTEGER;
   `,
   // 51: each person's own time zone (/time set), an IANA name like
-  // "Europe/Berlin". One per person, for every server; /mydata deletes it.
+  // "Europe/Berlin". One per person, for every server; a privacy request deletes it (members/privacyRequests.js).
   `
   CREATE TABLE user_time_zones (
     user_id    TEXT    PRIMARY KEY,
@@ -1275,7 +1275,7 @@ const MIGRATIONS = [
   },
   // 78: people who turned off the "Welcome back" message they get when they
   // return from AFK (/afk welcome-back:False). One row per person, for every
-  // server; /mydata deletes it.
+  // server; a privacy request deletes it (members/privacyRequests.js).
   `
   CREATE TABLE IF NOT EXISTS afk_quiet_returns (
     user_id TEXT PRIMARY KEY
@@ -1310,7 +1310,7 @@ const MIGRATIONS = [
     }
   },
   // 80: how long each member has spent in voice channels, per server
-  // (voice/voiceTime.js). Counted whether or not leveling is on; /mydata
+  // (voice/voiceTime.js). Counted whether or not leveling is on; a privacy request
   // deletes a person's own rows.
   `
   CREATE TABLE IF NOT EXISTS voice_time (
@@ -1563,6 +1563,26 @@ const MIGRATIONS = [
       );
       CREATE INDEX IF NOT EXISTS ai_flags_open ON ai_flags (reviewed_at, at);
       CREATE INDEX IF NOT EXISTS ai_flags_by_guild ON ai_flags (guild_id, at);
+    `);
+  },
+  // 93: privacy requests (members/privacyRequests.js). A deletion a person
+  // asked for by email is noted here, held until `purge_at`, then done by the
+  // bot. Finished and cancelled notes go after 60 days.
+  (db) => {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS privacy_requests (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending',
+        reason TEXT NOT NULL DEFAULT 'email',
+        note TEXT,
+        requested_at INTEGER NOT NULL,
+        purge_at INTEGER NOT NULL,
+        finished_at INTEGER,
+        rows_deleted INTEGER
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS privacy_requests_waiting ON privacy_requests (user_id) WHERE status = 'pending';
+      CREATE INDEX IF NOT EXISTS privacy_requests_due ON privacy_requests (status, purge_at);
     `);
   },
 ];

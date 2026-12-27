@@ -196,7 +196,7 @@ describe("/afk", () => {
     expect(await run(null)).not.toContain("welcome back");
   });
 
-  it("keeps the choice across restarts, and /mydata forgets it", () => {
+  it("keeps the choice across restarts, and a privacy deletion forgets it", () => {
     const db = openDatabase();
     new AfkStore(db).setWelcomeBack(AWAY_ID, false);
     const restarted = new AfkStore(db);

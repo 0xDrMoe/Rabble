@@ -29,7 +29,7 @@ describe("secret store", () => {
     expect(store.list(OTHER)).toEqual([]);
   });
 
-  it("is listed and deleted by /mydata", () => {
+  it("is deleted by a privacy request", () => {
     const store = new SecretStore(db);
     store.add(USER, ["konami", "logo"]);
     store.add(OTHER, ["logo"]);

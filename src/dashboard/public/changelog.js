@@ -17,6 +17,24 @@
 
 export const CHANGELOG = [
   {
+    version: "3.76.0",
+    date: "2026-12-27",
+    changes: [
+      {
+        title: "Changed",
+        items: [
+          "**Your data**: copies and deletions of personal data are now handled by email only. `/mydata` explains how, and no longer lists or deletes anything itself.",
+          "**Deletions**: a deletion is held for 14 days, then it is permanent.",
+          "**Terms and Privacy Policy**: updated with your privacy rights and how to use them.",
+        ],
+      },
+      {
+        title: "Security",
+        items: ["Security improvements."],
+      },
+    ],
+  },
+  {
     version: "3.75.0",
     date: "2026-12-27",
     changes: [

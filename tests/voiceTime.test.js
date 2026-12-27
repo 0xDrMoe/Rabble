@@ -295,7 +295,7 @@ describe("voice time elsewhere", () => {
     expect(voiceMsOf(t.voiceTime, t.guildSettings, GUILD_ID, user)).toBe(0);
   });
 
-  it("is listed and deleted by /mydata, in every server", () => {
+  it("is deleted by a privacy request, in every server", () => {
     const db = openDatabase();
     const store = new VoiceTimeStore(db);
     store.add({ guildId: GUILD_ID, userId: ME, ms: HOUR });
