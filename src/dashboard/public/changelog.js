@@ -17,6 +17,28 @@
 
 export const CHANGELOG = [
   {
+    version: "3.82.0",
+    date: "2026-12-27",
+    changes: [
+      {
+        title: "Changed",
+        items: [
+          "Buttons, menus and links are bigger and easier to tap on phones and tablets.",
+          "Tapping a text box on an iPhone no longer zooms the page in.",
+          "Page headers and the top bar fit better on tablets and small laptops.",
+          "The smallest labels are a little bigger and easier to read.",
+        ],
+      },
+      {
+        title: "Fixed",
+        items: [
+          "Fixed the home page sliding sideways on some tablets and small laptops.",
+          "Fixed the server name on the Overview page being hard to read.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.81.0",
     date: "2026-12-27",
     changes: [
