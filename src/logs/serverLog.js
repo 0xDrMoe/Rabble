@@ -235,7 +235,7 @@ export function buildMemberJoinedEmbed(member, now = Date.now(), altMatches = []
     lines.push("🤖 This is a bot.");
   }
   if (invite) {
-    const by = invite.inviterId ? `, made by <@${invite.inviterId}>` : "";
+    const by = invite.vanity ? " (the server's vanity link)" : invite.inviterId ? `, made by <@${invite.inviterId}>` : "";
     const uses = invite.maxUses > 0 ? `${invite.uses}/${invite.maxUses}` : `${invite.uses}`;
     lines.push(`**Invite:** discord.gg/${invite.code}${by} · used ${uses} time${invite.uses === 1 ? "" : "s"}`);
   }

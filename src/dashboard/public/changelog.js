@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "3.89.0",
+    date: "2026-12-27",
+    changes: [
+      {
+        title: "Added",
+        items: ["The server log's join entries now say when a member joined through the server's vanity link."],
+      },
+    ],
+  },
+  {
     version: "3.88.0",
     date: "2026-12-27",
     changes: [
