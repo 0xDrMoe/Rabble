@@ -17,7 +17,7 @@
 
 export const CHANGELOG = [
   {
-    version: "3.89.0",
+    version: "3.90.0",
     date: "2026-12-27",
     changes: [
       {
@@ -28,6 +28,16 @@ export const CHANGELOG = [
           "Games: coin flip, dice and slots for coins, with a highest bet you set. Games are off until you turn them on.",
           "A new Economy page on the dashboard for the settings, the shop and the richest members. Coins are play money for your server only and can't be bought or exchanged for anything of real value.",
         ],
+      },
+    ],
+  },
+  {
+    version: "3.89.0",
+    date: "2026-12-27",
+    changes: [
+      {
+        title: "Added",
+        items: ["The server log's join entries now say when a member joined through the server's vanity link."],
       },
     ],
   },
