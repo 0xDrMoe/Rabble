@@ -757,6 +757,7 @@ const DEV_TABS = [
   { path: "/dev/servers", key: "devTabServers", iconName: "layers" },
   { path: "/dev/incidents", key: "devTabIncidents", iconName: "alert" },
   { path: "/dev/news", key: "devTabNews", iconName: "bell" },
+  { path: "/dev/ai", key: "devTabAi", iconName: "shield" },
   { path: "/dev/log", key: "devTabLog", iconName: "list" },
 ];
 // The master dashboard reloads its numbers this often while it's open.
@@ -971,6 +972,9 @@ function devAttention(data, maintenance) {
   }
   if (data.pendingRequests > 0) {
     add("blue", "inbox", t("devAttnRequests", { count: formatNumber(data.pendingRequests) }), { section: "team" });
+  }
+  if (data.aiFlags > 0) {
+    add("amber", "shield", t("devAttnAiFlags", { count: formatNumber(data.aiFlags) }), { href: "/dev/ai", action: t("devTabAi") });
   }
   if (data.news?.sending) {
     add("cyan", "send", t("devAttnNewsSending"), { href: "/dev/news", action: t("devTabNews") });
@@ -1647,6 +1651,69 @@ export async function showDevLog() {
     more.addEventListener("click", () => load().catch(failed));
     body.removeAttribute("aria-busy");
     body.replaceChildren(h("section", { class: "card" }, h("p", { class: "help" }, t("devLogHelp")), list, more));
+    await load();
+  });
+}
+
+// /dev/ai: each time one of the AI assistant's safeguards stepped in, newest
+// first, for a developer to look at and mark as reviewed. Servers never see
+// any of this (src/ai/flagStore.js).
+export async function showDevAi() {
+  await devPage("/dev/ai", t("devAiIntro"), async (body) => {
+    const list = h("ol", { class: "dev-list dev-log" });
+    const summary = h("p", { class: "help" });
+    const all = h("button", { class: "ghost small", type: "button" }, icon("check", "icon small"), t("devAiReviewAll"));
+    const draw = (data) => {
+      summary.textContent = t("devAiCounts", { open: formatNumber(data.counts.open), day: formatNumber(data.counts.day), week: formatNumber(data.counts.week) });
+      all.hidden = data.counts.open === 0;
+      if (data.flags.length === 0) {
+        list.replaceChildren(h("li", { class: "muted empty" }, t("devAiEmpty")));
+        return;
+      }
+      list.replaceChildren(
+        ...data.flags.map((flag) => {
+          const review = h("button", { class: "ghost small", type: "button" }, t("devAiReview"));
+          review.addEventListener("click", async () => {
+            setBusy(review, true);
+            try {
+              await api(`/api/dev/ai-flags/${flag.id}/review`, { method: "POST", body: {} });
+              await load();
+            } catch (error) {
+              failed(error);
+            } finally {
+              setBusy(review, false);
+            }
+          });
+          return h(
+            "li",
+            {},
+            h(
+              "div",
+              { class: "grow" },
+              h("strong", {}, t(`devAiKind_${flag.kind}`)),
+              flag.signals.length ? h("span", { class: "badge badge-amber" }, flag.signals.join(", ")) : null,
+              h("div", { class: "muted" }, [flag.guildName ?? flag.guildId, flag.userId, flag.feature, flag.ticket ? `#${flag.ticket}` : null, formatDate(flag.at)].filter(Boolean).join(" · ")),
+              flag.excerpt ? h("pre", { class: "ai-prompt-text" }, flag.excerpt) : null,
+            ),
+            flag.reviewedAt ? h("span", { class: "badge badge-green" }, t("devAiReviewed")) : review,
+          );
+        }),
+      );
+    };
+    const load = async () => draw(await api("/api/dev/ai-flags"));
+    all.addEventListener("click", async () => {
+      setBusy(all, true);
+      try {
+        await api("/api/dev/ai-flags/review-all", { method: "POST", body: {} });
+        await load();
+      } catch (error) {
+        failed(error);
+      } finally {
+        setBusy(all, false);
+      }
+    });
+    body.removeAttribute("aria-busy");
+    body.replaceChildren(h("section", { class: "card" }, h("p", { class: "help" }, t("devAiHelp")), h("div", { class: "toolbar" }, summary, all), list));
     await load();
   });
 }

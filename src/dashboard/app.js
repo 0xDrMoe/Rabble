@@ -159,8 +159,9 @@ import { InvalidArticle, KnowledgeStore, MAX_ARTICLE_BODY, MAX_ARTICLE_TITLE } f
 import { search as searchKnowledge } from "../ai/retrieval.js";
 import { AiUsageStore } from "../ai/usageStore.js";
 import { tagsOf } from "../community/tags.js";
-import { AiErrorCode, createAiClient, DEFAULT_AI_MODEL } from "../ai/client.js";
+import { AiErrorCode, createAiClient, DEFAULT_AI_MODEL, publicMessage } from "../ai/client.js";
 import { AiCreditStore } from "../ai/credits.js";
+import { AiFlagStore, createFlagReporter } from "../ai/flagStore.js";
 import { createTicketAssistant, DEFAULT_BOT_MONTHLY_LIMIT } from "../ai/ticketAssistant.js";
 import { QuoteStore } from "../quotes/quoteStore.js";
 
@@ -239,7 +240,7 @@ const escapeHtml = (text) => text.replace(/[&<>"']/g, (char) => `&#${char.charCo
 
 // Addresses the page draws itself (public/app.js routes them). Each one is
 // named in public/pageMeta.js, for its title and link preview.
-export const PAGE_PATHS = ["/servers", "/account", "/pro", "/guide", "/status", "/news", "/changelog", "/partners", "/features", ...FEATURE_PAGES.map(featurePath), "/dev", "/dev/servers", "/dev/log", "/dev/incidents", "/dev/news", "/appeal/:guildId", "/g/:guildId", "/g/:guildId/:page"];
+export const PAGE_PATHS = ["/servers", "/account", "/pro", "/guide", "/status", "/news", "/changelog", "/partners", "/features", ...FEATURE_PAGES.map(featurePath), "/dev", "/dev/servers", "/dev/log", "/dev/incidents", "/dev/news", "/dev/ai", "/appeal/:guildId", "/g/:guildId", "/g/:guildId/:page"];
 // The private channel Quick setup makes for logs.
 const SETUP_LOG_CHANNEL = "rabble-logs";
 const VERSIONED_ASSET = /^\/[\w./-]+\.(?:js|css|json)\?v=[0-9a-f]{12}$/;
@@ -515,7 +516,7 @@ const sameText = (a, b) =>
 //   store           CaseStore on the same database
 //   logger
 // `feedFetchOptions` replaces fetch and DNS for feeds in tests, `live` the Twitch and Kick APIs.
-export async function buildDashboard({ config, db, discord: rabbleDiscord, guildSettings, store, logger, feedFetchOptions, live: liveApis, aiClient, stripe: stripeClient, customDiscord, checkBotToken, minifyScripts = false }) {
+export async function buildDashboard({ config, db, discord: rabbleDiscord, guildSettings, store, logger, feedFetchOptions, live: liveApis, aiClient, stripe: stripeClient, customDiscord, checkBotToken, minifyScripts = false, alertDevelopers = null }) {
   // Servers with their own bot (Pro): the dashboard uses that bot's token for them.
   const customBots = new CustomBotStore(db, { key: config.customBotKey ?? null });
   const discord = routeDiscordByGuild(rabbleDiscord, {
@@ -563,6 +564,10 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   const plans = new PlanStore(db);
   usePlanStore(plans);
   const aiCredits = new AiCreditStore(db, { subscriptions: plans.subscriptions });
+  // Each time one of the AI assistant's safeguards steps in (ai/safety.js),
+  // for the Developer page. Nobody on a server sees these.
+  const aiFlags = new AiFlagStore(db);
+  const aiFlagReporter = createFlagReporter({ store: aiFlags, alert: alertDevelopers, logger });
   const cardBackgrounds = new CardBackgroundStore(db);
   useCardBackgrounds(cardBackgrounds);
   // Automatic settings backups (Pro), made on each server's schedule.
@@ -1453,7 +1458,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   // The Developer section's routes (developer.js): bot developers only.
   // Incidents: the public list, the developers' controls and the outage watcher (routes/incidents.js).
   registerIncidentRoutes(app, { incidents, botStats, developers, devActions, requireSession, logger });
-  registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, serverGrowth, feeds, devActions, incidents, plans, applications: proApplications, news, accountPrefs, logger });
+  registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, serverGrowth, feeds, devActions, incidents, plans, applications: proApplications, news, accountPrefs, aiFlags, logger });
 
   app.get("/api/guilds/:id", async (request, reply) => {
     const access = await requireGuild(request, reply);
@@ -4008,7 +4013,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   // The assistant itself, for Try it: the same code the bot runs, counting
   // toward the server's month like any other request.
   const ai = aiClient ?? createAiClient({ apiKey: config.ai?.apiKey, model: config.ai?.model });
-  const assistant = createTicketAssistant({ ai, knowledge, usage: aiUsage, credits: aiCredits, guildSettings, logger, botMonthlyLimit: botAiLimit });
+  const assistant = createTicketAssistant({ ai, knowledge, usage: aiUsage, credits: aiCredits, flags: aiFlagReporter, guildSettings, logger, botMonthlyLimit: botAiLimit });
   const aiTryLimit = { config: { rateLimit: { max: 6, timeWindow: "1 minute" } } };
   const TRY_KINDS = ["triage", "reply", "member", "summary", "close"];
   const MAX_SAMPLE = 2000;
@@ -4085,7 +4090,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     const ticket = { id: 0, number: 1, panelId, subject: text, categoryId: null, categoryLabel: null, userId: "member", closeReason: null };
     const staffName = access.session.username ?? "Staff member";
     const conversation = [{ role: "member", name: "Member", text }];
-    const base = { guildId: access.guildId, guildName: guild.name, ticket, options, serverLanguage };
+    const base = { guildId: access.guildId, guildName: guild.name, ticket, options, serverLanguage, userId: access.session.userId ?? null };
     try {
       if (kind === "triage") {
         return { kind, triage: await assistant.triage({ ...base, answers: [{ question: null, answer: text }] }), status: assistant.status(access.guildId) };
@@ -4103,9 +4108,12 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       }
       return { kind, text: await assistant.closeSummary({ ...base, conversation }), status: assistant.status(access.guildId) };
     } catch (error) {
-      const code = error?.code ?? AiErrorCode.FAILED;
+      // The browser gets one of a few fixed sentences: never the provider's
+      // words, and nothing about which safeguard stepped in.
+      const known = Object.values(AiErrorCode).includes(error?.code) ? error.code : AiErrorCode.FAILED;
+      const code = known === AiErrorCode.BLOCKED || known === AiErrorCode.REFUSED || known === AiErrorCode.BAD_OUTPUT ? AiErrorCode.FAILED : known;
       const status = code === AiErrorCode.OFF ? 409 : code === AiErrorCode.LIMIT || code === AiErrorCode.RATE_LIMITED ? 429 : 502;
-      return reply.code(status).send({ error: "ai-failed", code, message: error?.message ?? "The AI request failed." });
+      return reply.code(status).send({ error: "ai-failed", code, message: publicMessage(code) });
     }
   });
 

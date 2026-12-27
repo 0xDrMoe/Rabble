@@ -72,7 +72,10 @@ const AI_COLOR = 0xc061cb;
 const ERROR_KEYS = {
   [AiErrorCode.OFF]: "ticketAiErrorOff",
   [AiErrorCode.LIMIT]: "ticketAiErrorLimit",
-  [AiErrorCode.REFUSED]: "ticketAiErrorRefused",
+  // Whether the model declined or a safeguard stepped in, people are told
+  // the same thing as for any other failure.
+  [AiErrorCode.REFUSED]: "ticketAiErrorFailed",
+  [AiErrorCode.BLOCKED]: "ticketAiErrorFailed",
   [AiErrorCode.RATE_LIMITED]: "ticketAiErrorBusy",
   [AiErrorCode.BAD_OUTPUT]: "ticketAiErrorFailed",
   [AiErrorCode.FAILED]: "ticketAiErrorFailed",
@@ -297,6 +300,14 @@ export function createTicketAi({
       if (!answer || !latest || latest.closedAt !== null || latest.aiStopped !== null || latest.firstResponseAt !== null) {
         return undefined;
       }
+      // The assistant stays out of this one: staff take it from here. The
+      // member is told only that, in the words used for any other handoff.
+      if (answer.withheld || !answer.text) {
+        if (await stopAnswering(guild, latest, AiStop.HANDOFF, { detail: "AI handed the ticket to staff" })) {
+          await channel.send({ content: translate(language, "ticketAiMemberLimit", { name }), allowedMentions: { parse: [] } }).catch(() => undefined);
+        }
+        return undefined;
+      }
       const embed = new EmbedBuilder()
         .setColor(AI_COLOR)
         .setAuthor({ name: translate(language, "ticketAiMemberAuthor", { name }).slice(0, 256) })
@@ -496,7 +507,7 @@ export function createTicketAi({
 
   async function handleSummarize(interaction) {
     return runHelper(interaction, "Summarize ticket", async ({ ticket, conversation, language }) => {
-      const summary = await assistant.summarize({ guildId: interaction.guildId, guildName: interaction.guild.name, ticket, conversation, language });
+      const summary = await assistant.summarize({ guildId: interaction.guildId, guildName: interaction.guild.name, ticket, conversation, language, userId: interaction.user.id });
       const embed = new EmbedBuilder()
         .setColor(AI_COLOR)
         .setTitle(translate(language, "ticketAiSummaryTitle", { number: ticket.number }))
@@ -519,6 +530,7 @@ export function createTicketAi({
         staffName,
         memberName,
         serverLanguage: serverLanguage(interaction.guild, forcedLanguage),
+        userId: interaction.user.id,
       });
       const id = saveDraft({ guildId: interaction.guildId, ticketId: ticket.id, channelId: interaction.channelId, userId: interaction.user.id, text });
       const embed = new EmbedBuilder()
@@ -535,9 +547,15 @@ export function createTicketAi({
   }
 
   // The draft a button or form is for, if it's still there and theirs.
+  // Who may use it is checked again on every press: someone who lost their
+  // staff role since the draft was written can't edit or send it.
   async function draftFor(interaction, id, language) {
+    const { ticket, refused } = await staffTicket(interaction, language);
+    if (refused) {
+      return undefined;
+    }
     const draft = takeDraft(id);
-    if (!draft || draft.userId !== interaction.user.id || draft.channelId !== interaction.channelId) {
+    if (!draft || draft.userId !== interaction.user.id || draft.channelId !== interaction.channelId || draft.guildId !== interaction.guildId || draft.ticketId !== ticket.id) {
       await interaction.reply({ content: translate(language, "ticketAiDraftGone"), flags: MessageFlags.Ephemeral });
       return undefined;
     }

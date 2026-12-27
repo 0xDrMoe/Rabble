@@ -66,6 +66,7 @@ const showAccount = dashboardPage("showAccount");
 const showDevOverview = dashboardPage("showDevOverview");
 const showDevServers = dashboardPage("showDevServers");
 const showDevLog = dashboardPage("showDevLog");
+const showDevAi = dashboardPage("showDevAi");
 const showDevIncidents = dashboardPage("showDevIncidents");
 const showDevNews = dashboardPage("showDevNews");
 const showModeration = dashboardPage("showModeration");
@@ -4572,6 +4573,8 @@ async function route() {
       await showDevServers();
     } else if (path === "/dev/log") {
       await showDevLog();
+    } else if (path === "/dev/ai") {
+      await showDevAi();
     } else if (path === "/dev/incidents") {
       await showDevIncidents();
     } else if (path === "/dev/news") {

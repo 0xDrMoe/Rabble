@@ -28,7 +28,7 @@
     <main class="main">
       <article class="legal">
         <h1>Privacy Policy</h1>
-        <p class="legal-updated">Last updated: 25 December 2026</p>
+        <p class="legal-updated">Last updated: 27 December 2026</p>
 
         <p>
           This policy explains what the Rabble Discord bot (“the bot”) and its web dashboard at
@@ -114,6 +114,17 @@
           answers it posted in each ticket and why it stopped (staff replied, the member asked for a person or said it was
           solved, it handed off, or it reached the server's limit).
         </p>
+        <p>
+          The assistant follows fixed rules that no server setting changes, and what goes to it and what it writes is
+          checked automatically, to stop misuse and to keep it from being turned against the people it serves. When
+          one of these checks steps in, Rabble keeps a safety record: the time, the server's ID, the user ID of the
+          person whose request or ticket it was (when there is one), the ticket's number, which part of the assistant
+          was in use, the kind of check, and a short piece (up to 300 characters) of the text that set it off, with
+          card numbers, tokens, keys, emails, phone numbers and IP addresses removed first. These records are only
+          for the bot's developers, who use them to look into misuse and improve the checks; server staff and
+          members can't see them. They are deleted after 90 days. AI credits and payments are covered under
+          <em>The dashboard</em> below.
+        </p>
         <h3>Community features</h3>
         <ul>
           <li><strong>Leveling</strong> (if a server turns it on): your XP, message count and username, and XP per day for the weekly and monthly boards. If the server posts a weekly leaderboard, which week was last posted and who holds the top member role. On servers with Pro, each month’s 10 members with the most XP that month (user ID, username and the XP earned) are saved as a record of past months.</li>
@@ -159,6 +170,7 @@
           <li><strong>Card backgrounds</strong> (Pro): a picture a server’s admins upload for its rank or welcome card, with who uploaded it and when. Deleted when they remove it, or with the server’s other data.</li>
           <li><strong>Votes</strong> (if you vote for Rabble on a bot list that tells us): your Discord user ID, when you last voted and how many times, to show a Voter badge on your rank card for 7 days.</li>
           <li><strong>Pro subscriptions</strong> (if you buy Pro): your Discord user ID, whether you bought it in Discord or with a card, the subscription’s ID there, whether it is active and when it ends or renews, whether it is monthly or yearly and its price, whether a payment failed, how many servers it covers, and the servers you chose for it. For card subscriptions, also your Stripe customer ID, so you can manage billing. We never see or keep your card details: Stripe (or Discord) handles the payment.</li>
+          <li><strong>AI credits</strong> (if a server uses the AI assistant): for each server, how many free and bought credits it has left and how many it used each month. For an AI plan or a top-up bought with a card: the Discord user ID of who bought it, the server it is for, which plan or pack, its Stripe subscription, Checkout session and payment IDs, the Stripe customer ID, whether it is active, when it renews or ends, and whether it was refunded. We never see or keep card details. These are kept if the bot is removed, so paid credits aren’t lost if it is added back.</li>
           <li>
             <strong>Branding</strong>: a server’s embed colour and, on Pro, its custom embed footer text. Avatar and banner images a server
             uploads are passed straight to Discord, which stores them as the bot’s profile in that server; we don’t keep a copy.
@@ -188,6 +200,11 @@
           <li>
             <strong>Developer actions</strong>: when one of the bot’s developers opens a server’s dashboard or asks for
             an invite to a server, we record who did it, which server and when.
+          </li>
+          <li>
+            <strong>AI safety records</strong>: the records described under <em>AI ticket assistant</em> above, kept
+            when one of the assistant’s automatic checks steps in, and who among the developers marked each one as
+            reviewed. Deleted after 90 days.
           </li>
           <li>
             <strong>Setup checks</strong>: when one of the bot’s developers checks how a server is set up, we keep the
@@ -271,7 +288,9 @@
             who wrote them), the server's name, its ticket types, and the knowledge base articles and tags that match the
             ticket, plus the instructions the server's admins wrote for the assistant. No user IDs or passwords are sent,
             and card numbers, Discord tokens and API keys are removed from the text first; emails, phone numbers and IP
-            addresses are removed too unless the server switches that off. Anthropic processes this under its commercial terms, which
+            addresses are removed too unless the server switches that off. Invisible characters are removed as well.
+            The assistant is given no way to act in a server and no access to anything beyond that one request: not
+            other tickets, other servers, Rabble's database or any key. Anthropic processes this under its commercial terms, which
             don't let it train its models on it, and keeps it only for a limited time, as Anthropic's own privacy policy
             explains.
           </li>
@@ -284,7 +303,7 @@
           </li>
           <li><strong>Discord</strong>, which carries everything the bot does. Discord’s own Privacy Policy applies to your use of Discord.</li>
           <li><strong>Our hosting provider</strong>, which runs the server the bot and its database are on, and <strong>our backup storage provider</strong>, which holds a private copy of the daily database backups so the data survives the loss of that server.</li>
-          <li><strong>Stripe</strong>, if you buy Pro with a card: it gets your Discord user ID with the subscription and handles the payment and your card details under its own privacy policy. When Stripe is the merchant of record, it (through Link) also needs your name and billing address to work out tax and send receipts. Pro bought in Discord is handled by Discord.</li>
+          <li><strong>Stripe</strong>, if you buy Pro or AI credits with a card: it gets your Discord user ID (and, for AI credits, the server’s ID) with the purchase and handles the payment and your card details under its own privacy policy. When Stripe is the merchant of record, it (through Link) also needs your name and billing address to work out tax and send receipts. Pro bought in Discord is handled by Discord.</li>
           <li><strong>Bot lists</strong> where Rabble is listed (such as top.gg and discordbotlist.com) are told how many servers Rabble is in and which commands it has. Nothing about any server: no server names, IDs, members or messages. If you vote for Rabble there, the list tells us your Discord user ID and when you voted.</li>
           <li>Anyone else only if the law requires it.</li>
         </ul>
@@ -342,6 +361,8 @@
               <tr><td>Your Rabble news choice, and when you last saw the “add to a server” note</td><td>Until you delete them with <code>/mydata</code></td></tr>
               <tr><td>Dashboard activity</td><td>The newest 500 changes per server</td></tr>
               <tr><td>Developer actions</td><td>90 days</td></tr>
+              <tr><td>AI safety records</td><td>90 days (at most the newest 5,000), also after the bot is removed from the server</td></tr>
+              <tr><td>Replies the AI suggests to staff</td><td>Up to 30 minutes, in memory only</td></tr>
               <tr><td>The bot’s server list</td><td>Until the bot leaves the server</td></tr>
               <tr><td>A server’s data after the bot is removed</td><td>30 days, then deleted</td></tr>
               <tr><td>Daily database backups</td><td>14 days on our server; up to 30 days in our backup storage</td></tr>
