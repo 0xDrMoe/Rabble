@@ -112,7 +112,7 @@ import { FeedStore } from "../feeds/feedStore.js";
 import { createLiveApis } from "../feeds/liveApis.js";
 import { normalizeMediaOnly } from "../community/mediaOnly.js";
 import { normalizeMusic } from "../music/config.js";
-import { checkPanelInput, InvalidPanel, layoutOf, panelMessage, panelsOf, panelTexts } from "../community/rolePanels.js";
+import { apiRoleProblem, checkPanelInput, InvalidPanel, layoutOf, panelMessage, panelsOf, panelTexts } from "../community/rolePanels.js";
 import { KeyedLock } from "../utils/keyedLock.js";
 import { BACKUP_LIMITS, buildBackup, InvalidBackup, planRestore, readBackupFile, settingLabel, validateBackup } from "./backup.js";
 import { AUTO_BACKUP_EVERY, AUTO_BACKUP_KEEP, AutoBackupStore, backUpNow, InvalidAutoBackup, startAutoBackups } from "./autoBackups.js";
@@ -178,6 +178,7 @@ import { SecretStore } from "./secretStore.js";
 import { apiMessage, planLimitMessage } from "./apiMessages.js";
 import { registerQuoteRoutes } from "./routes/quotes.js";
 import { registerLevelImportRoutes } from "./routes/levelImport.js";
+import { draftFromMessage } from "../community/reactionRoleImport.js";
 import { registerEventRoutes } from "./routes/events.js";
 import { EventStore } from "../events/eventStore.js";
 import { normalizeCalendars } from "../events/options.js";
@@ -3572,6 +3573,31 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   }
 
   app.post("/api/guilds/:id/role-panels", panelLimit, (request, reply) => saveRolePanel(request, reply, null));
+
+  // { link }: reads another bot's reaction-role message into a panel draft for
+  // the editor (community/reactionRoleImport.js). Saves and posts nothing.
+  app.post("/api/guilds/:id/role-panels/import", panelLimit, async (request, reply) => {
+    const access = await requireGuild(request, reply, { manage: true });
+    if (!access) {
+      return reply;
+    }
+    const { guildId, session } = access;
+    const where = parseMessageLink(request.body?.link);
+    if (!where) {
+      return reply.code(400).send({ error: "bad-link", ...apiMessage("reactionImportBadLink") });
+    }
+    const [context, channels] = await Promise.all([panelContext(guildId, session), discord.channels(guildId)]);
+    // Only this server's own messages: the link's channel must be one of its channels.
+    if (where.guildId !== guildId || !channels.some((channel) => channel.id === where.channelId)) {
+      return reply.code(400).send({ error: "other-server", ...apiMessage("reactionImportOtherServer") });
+    }
+    const message = await discord.message(where.channelId, where.messageId);
+    if (!message) {
+      return reply.code(404).send({ error: "no-message", ...apiMessage("reactionImportNoMessage") });
+    }
+    const draft = draftFromMessage(message, { roles: context.roles, canGive: (role) => !apiRoleProblem(role, context) });
+    return { draft: { ...draft, channelId: context.channelIds.has(where.channelId) ? where.channelId : "" } };
+  });
 
   app.put("/api/guilds/:id/role-panels/:panelId", panelLimit, (request, reply) => {
     const panelId = panelNumber(request.params.panelId);

@@ -946,6 +946,7 @@ const FEATURE_PARTS = [
         example: ["/rolepanel setup", "/rolepanel setup panel:Platforms", "/rolepanel add panel:Platforms role:@PC emoji:🖥️"],
         tips: [
           "On the dashboard's **Roles & panels** page, **New panel** opens an editor with a live preview: pick the channel, title, text, mode and buttons or a dropdown, add roles, give each an emoji and button text, and put them in order. **Post panel** posts it; **Save and update panel** edits the posted message. Moving a panel to another channel posts it there and deletes the old message.",
+          "**Coming from another bot's reaction roles?** On the dashboard's **Roles & panels** page press **Move from another bot** and paste the link to the old reaction-role message (right-click it, **Copy Message Link**). The bot reads which emoji goes with which role and opens a new panel with them filled in. Check each pair, pick a channel and post it. The old message is left alone, so remove it yourself once the new panel works.",
           "In `/rolepanel setup`, nothing changes until you press **Save**. **Cancel all changes** throws the draft away. An editor left alone for 30 minutes closes.",
           "If members must accept the rules first (Rules Screening), autoroles wait until they do.",
           "**Bot autoroles** are a separate list: new bots get those instead of the member autoroles, so a *Bots* role can be automatic. Discord's Onboarding doesn't cover bots.",

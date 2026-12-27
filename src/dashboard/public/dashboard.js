@@ -4653,7 +4653,52 @@ function rolePanelManager(guildId, data) {
   const body = h("div", { class: "role-panels" });
   const countPill = h("span", { class: "count-pill" });
   const newButton = h("button", { class: "primary small", type: "button", onclick: () => edit(null) }, icon("plus", "icon small"), t("rolePanelNew"));
+  const importButton = h("button", { class: "ghost small", type: "button", onclick: () => importFromLink() }, icon("download", "icon small"), t("reactionImport"));
   const panels = () => (Array.isArray(data.settings.rolePanels) ? data.settings.rolePanels : []);
+
+  // Moving reaction roles from another bot: paste the link to its message,
+  // and the editor opens with the emoji and role pairs it found, to check.
+  function importFromLink() {
+    newButton.hidden = true;
+    importButton.hidden = true;
+    const link = h("input", { id: "reactionImportLink", type: "url", required: true, placeholder: "https://discord.com/channels/…", autocomplete: "off", spellcheck: false });
+    const readButton = h("button", { class: "primary", type: "submit" }, icon("search", "icon small"), t("reactionImportRead"));
+    const form = h(
+      "form",
+      {
+        class: "role-panel-editor",
+        onsubmit: async (event) => {
+          event.preventDefault();
+          setBusy(readButton, true);
+          try {
+            const { draft } = await api(`/api/guilds/${guildId}/role-panels/import`, { method: "POST", body: { link: link.value.trim() } });
+            if (draft.roles.length === 0) {
+              toast(t(draft.refused.length > 0 ? "reactionImportNoneAllowed" : "reactionImportNone"), "error");
+              return;
+            }
+            const notes = [t("reactionImportFound", { count: draft.roles.length })];
+            if (draft.refused.length > 0) {
+              notes.push(t("reactionImportRefused", { roles: draft.refused.map((id) => `@${roleById(id)?.name ?? id}`).join(", ") }));
+            }
+            if (draft.unmatched.length > 0) {
+              notes.push(t("reactionImportUnmatched", { emojis: draft.unmatched.filter((emoji) => !emoji.startsWith("<")).join(" ") || draft.unmatched.length }));
+            }
+            edit(null, { channelId: draft.channelId, title: draft.title, description: draft.description, mode: "toggle", layout: "buttons", roles: draft.roles }, notes);
+          } catch (error) {
+            failed(error);
+          } finally {
+            setBusy(readButton, false);
+          }
+        },
+      },
+      h("h3", { class: "role-panel-heading" }, t("reactionImportTitle")),
+      h("p", { class: "help" }, t("reactionImportHelp")),
+      field("reactionImportLink", "reactionImportLinkHelp", link),
+      h("div", { class: "toolbar" }, h("span", { class: "grow" }), h("button", { class: "ghost", type: "button", onclick: () => list() }, t("cancel")), readButton),
+    );
+    body.replaceChildren(form);
+    link.focus();
+  }
   const channelName = (id) => {
     const channel = data.channels.find((entry) => entry.id === id);
     return channel ? `#${channel.name}` : t("unknownOption", { id });
@@ -4676,6 +4721,8 @@ function rolePanelManager(guildId, data) {
     showLimitCount(countPill, "rolePanels", saved.length);
     newButton.disabled = saved.length >= planLimit("rolePanels");
     newButton.hidden = false;
+    importButton.disabled = newButton.disabled;
+    importButton.hidden = false;
     if (saved.length === 0) {
       body.replaceChildren(h("p", { class: "muted empty" }, t("rolePanelsNone")));
       return;
@@ -4729,8 +4776,11 @@ function rolePanelManager(guildId, data) {
   }
 
   // The editor. `saved` is the panel being changed, or null for a new one.
-  function edit(saved) {
-    const draft = saved
+  // `start` fills a new panel in (an import), with `notes` shown above it.
+  function edit(saved, start = null, notes = []) {
+    const draft = start
+      ? start
+      : saved
       ? {
           channelId: saved.channelId,
           title: saved.title,
@@ -4741,6 +4791,7 @@ function rolePanelManager(guildId, data) {
         }
       : { channelId: "", title: "", description: "", mode: "toggle", layout: "buttons", roles: [] };
     newButton.hidden = true;
+    importButton.hidden = true;
     const preview = h("div", { class: "embed-preview role-panel-preview" });
     const roleRows = h("ul", { class: "role-panel-roles" });
     const addPicker = h("select", { id: "rolePanelAdd", "aria-label": t("rolePanelAddRole") });
@@ -4874,6 +4925,7 @@ function rolePanelManager(guildId, data) {
         },
       },
       h("h3", { class: "role-panel-heading" }, saved ? t("rolePanelEditing", { id: saved.id }) : t("rolePanelCreating")),
+      notes.length > 0 ? h("ul", { class: "backup-list" }, ...notes.map((note) => h("li", {}, note))) : null,
       h(
         "div",
         { class: "role-panel-layout" },
@@ -4926,7 +4978,7 @@ function rolePanelManager(guildId, data) {
     t("sectionRolePanels"),
     "layers",
     "blue",
-    h("div", { class: "toolbar" }, h("p", { class: "help grow" }, t("rolePanelsHelp")), countPill, newButton),
+    h("div", { class: "toolbar" }, h("p", { class: "help grow" }, t("rolePanelsHelp")), countPill, importButton, newButton),
     data.guild.community ? h("p", { class: "tip" }, icon("sparkles"), h("span", {}, t("rolePanelsOnboardingTip"))) : null,
     body,
   );
