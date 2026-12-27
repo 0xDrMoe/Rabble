@@ -2117,12 +2117,21 @@ export const COMMAND_PARTS = [
             what: "Takes away all of a member's XP.",
             options: [["member", MEMBER]],
           },
+          {
+            usage: "/levels import [file] [rewards]",
+            what: "Brings members' levels over from another bot. Nobody is ever lowered, and no level-up messages are posted.",
+            options: [
+              ["file", "A .json or .csv from another bot, up to 8 MB, with each member's user ID and their XP or level. Leave it out to read MEE6's public leaderboard."],
+              ["rewards", "`False` leaves the other bot's level rewards behind. They come along by default when the roles still exist."],
+            ],
+          },
         ],
         example: ["/levels on", "/levels announce where:In one channel channel:#level-ups", "/levels reward-add level:10 role:@Regulars", "/levels boost multiplier:1.5"],
         tips: [
           "Boosts don't add up: a member gets their highest one.",
           "Bots and the country channel never earn XP.",
           "Only use `set` and `reset` to fix mistakes or cheating, never to hand out XP.",
+          "For MEE6, first turn on *Make my server's leaderboard public* in MEE6's dashboard. To preview an import, or to replace levels instead of keeping the higher one, use the dashboard's Leveling page.",
         ],
       },
       {

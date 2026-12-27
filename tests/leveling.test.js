@@ -420,10 +420,10 @@ describe("XP boosts and voice XP", () => {
 });
 
 describe("level commands", () => {
-  function commandSetup({ enabled = true, renderCard = vi.fn(async () => Buffer.from("png")) } = {}) {
+  function commandSetup({ enabled = true, renderCard = vi.fn(async () => Buffer.from("png")), importMee6, fetchFile, now } = {}) {
     const t = setup({ config: { enabled } });
     const commands = new Map(
-      createLevelCommands({ levels: t.store, leveling: t.leveling, guildSettings: t.guildSettings, renderCard, logger: fakeLogger() }).map((command) => [command.name, command]),
+      createLevelCommands({ levels: t.store, leveling: t.leveling, guildSettings: t.guildSettings, renderCard, logger: fakeLogger(), importMee6, fetchFile, now }).map((command) => [command.name, command]),
     );
     const interaction = ({ name, subcommand, options = {}, manageGuild = true, userId = ADMIN_ID } = {}) => ({
       commandName: name,
@@ -446,6 +446,7 @@ describe("level commands", () => {
         getRole: (key) => options[key] ?? null,
         getUser: (key) => options[key] ?? null,
         getMember: (key) => options[`${key}Member`] ?? null,
+        getAttachment: (key) => options[key] ?? null,
       },
       reply: vi.fn(async () => {}),
       editReply: vi.fn(async () => {}),
@@ -459,6 +460,43 @@ describe("level commands", () => {
     };
     return { ...t, commands, run, renderCard };
   }
+
+  it("imports levels from MEE6 or an attached file, never lowering anyone", async () => {
+    let time = 1_000_000;
+    const importMee6 = vi.fn(async () => ({
+      members: [
+        { userId: MEMBER_ID, xp: 1500, level: 5, userTag: "member" },
+        { userId: ADMIN_ID, xp: 10, level: 0, userTag: "admin" },
+      ],
+      skipped: 0,
+      problems: [],
+      rewards: [{ level: 5, roleId: ROLE_5, name: "Five" }, { level: 9, roleId: "700000000000000777", name: "Gone" }],
+    }));
+    const fetchFile = vi.fn(async () => ({ ok: true, text: async () => `userId,level\n${MEMBER_ID},1\n${ADMIN_ID},3\n` }));
+    const t = commandSetup({ importMee6, fetchFile, now: () => time });
+    t.store.setXp(GUILD_ID, ADMIN_ID, 400);
+
+    const first = await t.run({ name: "levels", subcommand: "import" });
+    expect(first.outcome).toMatchObject({ key: "levelsImportDone", values: { members: "2", changed: "1", rewards: 1 } });
+    expect(first.target.deferReply).toHaveBeenCalled();
+    expect(t.store.get(GUILD_ID, MEMBER_ID).xp).toBe(1500);
+    expect(t.store.get(GUILD_ID, ADMIN_ID).xp).toBe(400);
+    expect(normalizeLeveling(t.guildSettings.get(GUILD_ID, Setting.LEVELING)).rewards).toEqual([{ level: 5, roleId: ROLE_5 }]);
+
+    expect((await t.run({ name: "levels", subcommand: "import" })).outcome.key).toBe("levelsImportWait");
+    time += 61_000;
+    const file = { url: "https://cdn.discordapp.com/attachments/1/2/levels.csv", name: "levels.csv", size: 60 };
+    expect((await t.run({ name: "levels", subcommand: "import", options: { file } })).outcome).toMatchObject({ key: "levelsImportDone", values: { changed: "1" } });
+    expect(t.store.get(GUILD_ID, MEMBER_ID).xp).toBe(1500);
+    expect(t.store.get(GUILD_ID, ADMIN_ID).xp).toBe(totalXpForLevel(3));
+
+    time += 61_000;
+    const elsewhere = { url: "https://example.com/levels.csv", name: "levels.csv", size: 60 };
+    expect((await t.run({ name: "levels", subcommand: "import", options: { file: elsewhere } })).outcome.key).toBe("levelsImportProblem_bad-file");
+    expect(fetchFile).toHaveBeenCalledTimes(1);
+    time += 61_000;
+    expect((await t.run({ name: "levels", subcommand: "import", manageGuild: false })).outcome.key).toBe("modNoPermission");
+  });
 
   it("switches voice XP and sets booster and role boosts", async () => {
     const t = commandSetup();
@@ -481,7 +519,7 @@ describe("level commands", () => {
   it("keeps /levels under Discord's limits and for Manage Server", () => {
     const data = buildLevelsCommandData();
     expect(data.default_member_permissions).toBe(String(PermissionFlagsBits.ManageGuild));
-    expect(data.options).toHaveLength(14);
+    expect(data.options).toHaveLength(15);
   });
 
   it("shows a rank card and the leaderboard", async () => {

@@ -177,6 +177,7 @@ import { LayoutStore } from "./layoutStore.js";
 import { SecretStore } from "./secretStore.js";
 import { apiMessage, planLimitMessage } from "./apiMessages.js";
 import { registerQuoteRoutes } from "./routes/quotes.js";
+import { registerLevelImportRoutes } from "./routes/levelImport.js";
 import { registerEventRoutes } from "./routes/events.js";
 import { EventStore } from "../events/eventStore.js";
 import { normalizeCalendars } from "../events/options.js";
@@ -519,7 +520,7 @@ const sameText = (a, b) =>
 //   store           CaseStore on the same database
 //   logger
 // `feedFetchOptions` replaces fetch and DNS for feeds in tests, `live` the Twitch and Kick APIs.
-export async function buildDashboard({ config, db, discord: rabbleDiscord, guildSettings, store, logger, feedFetchOptions, live: liveApis, aiClient, stripe: stripeClient, customDiscord, checkBotToken, minifyScripts = false, alertDevelopers = null }) {
+export async function buildDashboard({ config, db, discord: rabbleDiscord, guildSettings, store, logger, feedFetchOptions, live: liveApis, aiClient, stripe: stripeClient, customDiscord, checkBotToken, minifyScripts = false, alertDevelopers = null, fetchLevelsFromMee6 }) {
   // Servers with their own bot (Pro): the dashboard uses that bot's token for them.
   const customBots = new CustomBotStore(db, { key: config.customBotKey ?? null });
   const discord = routeDiscordByGuild(rabbleDiscord, {
@@ -4231,6 +4232,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   });
 
   registerQuoteRoutes(app, { quotes, guildSettings, discord, logger, requireGuild, logAction });
+  registerLevelImportRoutes(app, { discord, levels, guildSettings, requireGuild, logAction, saveSettings, readMee6: fetchLevelsFromMee6 });
   registerEventRoutes(app, { events: calendarEvents, guildSettings, discord, logger, requireGuild, caseNumber, logAction });
 
   // Makes a pack's roles one after another in the background (Discord paces

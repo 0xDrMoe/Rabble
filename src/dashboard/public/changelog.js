@@ -17,6 +17,20 @@
 
 export const CHANGELOG = [
   {
+    version: "3.86.0",
+    date: "2026-12-27",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "Import levels from another bot, so nobody starts from zero when a server switches. It is on the Leveling page and in `/levels import`.",
+          "Levels can be read straight from a public leaderboard, with the level rewards, or from a .json or .csv file exported from any other leveling bot.",
+          "The dashboard shows who would go up, who would stay and which rewards would be added before anything is saved.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.85.0",
     date: "2026-12-27",
     changes: [
