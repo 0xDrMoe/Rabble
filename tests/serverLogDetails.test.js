@@ -276,6 +276,23 @@ describe("invite tracking", () => {
     expect(await tracker.inviteUsed({ guild })).toBeUndefined();
   });
 
+  it("names the vanity link when its use count went up and no invite's did", async () => {
+    const { guild, tracker } = setup([{ code: "aaa", uses: 1, maxUses: 0, inviterId: MOD_ID }]);
+    guild.features = ["VANITY_URL"];
+    guild.fetchVanityData = vi.fn(async () => ({ code: "garden", uses: 40 }));
+    await tracker.prime(guild);
+    guild.fetchVanityData.mockResolvedValueOnce({ code: "garden", uses: 41 });
+    expect(await tracker.inviteUsed({ guild })).toEqual({ code: "garden", inviterId: undefined, uses: 41, maxUses: 0, vanity: true });
+    // An ordinary invite that went up wins over the vanity link.
+    guild.invites.fetch.mockResolvedValueOnce(invites([{ code: "aaa", uses: 2, maxUses: 0, inviterId: MOD_ID }]));
+    guild.fetchVanityData.mockResolvedValueOnce({ code: "garden", uses: 42 });
+    expect(await tracker.inviteUsed({ guild })).toEqual({ code: "aaa", inviterId: MOD_ID, uses: 2, maxUses: 0 });
+    // Nothing went up, or Discord won't say: no guess, and no error.
+    expect(await tracker.inviteUsed({ guild })).toBeUndefined();
+    guild.fetchVanityData.mockRejectedValueOnce(new Error("Missing Access"));
+    expect(await tracker.inviteUsed({ guild })).toBeUndefined();
+  });
+
   it("needs Manage Server, and never throws", async () => {
     const { guild, tracker } = setup([], { canManage: false });
     expect(await tracker.inviteUsed({ guild })).toBeUndefined();
@@ -344,9 +361,12 @@ describe("server log details", () => {
   it("logs the invite a new member used, unless switched off", async () => {
     await serverLog.memberJoined(member({ user: { ...author, createdTimestamp: 0 } }));
     expect(posted()[0].description).toContain(`**Invite:** discord.gg/abc, made by <@${MOD_ID}> · used 3 times`);
+    inviteTracker.inviteUsed.mockResolvedValueOnce({ code: "garden", inviterId: undefined, uses: 41, maxUses: 0, vanity: true });
+    await serverLog.memberJoined(member({ user: { ...author, createdTimestamp: 0 } }));
+    expect(posted()[1].description).toContain("**Invite:** discord.gg/garden (the server's vanity link) · used 41 times");
     await settings.set(GUILD_ID, Setting.LOG_OPTIONS, { invites: false });
     await serverLog.memberJoined(member({ user: { ...author, createdTimestamp: 0 } }));
-    expect(inviteTracker.inviteUsed).toHaveBeenCalledTimes(1);
+    expect(inviteTracker.inviteUsed).toHaveBeenCalledTimes(2);
   });
 
   it("logs voice joins, moves and leaves with the time spent", async () => {

@@ -5,13 +5,14 @@
 // times each of the server's invites has been used and, when someone joins,
 // looks for the one whose count went up. That needs Manage Server (to list
 // invites); without it, join entries just leave the invite out. It's a best
-// guess: if two people join at the same moment, or someone joins through the
-// vanity link, Discovery or a bot, there may be no single answer, and then
-// nothing is said.
+// guess: if two people join at the same moment, or someone joins through
+// Discovery or a bot, there may be no single answer, and then nothing is said.
+// A server's vanity link (discord.gg/its-name) has a use count of its own,
+// read the same way; it's the answer when it went up and no invite did.
 //
 // Counts are only kept in memory: nothing is saved.
 
-import { PermissionFlagsBits } from "discord.js";
+import { GuildFeature, PermissionFlagsBits } from "discord.js";
 
 // One join's answer is kept this long, so the server log and /invites
 // (members/inviteStats.js) share a single lookup.
@@ -27,6 +28,8 @@ const PRIME_GAP_MS = 1500;
 export function createInviteTracker({ logger, wants = () => true, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
   // guild ID -> Map(code -> { uses, maxUses, inviterId, expiresAt })
   const counts = new Map();
+  // guild ID -> { code, uses } of the server's vanity link, when it has one
+  const vanities = new Map();
   // guild ID -> promise of the previous lookup, so joins are looked at in order
   const chains = new Map();
   // "<guild>:<member>" -> { promise, at } of a recent answer
@@ -47,12 +50,28 @@ export function createInviteTracker({ logger, wants = () => true, sleep = (ms) =
     return snapshot(invites);
   }
 
+  // The vanity link's { code, uses }, or null when the server has none (or
+  // Discord won't say). Never throws: a join still gets its ordinary answer.
+  async function fetchVanity(guild) {
+    if (!guild.features?.includes?.(GuildFeature.VanityURL) || typeof guild.fetchVanityData !== "function") {
+      return null;
+    }
+    try {
+      const vanity = await guild.fetchVanityData();
+      return vanity?.code ? { code: vanity.code, uses: vanity.uses ?? 0 } : null;
+    } catch (error) {
+      logger?.debug?.("Couldn't read a server's vanity link", { guildId: guild.id, error });
+      return null;
+    }
+  }
+
   async function prime(guild) {
     if (!canList(guild) || !wants(guild)) {
       return;
     }
     try {
       counts.set(guild.id, await fetchCounts(guild));
+      vanities.set(guild.id, await fetchVanity(guild));
     } catch (error) {
       logger?.debug?.("Couldn't list a server's invites", { guildId: guild.id, error });
     }
@@ -60,8 +79,10 @@ export function createInviteTracker({ logger, wants = () => true, sleep = (ms) =
 
   async function lookUp(guild) {
     const before = counts.get(guild.id);
-    const after = await fetchCounts(guild);
+    const vanityBefore = vanities.get(guild.id);
+    const [after, vanityAfter] = await Promise.all([fetchCounts(guild), fetchVanity(guild)]);
     counts.set(guild.id, after);
+    vanities.set(guild.id, vanityAfter);
     if (!before) {
       return undefined;
     }
@@ -81,6 +102,9 @@ export function createInviteTracker({ logger, wants = () => true, sleep = (ms) =
     if (gone.length === 1) {
       const [code, then] = gone[0];
       return { code, inviterId: then.inviterId, uses: then.uses + 1, maxUses: then.maxUses, used: true };
+    }
+    if (gone.length === 0 && vanityBefore && vanityAfter && vanityAfter.code === vanityBefore.code && vanityAfter.uses > vanityBefore.uses) {
+      return { code: vanityAfter.code, inviterId: undefined, uses: vanityAfter.uses, maxUses: 0, vanity: true };
     }
     return undefined;
   }
@@ -113,11 +137,12 @@ export function createInviteTracker({ logger, wants = () => true, sleep = (ms) =
     },
     guildDeleted(guildId) {
       counts.delete(guildId);
+      vanities.delete(guildId);
       chains.delete(guildId);
     },
 
     // The invite `member` most likely joined with, as { code, inviterId, uses,
-    // maxUses }, or undefined. Never throws. Asking again for the same join
+    // maxUses } (plus vanity: true for the server's vanity link), or undefined. Never throws. Asking again for the same join
     // within ANSWER_TTL_MS gets the same answer without another lookup.
     inviteUsed(member) {
       if (!member.id) {
