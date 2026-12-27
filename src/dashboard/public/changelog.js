@@ -17,6 +17,19 @@
 
 export const CHANGELOG = [
   {
+    version: "3.87.0",
+    date: "2026-12-27",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "Move reaction roles from another bot: paste the link to the old reaction-role message on the Roles & panels page and get a role panel with each emoji and role already filled in.",
+          "Every pair is shown for you to check before the panel is posted, and roles members should not be able to give themselves are left out.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.86.0",
     date: "2026-12-27",
     changes: [
