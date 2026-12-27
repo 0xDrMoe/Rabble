@@ -25,7 +25,6 @@
 
 import {
   AttachmentBuilder,
-  EmbedBuilder,
   InteractionContextType,
   MessageFlags,
   PermissionFlagsBits,
@@ -34,11 +33,12 @@ import {
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { ceilingFor } from "../dashboard/public/planLimits.js";
 import { limitOf, limitValues } from "../plans/plans.js";
-import { authorOf, result, Status } from "../logs/actionLog.js";
+import { result, Status } from "../logs/actionLog.js";
+import { buildLog, LogColor, LogSource } from "../logs/logEntry.js";
 import { deletedMessagesPage } from "../transcripts/deletedPage.js";
 import { isModerator } from "../moderation/checks.js";
 import { createMessageSearch, isSearchTimeout } from "../moderation/messageSearch.js";
-import { noModLog } from "../moderation/modLog.js";
+import { buildActionLogEmbed, noModLog } from "../moderation/modLog.js";
 import { DAY_MS } from "../utils/duration.js";
 import { isPermissionError } from "../utils/discordErrors.js";
 import { parseMessageLink } from "../messages/embedMessage.js";
@@ -289,15 +289,10 @@ function describePurge({ subcommand, userId, text, afterId, beforeId }) {
 }
 
 function buildPurgeLogEmbed({ moderator, channelId, count, reactions = false, ...scope }) {
-  const head = reactions
+  const summary = reactions
     ? `**Removed reactions from ${count} message${count === 1 ? "" : "s"}** in <#${channelId}>`
     : `**Purged ${count} message${count === 1 ? "" : "s"}** in <#${channelId}>`;
-  return new EmbedBuilder()
-    .setColor(0x5865f2)
-    .setAuthor(authorOf(moderator))
-    .setDescription([head, ...describePurge(scope)].join("\n"))
-    .setFooter({ text: `Moderator ID ${moderator.id}` })
-    .setTimestamp();
+  return buildActionLogEmbed({ moderator, summary, lines: describePurge(scope) });
 }
 
 // The mod-log entry for /purge everywhere. `deleted` is a list of
@@ -306,21 +301,18 @@ function buildEverywhereLogEmbed({ moderator, userId, deleted }) {
   const count = deleted.reduce((sum, entry) => sum + entry.messages.length, 0);
   const listed = deleted.slice(0, MAX_LISTED_CHANNELS).map(({ channel, messages }) => `<#${channel.id}>: ${messages.length}`);
   const more = deleted.length - listed.length;
-  return new EmbedBuilder()
-    .setColor(0x5865f2)
-    .setAuthor(authorOf(moderator))
-    .setDescription(
-      [
-        `**Purged ${count} message${count === 1 ? "" : "s"}** from <@${userId}> in ${deleted.length} channel${deleted.length === 1 ? "" : "s"}`,
-        ...listed,
-        more > 0 ? `And ${more} more channel${more === 1 ? "" : "s"}.` : null,
-        deleted.length > MAX_TRANSCRIPTS ? `Transcripts are attached for the ${MAX_TRANSCRIPTS} channels with the most messages.` : null,
-      ]
-        .filter(Boolean)
-        .join("\n"),
-    )
-    .setFooter({ text: `Moderator ID ${moderator.id} · User ID ${userId}` })
-    .setTimestamp();
+  return buildLog({
+    source: LogSource.MODERATION,
+    color: LogColor.action,
+    heading: `**Purged ${count} message${count === 1 ? "" : "s"}** from <@${userId}> in ${deleted.length} channel${deleted.length === 1 ? "" : "s"}`,
+    lines: [
+      ...listed,
+      more > 0 ? `And ${more} more channel${more === 1 ? "" : "s"}.` : null,
+      deleted.length > MAX_TRANSCRIPTS ? `Transcripts are attached for the ${MAX_TRANSCRIPTS} channels with the most messages.` : null,
+    ],
+    user: moderator,
+    ids: [`Moderator ID ${moderator.id}`, `User ID ${userId}`],
+  });
 }
 
 // Options:

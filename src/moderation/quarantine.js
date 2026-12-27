@@ -8,7 +8,7 @@
 import { buildActionLogEmbed, noModLog } from "./modLog.js";
 import { SavedRoles } from "../members/savedRoleStore.js";
 import { Setting } from "../settings/guildSettings.js";
-import { capList } from "../logs/logEntry.js";
+import { capList, LogColor } from "../logs/logEntry.js";
 import { LogRoute } from "../logs/logRoutes.js";
 import { markLoggedMemberChange } from "../logs/recentIds.js";
 
@@ -88,7 +88,7 @@ export function createQuarantine({ guildSettings, store, modLog = noModLog, logg
           kept.length > 0 ? `Roles kept (above the bot or managed): ${capList(kept.map((entry) => `<@&${entry.id}>`))}` : null,
           role ? `Given <@&${role.id}>.` : null,
         ].filter(Boolean),
-        0xe67e22,
+        LogColor.caution,
       );
       return { removed: removed.map((entry) => entry.id), kept: kept.map((entry) => entry.id), roleGiven: Boolean(role) };
     },
@@ -117,7 +117,7 @@ export function createQuarantine({ guildSettings, store, modLog = noModLog, logg
           restored.length > 0 ? `Roles given back: ${capList(restored.map((id) => `<@&${id}>`))}` : null,
           missing.length > 0 ? `${missing.length} role(s) couldn't be given back: deleted, or now above the bot.` : null,
         ].filter(Boolean),
-        0x57f287,
+        LogColor.positive,
       );
       return { restored, missing };
     },

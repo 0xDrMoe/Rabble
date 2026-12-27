@@ -9,6 +9,7 @@
 // Channels and Manage Roles in the channel. Each change is posted in the
 // mod-log channel.
 
+import { LogColor } from "../logs/logTemplate.js";
 import {
   ChannelType,
   InteractionContextType,
@@ -182,7 +183,7 @@ export function createChannelToolCommands({ guildSettings, modLog = noModLog, fo
         moderator: interaction.user,
         summary: `**Channel ${locking ? "locked" : "unlocked"}** · <#${channel.id}>`,
         lines: [reason ? `Reason: ${reason}` : null, dueAt ? `Unlocks <t:${Math.floor(dueAt / 1000)}:R>` : null].filter(Boolean),
-        color: locking ? 0xe67e22 : 0x57f287,
+        color: locking ? LogColor.caution : LogColor.positive,
       }),
     }), { route: LogRoute.CHANNEL_LOCK });
     if (dueAt) {

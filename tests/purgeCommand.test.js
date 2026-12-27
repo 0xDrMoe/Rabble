@@ -157,7 +157,7 @@ describe("/purge", () => {
     expect(interaction.editReply).toHaveBeenCalledWith({ content: "Deleted 2 messages." });
     expect(botDeletions.has("1")).toBe(true);
     const built = await modLog.post.mock.results[0].value;
-    expect(built.embed.toJSON().description).toContain("Purged 2 messages");
+    expect(built.embed.toJSON().title).toBe("Purged 2 messages");
     expect(built.files).toHaveLength(1);
     expect(built.files[0].name).toMatch(/\.html$/);
   });
@@ -239,7 +239,7 @@ describe("/purge", () => {
     expect(removeAll).toHaveBeenCalledTimes(2);
     expect(channel.bulkDelete).not.toHaveBeenCalled();
     const built = await modLog.post.mock.results[0].value;
-    expect(built.embed.toJSON().description).toContain("Removed reactions from 2 messages");
+    expect(built.embed.toJSON().title).toBe("Removed reactions from 2 messages");
   });
 
   it("reports missing permissions", async () => {
@@ -311,8 +311,9 @@ describe("/purge everywhere", () => {
     expect(botDeletions.has("4")).toBe(false);
 
     const built = await modLog.post.mock.results[0].value;
-    expect(built.embed.toJSON().description).toBe(`**Purged 3 messages** from <@${TARGET_ID}> in 2 channels\n<#${general.id}>: 2\n<#${media.id}>: 1`);
-    expect(built.embed.toJSON().footer.text).toBe(`Moderator ID ${MOD_ID} · User ID ${TARGET_ID}`);
+    expect(built.embed.toJSON().title).toBe("Purged 3 messages");
+    expect(built.embed.toJSON().description).toBe(`From <@${TARGET_ID}> in 2 channels\n<#${general.id}>: 2\n<#${media.id}>: 1`);
+    expect(built.embed.toJSON().footer.text).toBe(`Moderation · Moderator ID ${MOD_ID} · User ID ${TARGET_ID}`);
     expect(built.files.map((file) => file.name)).toEqual([`purge-${general.id}.html`, `purge-${media.id}.html`]);
   });
 
@@ -339,7 +340,7 @@ describe("/purge everywhere", () => {
     const fine = channelOf("800000000000000002");
     const { command, interaction, modLog } = setup({ messages: [inChannel(refusing, "1"), inChannel(fine, "2")] });
     expect(await command.execute(interaction)).toMatchObject({ key: "purgeEverywhereDoneSkipped", values: { count: 1, skipped: 1 } });
-    expect((await modLog.post.mock.results[0].value).embed.toJSON().description).toContain("Purged 1 message** from");
+    expect((await modLog.post.mock.results[0].value).embed.toJSON().title).toBe("Purged 1 message");
   });
 
   it("logs what was deleted before passing an unexpected failure on", async () => {

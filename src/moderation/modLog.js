@@ -2,11 +2,10 @@
 // or the logs channel if no mod-log channel is set), and updates the post when a
 // case's reason is edited.
 
-import { EmbedBuilder, escapeMarkdown, time, TimestampStyles } from "discord.js";
+import { escapeMarkdown, time, TimestampStyles } from "discord.js";
 import { translate } from "../i18n/i18n.js";
 import { Setting } from "../settings/guildSettings.js";
-import { authorOf } from "../logs/actionLog.js";
-import { splitSummary } from "../logs/logEntry.js";
+import { authorOf, buildLog, LogColor, LogSource } from "../logs/logEntry.js";
 import { caseRoute, LogRoute } from "../logs/logRoutes.js";
 import { formatDuration } from "../utils/duration.js";
 import { CaseAction } from "./caseStore.js";
@@ -14,14 +13,14 @@ import { CaseAction } from "./caseStore.js";
 export const MOD_LOG_SETTINGS = [Setting.MOD_LOG_CHANNEL, Setting.LOGS_CHANNEL];
 
 const ACTION_STYLE = {
-  [CaseAction.BAN]: { key: "caseActionBan", color: 0xed4245 },
-  [CaseAction.SOFTBAN]: { key: "caseActionSoftban", color: 0xe67e22 },
-  [CaseAction.UNBAN]: { key: "caseActionUnban", color: 0x57f287 },
-  [CaseAction.KICK]: { key: "caseActionKick", color: 0xe67e22 },
-  [CaseAction.TIMEOUT]: { key: "caseActionTimeout", color: 0xfee75c },
-  [CaseAction.UNTIMEOUT]: { key: "caseActionUntimeout", color: 0x57f287 },
-  [CaseAction.WARN]: { key: "caseActionWarn", color: 0xf1c40f },
-  [CaseAction.NOTE]: { key: "caseActionNote", color: 0x99aab5 },
+  [CaseAction.BAN]: { key: "caseActionBan", color: LogColor.negative },
+  [CaseAction.SOFTBAN]: { key: "caseActionSoftban", color: LogColor.caution },
+  [CaseAction.UNBAN]: { key: "caseActionUnban", color: LogColor.positive },
+  [CaseAction.KICK]: { key: "caseActionKick", color: LogColor.caution },
+  [CaseAction.TIMEOUT]: { key: "caseActionTimeout", color: LogColor.warning },
+  [CaseAction.UNTIMEOUT]: { key: "caseActionUntimeout", color: LogColor.positive },
+  [CaseAction.WARN]: { key: "caseActionWarn", color: LogColor.pinned },
+  [CaseAction.NOTE]: { key: "caseActionNote", color: LogColor.neutral },
 };
 
 // The translated name of a case's action ("Ban", "Temporary ban", …).
@@ -68,17 +67,16 @@ export function buildCaseEmbed(moderationCase, language = "en") {
     fields.push({ name: text("caseDm"), value: text(moderationCase.dmSent ? "caseDmSent" : "caseDmNotSent"), inline: true });
   }
 
-  const footer = [text("caseFooter", { id: moderationCase.userId })];
-  if (moderationCase.updatedAt) {
-    footer.push(text("caseEdited"));
-  }
-
-  return new EmbedBuilder()
-    .setColor(style.color)
-    .setTitle(text("caseTitle", { number: moderationCase.number, action: actionName(language, moderationCase) }))
-    .addFields(fields)
-    .setFooter({ text: footer.join(" · ") })
-    .setTimestamp(moderationCase.createdAt);
+  return buildLog({
+    // The mod-log is in English; a case shown to a member in their language has no source word.
+    source: language === "en" ? LogSource.MODERATION : undefined,
+    color: style.color,
+    title: text("caseTitle", { number: moderationCase.number, action: actionName(language, moderationCase) }),
+    fields,
+    notes: moderationCase.updatedAt ? [text("caseEdited")] : [],
+    ids: [text("caseFooter", { id: moderationCase.userId })],
+    timestamp: moderationCase.createdAt,
+  });
 }
 
 // Options:
@@ -122,17 +120,14 @@ export const noModLog = Object.freeze({
 // An entry for a moderation action that isn't a case (lock, slowmode, role or
 // nickname changes, purge). `summary` is "**Channel locked** in #general": the
 // bold part is the title, the rest goes above the detail lines.
-export function buildActionLogEmbed({ moderator, summary, lines = [], color = 0x5865f2 }) {
-  const { title, rest } = splitSummary(summary);
-  const embed = new EmbedBuilder()
-    .setColor(color)
-    .setAuthor(moderator.tag || moderator.username ? authorOf(moderator) : { name: moderator.id })
-    .setTitle(title.slice(0, 256))
-    .setFooter({ text: `Moderator ID ${moderator.id}` })
-    .setTimestamp();
-  const description = [rest, ...lines].filter(Boolean).join("\n");
-  if (description) {
-    embed.setDescription(description.length > 4096 ? `${description.slice(0, 4095)}…` : description);
-  }
-  return embed;
+export function buildActionLogEmbed({ moderator, summary, lines = [], color = LogColor.action, source = LogSource.MODERATION }) {
+  return buildLog({
+    source,
+    color,
+    heading: summary,
+    title: "Moderation action",
+    lines,
+    author: moderator.tag || moderator.username ? authorOf(moderator) : { name: moderator.id },
+    ids: [`Moderator ID ${moderator.id}`],
+  });
 }

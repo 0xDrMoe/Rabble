@@ -9,19 +9,12 @@
 // Only what changed is shown, a few lines per setting (settingsRules.js
 // describeChange), so even a big change stays short.
 
-import { splitSummary } from "../logs/logEntry.js";
+import { clip, LogColor, LogLimit, LogSource, logEmbedData } from "../logs/logTemplate.js";
 
-// Discord's limits for one embed.
-const MAX_TITLE = 256;
-const MAX_DESCRIPTION = 4096;
-const MAX_FIELDS = 25;
-const MAX_FIELD_NAME = 256;
-const MAX_FIELD_VALUE = 1024;
-const MAX_TOTAL = 6000;
 // Settings shown as fields; any more are counted on the last one.
 const MAX_SECTIONS = 12;
 
-export const DASHBOARD_LOG_COLOR = 0x7c5cff;
+export const DASHBOARD_LOG_COLOR = LogColor.brand;
 
 function avatarUrl(session) {
   if (session.avatar) {
@@ -34,8 +27,6 @@ function avatarUrl(session) {
   }
 }
 
-const clip = (text, max) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
-
 // Options:
 //   session       who did it ({ userId, username, avatar })
 //   summary       "**What happened** and where"
@@ -44,36 +35,25 @@ const clip = (text, max) => (text.length > max ? `${text.slice(0, max - 1).trimE
 //   notes         lines shown above the fields
 //   activityUrl   the server's Activity page, linked from the title
 export function buildDashboardLogEmbed({ session, summary, lines = [], sections, notes = [], activityUrl, now = new Date() }) {
-  const { title, rest } = splitSummary(summary);
-  const description = [rest, ...(sections ? notes : lines)].filter(Boolean).join("\n");
-  const embed = {
-    color: DASHBOARD_LOG_COLOR,
-    author: { name: clip(`${session.username} · on the dashboard`, MAX_FIELD_NAME), ...(avatarUrl(session) ? { icon_url: avatarUrl(session) } : {}) },
-    title: clip(title, MAX_TITLE),
-    footer: { text: `User ID ${session.userId}` },
-    timestamp: now.toISOString(),
-  };
-  if (activityUrl && /^https?:\/\//.test(activityUrl)) {
-    embed.url = activityUrl;
-  }
-  if (description) {
-    embed.description = clip(description, MAX_DESCRIPTION);
-  }
+  let fields = [];
   if (sections?.length > 0) {
-    const shown = sections.slice(0, Math.min(MAX_SECTIONS, MAX_FIELDS));
+    const shown = sections.slice(0, Math.min(MAX_SECTIONS, LogLimit.fields - 1));
     const hidden = sections.length - shown.length;
-    embed.fields = shown.map((section) => ({
-      name: clip(section.label, MAX_FIELD_NAME),
-      value: clip(section.lines.join("\n") || "updated", MAX_FIELD_VALUE),
-    }));
+    fields = shown.map((section) => ({ name: section.label, value: section.lines.join("\n") || "updated" }));
     if (hidden > 0) {
-      embed.fields.push({ name: "More", value: `${hidden} more setting${hidden === 1 ? "" : "s"} changed. See the Activity page.` });
-    }
-    // Keeps the whole embed within Discord's total, dropping fields from the end.
-    const size = () => [embed.author.name, embed.title, embed.description ?? "", embed.footer.text, ...embed.fields.flatMap((field) => [field.name, field.value])].join("").length;
-    while (embed.fields.length > 1 && size() > MAX_TOTAL) {
-      embed.fields.pop();
+      fields.push({ name: "More", value: `${hidden} more setting${hidden === 1 ? "" : "s"} changed. See the Activity page.` });
     }
   }
-  return embed;
+  return logEmbedData({
+    source: LogSource.DASHBOARD,
+    color: DASHBOARD_LOG_COLOR,
+    heading: summary,
+    title: "Dashboard change",
+    lines: sections ? notes : lines,
+    fields,
+    author: { name: clip(`${session.username} · on the dashboard`, LogLimit.author), iconURL: avatarUrl(session) },
+    url: activityUrl,
+    ids: [`User ID ${session.userId}`],
+    timestamp: now,
+  });
 }

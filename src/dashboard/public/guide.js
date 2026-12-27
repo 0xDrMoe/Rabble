@@ -829,6 +829,7 @@ const FEATURE_PARTS = [
           ],
         },
         tips: [
+          "**Every entry reads the same way**, whichever log it's in: who it's about at the top, what happened as the title, where and the details below, and at the bottom the log it belongs to (Commands, Moderation, Server log, Tickets, Dashboard and so on), the IDs and the time.",
           "**Send test** under **Where logs go** (or `/test logs`) posts one entry in every log channel, listing what goes there.",
           "Log entries never ping anyone. Bot and webhook messages aren't logged unless **Log bots too** is on, and changes the bot makes itself (temporary voice channels, stats counters, lockdowns) never are.",
           "**Log options** on the Logging page: *Compact entries* (no avatar, author line or extras), *Show IDs*, *Log bots too*, *Highlight edits*, *Say who did it*, *Show the invite used* and *Remember recent messages*.",

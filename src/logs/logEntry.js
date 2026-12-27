@@ -1,64 +1,37 @@
-// Builds one server-log embed the same way for every kind of event, following
-// the server's log options (logEvents.js): compact entries drop the author
-// line, the avatar and the detail lines; IDs in the footer can be hidden.
+// Builds log entries for the bot from the shared template (logTemplate.js),
+// following the server's log options (logEvents.js): compact entries drop the
+// author line, the avatar and the detail lines; IDs in the footer can be hidden.
 
 import { EmbedBuilder } from "discord.js";
-import { authorOf } from "./actionLog.js";
 import { DEFAULT_LOG_OPTIONS } from "./logEvents.js";
+import { LogSource, logEmbedData } from "./logTemplate.js";
 
-export const LogColor = Object.freeze({
-  deleted: 0xed4245,
-  edited: 0x3498db,
-  joined: 0x57f287,
-  left: 0xe67e22,
-  changed: 0x9b59b6,
-  created: 0x2ecc71,
-  voice: 0x1abc9c,
-  boost: 0xf47fff,
-  pinned: 0xf1c40f,
-});
+export { LogColor, LogSource, splitSummary } from "./logTemplate.js";
 
-// Description limit, minus room so a cut never lands mid-way through "…".
-const MAX_DESCRIPTION = 4096;
+// The member's name and avatar at the top of an entry.
+export function authorOf(user) {
+  const name = user.tag ?? user.username ?? user.id;
+  const iconURL = user.displayAvatarURL?.();
+  return iconURL ? { name, iconURL } : { name };
+}
 
-// Entry:
+// Any log entry, as an embed. `entry` is described in logTemplate.js; `user`
+// (a Discord user) can stand in for `author`.
+export function buildLog({ user, author, ...entry }, options = {}) {
+  return new EmbedBuilder(logEmbedData({ ...entry, author: author ?? (user ? authorOf(user) : undefined) }, options));
+}
+
+// One server-log entry, following the server's log options.
 //   color
-//   title       the first line, like "**Message deleted** in #general"
+//   title       "**Message deleted** in #general": the bold part is the
+//               entry's title, the rest its first line
 //   lines       always shown
 //   details     left out of compact entries
 //   user        the member or user it's about (author line), if any
 //   thumbnail   an image URL shown at the side, if any
 //   ids         footer parts like "User ID 123", shown when IDs are on
 export function buildLogEntry({ color, title, lines = [], details = [], user, thumbnail, ids = [] }, options = DEFAULT_LOG_OPTIONS) {
-  const compact = Boolean(options.compact);
-  const all = [title, ...lines, ...(compact ? [] : details)].filter((line) => line !== undefined && line !== null && line !== "");
-  let description = all.join("\n");
-  if (description.length > MAX_DESCRIPTION) {
-    description = `${description.slice(0, MAX_DESCRIPTION - 1)}…`;
-  }
-  const embed = new EmbedBuilder().setColor(color).setDescription(description).setTimestamp();
-  if (!compact && user) {
-    embed.setAuthor(authorOf(user));
-  }
-  if (!compact && thumbnail) {
-    embed.setThumbnail(thumbnail);
-  }
-  const footer = options.showIds === false ? [] : ids.filter(Boolean);
-  if (footer.length > 0) {
-    embed.setFooter({ text: footer.join(" · ").slice(0, 2048) });
-  }
-  return embed;
-}
-
-// "**Case #5 deleted** (ban of @x)" -> title "Case #5 deleted", rest "(ban of @x)".
-// Titles can't show mentions, so anything after the bold part stays in the text.
-export function splitSummary(summary) {
-  const match = /^\*\*(.+?)\*\*[\s:·-]*(.*)$/s.exec(String(summary ?? "").trim());
-  if (!match) {
-    return { title: "Dashboard change", rest: String(summary ?? "").trim() };
-  }
-  const rest = match[2].trim();
-  return { title: match[1].replace(/[:\s]+$/, ""), rest: /^[a-z]/.test(rest) ? `${rest.charAt(0).toUpperCase()}${rest.slice(1)}` : rest };
+  return buildLog({ source: LogSource.SERVER, color, heading: title, title: "Server change", lines, details, user, thumbnail, ids }, options);
 }
 
 // Most items one list in a log entry names; the rest are counted.

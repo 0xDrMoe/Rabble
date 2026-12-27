@@ -15,15 +15,16 @@
 // bot setting that pointed at the old channel moves to the copy
 // (moderation/channelReset.js). Needs Manage Channels, for the member and the bot.
 
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { randomBytes } from "node:crypto";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
 import { ceilingFor } from "../dashboard/public/planLimits.js";
 import { limitOf, limitValues } from "../plans/plans.js";
-import { authorOf, result, Status } from "../logs/actionLog.js";
+import { result, Status } from "../logs/actionLog.js";
+import { LogColor } from "../logs/logTemplate.js";
 import { LogRoute } from "../logs/logRoutes.js";
 import { hierarchyProblem, isModerator, outsiderProblem } from "../moderation/checks.js";
-import { noModLog } from "../moderation/modLog.js";
+import { buildActionLogEmbed, noModLog } from "../moderation/modLog.js";
 import { auditReason } from "../moderation/moderationService.js";
 import { noChannelRemap } from "../moderation/channelReset.js";
 import { isPermissionError } from "../utils/discordErrors.js";
@@ -221,21 +222,16 @@ export function createCleanupCommands({ guildSettings, moderation, modLog = noMo
     await modLog.post(
       interaction.guild,
       () => ({
-        embed: new EmbedBuilder()
-          .setColor(0xed4245)
-          .setAuthor(authorOf(interaction.user))
-          .setDescription(
-            [
-              `**Mass ban: ${banned.length} account${banned.length === 1 ? "" : "s"} banned**${failed.length > 0 ? `, ${failed.length} not (already banned or unknown)` : ""}`,
-              cases.length > 0 ? `Cases #${cases[0].number}–#${cases.at(-1).number}` : null,
-              `Reason: ${entry.reason || "No reason given"}`,
-              banned.length > 0 ? `\`${banned.join(" ")}\``.slice(0, 3500) : null,
-            ]
-              .filter(Boolean)
-              .join("\n"),
-          )
-          .setFooter({ text: `Moderator ID ${interaction.user.id}` })
-          .setTimestamp(),
+        embed: buildActionLogEmbed({
+          moderator: interaction.user,
+          color: LogColor.negative,
+          summary: `**Mass ban: ${banned.length} account${banned.length === 1 ? "" : "s"} banned**${failed.length > 0 ? `, ${failed.length} not (already banned or unknown)` : ""}`,
+          lines: [
+            cases.length > 0 ? `Cases #${cases[0].number}–#${cases.at(-1).number}` : null,
+            `**Reason:** ${entry.reason || "No reason given"}`,
+            banned.length > 0 ? `\`${banned.join(" ")}\``.slice(0, 3500) : null,
+          ],
+        }),
       }),
       { route: LogRoute.CASE_BAN },
     );
@@ -303,16 +299,12 @@ export function createCleanupCommands({ guildSettings, moderation, modLog = noMo
         .send({ content: text("nukeNotice", { moderator: `<@${interaction.user.id}>` }), allowedMentions: { parse: [] } })
         .catch(() => {});
       await modLog.post(guild, () => ({
-        embed: new EmbedBuilder()
-          .setColor(0xed4245)
-          .setAuthor(authorOf(interaction.user))
-          .setDescription(
-            [`**Channel reset (/nuke)**: #${channel.name} is now <#${copy.id}>, empty`, `Reason: ${entry.reason || "No reason given"}`, moved > 0 ? `${moved} bot setting${moved === 1 ? "" : "s"} moved to the new channel` : null]
-              .filter(Boolean)
-              .join("\n"),
-          )
-          .setFooter({ text: `Moderator ID ${interaction.user.id}` })
-          .setTimestamp(),
+        embed: buildActionLogEmbed({
+          moderator: interaction.user,
+          color: LogColor.negative,
+          summary: `**Channel reset (/nuke)**: #${channel.name} is now <#${copy.id}>, empty`,
+          lines: [`**Reason:** ${entry.reason || "No reason given"}`, moved > 0 ? `${moved} bot setting${moved === 1 ? "" : "s"} moved to the new channel` : null],
+        }),
       }));
     } catch (error) {
       if (!isPermissionError(error)) {

@@ -23,6 +23,7 @@
 // createTestLimiter keeps people from turning the buttons into a spam cannon:
 // one test every TEST_COOLDOWN_MS per person, and TESTS_PER_MINUTE per server.
 
+import { LogColor, LogSource, logEmbedData } from "../logs/logTemplate.js";
 import { readFileSync } from "node:fs";
 import { activeRules, AutomodRule, AUTOMOD_RULES, normalizeAutomod } from "../automod/config.js";
 import { countMentions, findBannedWord, findBlockedLink, findInvites, isMostlyCaps, textRuleDetail } from "../automod/rules.js";
@@ -378,8 +379,6 @@ export function planLogTest(guildSettings, guildId) {
   return { channels: [...byChannel].map(([channelId, routes]) => ({ channelId, routes })), off, nowhere };
 }
 
-const LOG_TEST_COLOR = 0x5865f2;
-
 function logsTest({ guildSettings, guild, member, now }) {
   const plan = planLogTest(guildSettings, guild.id);
   if (plan.channels.length === 0) {
@@ -391,13 +390,14 @@ function logsTest({ guildSettings, guild, member, now }) {
     if (description.length > 4000) {
       description = `${description.slice(0, 3990)}\n…`;
     }
-    const embed = {
-      color: LOG_TEST_COLOR,
+    const embed = logEmbedData({
+      source: LogSource.NOTICE,
+      color: LogColor.action,
       title: "🧪 Test log entry",
-      description,
-      footer: { text: `Sent by ${member.displayName} · User ID ${member.id}` },
-      timestamp: new Date(now()).toISOString(),
-    };
+      lines: [description],
+      ids: [`Sent by ${member.displayName}`, `User ID ${member.id}`],
+      timestamp: now(),
+    });
     return { channelId, payload: { embeds: [embed] }, routes };
   });
 }
@@ -415,13 +415,14 @@ function raidTest({ guildSettings, guild, member, now }) {
   if (!channelId) {
     throw new TestUnavailable(TestReason.NO_CHANNEL);
   }
-  const embed = {
-    color: 0xed4245,
+  const embed = logEmbedData({
+    source: LogSource.NOTICE,
+    color: LogColor.negative,
     title: "🚨 Possible raid: 12 members joined in 60 seconds.",
-    description: "This is what a raid alert looks like. When a real one comes, use `/raid lockdown` (or the dashboard's Raid protection page) to stop everyone posting, and `/raid end` when it's over.",
-    footer: { text: `Sent by ${member.displayName} · User ID ${member.id}` },
-    timestamp: new Date(now()).toISOString(),
-  };
+    lines: ["This is what a raid alert looks like. When a real one comes, use `/raid lockdown` (or the dashboard's Raid protection page) to stop everyone posting, and `/raid end` when it's over."],
+    ids: [`Sent by ${member.displayName}`, `User ID ${member.id}`],
+    timestamp: now(),
+  });
   return [{ channelId, payload: { embeds: [embed] } }];
 }
 
