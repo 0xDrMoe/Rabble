@@ -364,7 +364,7 @@ const FEATURE_PARTS = [
           "**Remind me** (on a message): asks when (like `2h` or `1d`), then DMs you a link back to the message. It counts toward your 25 reminders.",
           "**Make it a quote** (on a message): posts the message as a quote card and saves it in the server's quote book. See **Quotes**.",
           "**Save message** (on a message): DMs you a copy (text, image, files) with a link back to it, like a bookmark that works on every device. Each copy has a **Delete** button. With DMs closed, the copy is shown only to you instead.",
-          "**Add emoji** (on a message): adds the message's custom emoji and server stickers to this server. One is added at once; with more, you pick which from a list. `/emoji add` does the same for emoji you paste (with Nitro, from any server you're in).",
+          "**Add emoji** (on a message): adds the message's custom emoji and server stickers to this server. One is added at once; with more, you pick which from a list. `/emoji add` does the same for emoji you paste (with Nitro, from any server you're in). `/emoji url` adds a picture from a link.",
         ],
         tips: [
           "A message can only have one open report at a time, and each member can send 5 reports every 10 minutes. Members can't report their own messages or bots.",

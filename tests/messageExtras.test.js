@@ -2,7 +2,8 @@ import { Collection, PermissionFlagsBits, StickerFormatType } from "discord.js";
 import { describe, expect, it, vi } from "vitest";
 import { buildPreview, createLinkPreviews, findMessageLinks, mayPreview } from "../src/community/linkPreviews.js";
 import { buildMentionHelp, createMentionHelp, isBareMention } from "../src/community/mentionHelp.js";
-import { addableFrom, cleanEmojiName, createEmojiCommands, decodeItem, encodeItem, findCustomEmoji } from "../src/commands/emoji.js";
+import { addableFrom, cleanEmojiName, createEmojiCommands, decodeItem, emojiNameFromUrl, encodeItem, findCustomEmoji, MAX_EMOJI_BYTES } from "../src/commands/emoji.js";
+import { ImageFetchError } from "../src/utils/fetchImage.js";
 import { Status } from "../src/logs/actionLog.js";
 import { GuildSettings, Setting } from "../src/settings/guildSettings.js";
 import { fakeLogger } from "./helpers/fakes.js";
@@ -200,7 +201,7 @@ describe("Add emoji", () => {
     expect(cleanEmojiName("x")).toBe("emoji");
   });
 
-  function interaction({ permissions = [PermissionFlagsBits.CreateGuildExpressions], botPermissions = [PermissionFlagsBits.CreateGuildExpressions], emojis, created = [] } = {}) {
+  function interaction({ permissions = [PermissionFlagsBits.CreateGuildExpressions], botPermissions = [PermissionFlagsBits.CreateGuildExpressions], emojis, created = [], subcommand = "add", link, name = null } = {}) {
     const has = (list) => ({ has: (bit) => list.includes(bit) });
     const guild = {
       id: GUILD,
@@ -221,7 +222,10 @@ describe("Add emoji", () => {
       user: { id: "1", tag: "mod" },
       inCachedGuild: () => true,
       memberPermissions: has(permissions),
-      options: { getString: (name) => (name === "emojis" ? emojis : null) },
+      options: {
+        getSubcommand: () => subcommand,
+        getString: (option) => ({ emojis, link, name })[option] ?? null,
+      },
       reply: vi.fn(async () => {}),
       deferReply: vi.fn(async () => {
         self.deferred = true;
@@ -232,6 +236,69 @@ describe("Add emoji", () => {
   }
 
   const [command] = createEmojiCommands({ logger: fakeLogger() });
+
+  describe("/emoji url", () => {
+    const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+    const fromLink = (fetchImageImpl) => createEmojiCommands({ logger: fakeLogger(), fetchImageImpl })[0];
+    const said = (asked) => asked.editReply.mock.calls.at(-1)[0].content;
+
+    it("names an emoji after the link's file", () => {
+      expect(emojiNameFromUrl("https://example.com/img/Party-Cat.png?size=128")).toBe("Party_Cat");
+      expect(emojiNameFromUrl("https://example.com/a.gif")).toBe("emoji");
+      expect(emojiNameFromUrl("https://example.com/")).toBe("emoji");
+      expect(emojiNameFromUrl("https://example.com/%E0%A4%A.png")).toBe("emoji");
+      expect(emojiNameFromUrl("not a link")).toBe("emoji");
+    });
+
+    it("downloads the picture itself and uploads it with its real type", async () => {
+      const fetchImageImpl = vi.fn(async () => ({ data: PNG, mime: "image/png", extension: "png", animated: false }));
+      const asked = interaction({ subcommand: "url", link: "<https://example.com/party-cat.png>" });
+      expect(await fromLink(fetchImageImpl).execute(asked)).toMatchObject({ status: Status.SUCCESS, key: "emojiAdded" });
+      expect(fetchImageImpl).toHaveBeenCalledWith("https://example.com/party-cat.png", { maxBytes: MAX_EMOJI_BYTES });
+      const sent = asked.guild.emojis.create.mock.calls[0][0];
+      expect(sent.name).toBe("party_cat");
+      // Never a URL: discord.js would fetch that with no checks.
+      expect(sent.attachment).toBe(`data:image/png;base64,${PNG.toString("base64")}`);
+      expect(said(asked)).toContain("<:party_cat:1>");
+    });
+
+    it("uses the name that was given", async () => {
+      const asked = interaction({ subcommand: "url", link: "https://example.com/x.png", name: "good game" });
+      await fromLink(async () => ({ data: PNG, mime: "image/png" })).execute(asked);
+      expect(asked.guild.emojis.create.mock.calls[0][0].name).toBe("good_game");
+    });
+
+    it.each([
+      ["bad-link", "emojiUrlBadLink"],
+      ["blocked", "emojiUrlBlocked"],
+      ["unreachable", "emojiUrlUnreachable"],
+      ["not-image", "emojiUrlNotImage"],
+      ["too-big", "emojiUrlTooBig"],
+    ])("explains a link that fails as %s", async (reason, key) => {
+      const asked = interaction({ subcommand: "url", link: "https://example.com/x.png" });
+      const failing = async () => {
+        throw new ImageFetchError(reason, "no");
+      };
+      expect(await fromLink(failing).execute(asked)).toMatchObject({ status: Status.FAILED, key });
+      expect(asked.guild.emojis.create).not.toHaveBeenCalled();
+    });
+
+    it("says when the server is full or Discord refuses the file", async () => {
+      const ok = async () => ({ data: PNG, mime: "image/png" });
+      const full = interaction({ subcommand: "url", link: "https://example.com/x.png", created: [Object.assign(new Error("full"), { code: 30008 })] });
+      expect(await fromLink(ok).execute(full)).toMatchObject({ key: "emojiFull" });
+      const refused = interaction({ subcommand: "url", link: "https://example.com/x.png", created: [Object.assign(new Error("bad"), { code: 50035 })] });
+      expect(await fromLink(ok).execute(refused)).toMatchObject({ key: "emojiUrlRefused" });
+    });
+
+    it("needs the permission before anything is downloaded", async () => {
+      const fetchImageImpl = vi.fn();
+      const command = fromLink(fetchImageImpl);
+      expect(await command.execute(interaction({ subcommand: "url", link: "https://example.com/x.png", permissions: [] }))).toMatchObject({ key: "emojiNoPermission" });
+      expect(await command.execute(interaction({ subcommand: "url", link: "https://example.com/x.png", botPermissions: [] }))).toMatchObject({ key: "emojiBotNoPermission" });
+      expect(fetchImageImpl).not.toHaveBeenCalled();
+    });
+  });
 
   it("adds pasted emoji and says which failed or that slots are full", async () => {
     const full = Object.assign(new Error("full"), { code: 30008 });
