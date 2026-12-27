@@ -123,6 +123,7 @@ import { FormFeedStore } from "../forms/formFeedStore.js";
 import { BotStatsStore } from "../stats/botStats.js";
 import { IncidentStore } from "../stats/incidents.js";
 import { AccountPrefStore } from "../members/accountPrefs.js";
+import { createMessageOptOut } from "../members/messageOptOut.js";
 import { NewsStore } from "../news/newsStore.js";
 import { buildPanelComponents, buildPanelMessage, panelLook, TICKET_COLOR } from "../tickets/tickets.js";
 import { checkLook, DEFAULT_CHANNEL_NAME_FORMAT, DEFAULT_NAME_FORMAT, describeLook, InvalidPanel as InvalidTicketPanel, normalizeLook } from "../tickets/panel.js";
@@ -186,6 +187,7 @@ import { EventStore } from "../events/eventStore.js";
 import { normalizeCalendars } from "../events/options.js";
 import { registerFeedRoutes } from "./routes/feeds.js";
 import { registerLayoutRoutes } from "./routes/layouts.js";
+import { registerAccountPrivacyRoutes } from "./routes/accountPrivacy.js";
 import { registerNewsRoutes } from "./routes/news.js";
 import { registerSecretRoutes } from "./routes/secrets.js";
 import { registerStickyRoutes } from "./routes/stickies.js";
@@ -3462,6 +3464,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   registerLayoutRoutes(app, { layouts, requireSession });
   // Rabble news: each person's own switch, and the developers' page (routes/news.js).
   registerNewsRoutes(app, { news, prefs: accountPrefs, developers, devActions, requireSession });
+  registerAccountPrivacyRoutes(app, { optOut: createMessageOptOut({ prefs: accountPrefs, quoteStore: quotes }), requireSession });
   registerSecretRoutes(app, { secrets, requireSession, currentSession: (request) => sessions.get(sessionTokenOf(request)) });
   registerStickyRoutes(app, { discord, stickies, requireGuild, logAction, POSTABLE, discordRefused });
   // Staff applications: forms, their Apply button and what came in (routes/applications.js).

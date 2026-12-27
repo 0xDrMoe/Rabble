@@ -253,6 +253,23 @@ describe("news on the dashboard", () => {
     expect((await send(cookies, "PUT", "/api/me/news", { on: false })).json()).toEqual({ on: false });
   });
 
+  it("lets each person turn Don't keep my messages on and off, on the website only", async () => {
+    dashboard = await proDashboard();
+    const { send, login, db } = dashboard;
+    expect((await send({}, "GET", "/api/me/message-copy")).statusCode).toBe(401);
+    expect((await send({}, "PUT", "/api/me/message-copy", { off: true })).statusCode).toBe(401);
+    const cookies = await login();
+    expect((await send(cookies, "GET", "/api/me/message-copy")).json()).toEqual({ off: false });
+    expect((await send(cookies, "PUT", "/api/me/message-copy", { off: "yes" })).statusCode).toBe(400);
+    expect((await send(cookies, "PUT", "/api/me/message-copy", { off: true })).json()).toEqual({ off: true });
+    expect(new AccountPrefStore(db).noMessageCopy(USER)).toBe(true);
+    // Quotes of them are blocked too, and the news choice is untouched.
+    expect(db.prepare("SELECT 1 AS found FROM quote_optouts WHERE user_id = ?").get(USER)?.found).toBe(1);
+    expect(new AccountPrefStore(db).newsOn(USER)).toBe(false);
+    expect((await send(cookies, "PUT", "/api/me/message-copy", { off: false })).json()).toEqual({ off: false });
+    expect((await send(cookies, "GET", "/api/me/message-copy")).json()).toEqual({ off: false });
+  });
+
   it("hides the developers' news page from everyone else", async () => {
     dashboard = await proDashboard();
     const { send, login, db, app } = dashboard;

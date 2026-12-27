@@ -2411,12 +2411,6 @@
   "myDataHowNoContact": "Per proteggere i dati di tutti, non mostro né elimino dati personali con i comandi. Per avere una copia di ciò che Rabble conserva su di te, o per farlo eliminare, scrivi al contatto indicato nell'Informativa sulla privacy e indica il tuo ID utente Discord: `{id}`.",
   "myDataWhen": "Rispondiamo entro 30 giorni e prima potremmo chiederti di confermare che l'account è tuo. Un'eliminazione viene trattenuta per {days} giorni nel caso fosse un errore; poi è definitiva.",
   "myDataPrivacy": "Informativa sulla privacy: {url}",
-  "myDataMessageCopyOn": "I tuoi messaggi: nei server che registrano i messaggi eliminati e modificati, Rabble conserva una copia di ogni nuovo messaggio per un massimo di 7 giorni, così il registro può mostrarlo. Usa il pulsante qui sotto se non vuoi che vengano conservate copie dei tuoi messaggi, in nessun server. Impedisce anche agli altri di creare citazioni di te.",
-  "myDataMessageCopyOff": "I tuoi messaggi: hai chiesto a Rabble di non conservare copie dei tuoi messaggi. Il registro del server non conserva copie di ciò che invii, in nessun server, e nessuno può creare una citazione di te. Usa il pulsante qui sotto per cambiare.",
-  "messageCopyTurnOn": "Non conservare i miei messaggi",
-  "messageCopyTurnOff": "Conserva copie dei miei messaggi",
-  "messageCopyNowOff": "🙈 Fatto. D'ora in poi Rabble non conserva copie dei tuoi messaggi per i registri, in nessun server, e nessuno può creare una citazione di te. Le copie già conservate spariscono da sole entro 7 giorni. Lo staff può ancora vedere un messaggio che elimini poco dopo averlo inviato, e i ticket che apri vengono ancora salvati per il server.",
-  "messageCopyNowOn": "👁️ Fatto. I server che registrano i messaggi eliminati e modificati possono di nuovo conservare una copia dei tuoi nuovi messaggi, per un massimo di 7 giorni. Le citazioni di te restano bloccate finché non usi `/quote opt-in`.",
 
   "giveawayAccountAgeOption": "Solo account con almeno questi giorni possono partecipare.",
   "giveawayServerAgeOption": "Solo membri qui da almeno questi giorni possono partecipare.",

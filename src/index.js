@@ -467,7 +467,7 @@ async function start() {
   // Recent messages on disk, so deletions after a restart still show their text.
   const messageStore = new MessageStore(db, { onError: (error) => logger.warn("Couldn't save recent messages", { error }) });
   // Per-account choices: Rabble news by DM, the weekly "Add to a server" note,
-  // and "Don't keep my messages" (/mydata): no copy for the server log, no quotes.
+  // and "Don't keep my messages" (the website's account page): no copy for the server log, no quotes.
   const accountPrefs = new AccountPrefStore(db);
   const quoteStore = new QuoteStore(db);
   const messageOptOut = createMessageOptOut({ prefs: accountPrefs, quoteStore });
@@ -670,7 +670,6 @@ async function start() {
     dehoist,
     legalContact: process.env.LEGAL_CONTACT?.trim() || DEFAULT_LEGAL_CONTACT,
     accountPrefs,
-    messageOptOut,
     timeZones: new TimeZoneStore(db),
     remapChannel: createChannelRemap({ database: db, guildSettings }),
     colors,

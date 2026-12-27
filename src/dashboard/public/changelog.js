@@ -17,13 +17,18 @@
 
 export const CHANGELOG = [
   {
+    version: "3.91.1",
+    date: "2026-12-27",
+    changes: [{ title: "Changed", items: ["The Don't keep my messages switch is on your account page on the website only."] }],
+  },
+  {
     version: "3.91.0",
     date: "2026-12-27",
     changes: [
       {
         title: "Added",
         items: [
-          "Don't keep my messages: a new button under /mydata. Press it and server logs keep no copy of your new messages, on any server, and nobody can make a quote of you. Press it again to undo.",
+          "Don't keep my messages: a new switch on your account page on the website. Turn it on and server logs keep no copy of your new messages, on any server, and nobody can make a quote of you.",
         ],
       },
     ],

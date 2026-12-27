@@ -4,8 +4,8 @@
 //     dashboard's account menu, /mydata, or the button on the "Add Rabble to
 //     a server" note). Only people who turned it on are ever sent news
 //     (news/newsSender.js), and every news DM has a button to turn it off.
-//   - No copy of their messages. Off until the person turns it on under
-//     /mydata (members/messageOptOut.js): the server log then keeps no copy
+//   - No copy of their messages. Off until the person turns it on on the
+//     website's account page (members/messageOptOut.js): the server log then keeps no copy
 //     of their new messages (logs/serverLog.js), on every server.
 //   - When they were last shown the "Add Rabble to a server" note
 //     (guilds/installNudge.js), so it shows at most once a week.
