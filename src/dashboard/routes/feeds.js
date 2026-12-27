@@ -6,6 +6,7 @@
 import { addFeed, addYoutubeFeeds, countFeeds, FeedDuplicate, FeedError, FeedLimit, MAX_FEED_MESSAGE_LENGTH, YOUTUBE_TYPES, youtubeChannelOf } from "../../feeds/feeds.js";
 import { limitOf, limitPlanOf, planOf } from "../../plans/plans.js";
 import { FEED_KINDS } from "../../feeds/fetchFeed.js";
+import { LIVE_MODES } from "../../feeds/liveCard.js";
 import { apiMessage, planLimitMessage } from "../apiMessages.js";
 import { variableError } from "../public/variables.js";
 import { describePing, inServerOrder, MAX_PING_ROLES, requestedPingRoles, samePingRoles } from "../../utils/pingRoles.js";
@@ -25,6 +26,8 @@ export function registerFeedRoutes(app, { discord, feeds, feedFetchOptions, live
     // The first role, for pages made before lists.
     roleId: feed.roleIds[0] ?? null,
     message: feed.message,
+    // How its live alert looks: card, delete or plain (Twitch, Kick, YouTube live).
+    liveMode: feed.liveMode,
     createdAt: feed.createdAt,
     checkedAt: feed.checkedAt,
     postedAt: feed.postedAt,
@@ -101,6 +104,9 @@ export function registerFeedRoutes(app, { discord, feeds, feedFetchOptions, live
     if (!FEED_KINDS.includes(kind) || typeof source !== "string") {
       return reply.code(400).send({ error: "bad-feed", ...apiMessage("pickFeed") });
     }
+    if (body.liveMode !== undefined && !LIVE_MODES.includes(body.liveMode)) {
+      return reply.code(400).send({ error: "bad-live-mode", ...apiMessage("pickFeed") });
+    }
     const youtube = kind === "youtube";
     if (youtube && (!Array.isArray(types) || types.length === 0 || types.length > 3 || !types.every((type) => Object.hasOwn(YOUTUBE_TYPES, type)))) {
       return reply.code(400).send({ error: "no-types", ...apiMessage("pickFeedTypes") });
@@ -117,7 +123,7 @@ export function registerFeedRoutes(app, { discord, feeds, feedFetchOptions, live
     }
     let added;
     try {
-      const options = { store: feeds, guildId, source, channelId, roleIds, message, createdBy: session.userId, fetchOptions: feedFetchOptions, live };
+      const options = { store: feeds, guildId, source, channelId, roleIds, message, liveMode: body.liveMode, createdBy: session.userId, fetchOptions: feedFetchOptions, live };
       added = youtube ? await addYoutubeFeeds({ ...options, types, messages: typeMessages }) : [await addFeed({ ...options, kind })];
     } catch (error) {
       if (error instanceof FeedLimit) {
@@ -168,11 +174,16 @@ export function registerFeedRoutes(app, { discord, feeds, feedFetchOptions, live
     if (channelId !== feed.channelId && feeds.find(guildId, feed.url, channelId)) {
       return reply.code(409).send({ error: "feed-refused", ...apiMessage("feedExists") });
     }
-    const updated = feeds.update(guildId, id, { channelId, roleIds, message });
+    if (body.liveMode !== undefined && !LIVE_MODES.includes(body.liveMode)) {
+      return reply.code(400).send({ error: "bad-live-mode", ...apiMessage("pickFeed") });
+    }
+    const liveMode = body.liveMode ?? feed.liveMode;
+    const updated = feeds.update(guildId, id, { channelId, roleIds, message, liveMode });
     const changes = [
       channelId !== feed.channelId ? `Channel: <#${feed.channelId}> → <#${channelId}>` : null,
       !samePingRoles(roleIds, feed.roleIds) ? `Ping: ${describePing(feed.roleIds, guildId)} → ${describePing(roleIds, guildId)}` : null,
       message !== feed.message ? "Message changed" : null,
+      liveMode !== feed.liveMode ? `Live alert: ${feed.liveMode} → ${liveMode}` : null,
     ].filter(Boolean);
     await logAction(guildId, session, `**Feed edited:** ${feed.name}`, changes.length ? changes : ["No changes"]);
     return { feed: feedJson(updated) };

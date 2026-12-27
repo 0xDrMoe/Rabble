@@ -17,7 +17,7 @@
 
 export const CHANGELOG = [
   {
-    version: "3.82.0",
+    version: "3.83.0",
     date: "2026-12-27",
     changes: [
       {
@@ -31,6 +31,18 @@ export const CHANGELOG = [
         items: [
           "**AI assistant**: when a limit is reached, it now says so and points to Rabble support.",
           "**Terms and Privacy Policy**: cover the policy review and the limit messages.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "3.82.0",
+    date: "2026-12-27",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "**Live alert look**: each Twitch, Kick and YouTube live feed can now pick how its alert looks on the Feeds page: a card marked as ended, a card deleted when the stream ends, or plain text.",
         ],
       },
     ],

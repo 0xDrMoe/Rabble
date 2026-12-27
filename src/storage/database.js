@@ -1608,7 +1608,13 @@ const MIGRATIONS = [
     PRIMARY KEY (guild_id, kind, value)
   ) WITHOUT ROWID;
   `,
-  // 96: a server's own Terms and Privacy Policy, sent in for the bot's
+  // 96: how a feed's live alert looks (feeds/liveCard.js LiveMode): "card"
+  // (a card that says when the stream ended), "delete" (a card, and the alert
+  // is deleted when the stream ends) or "plain" (text only, never touched).
+  (db) => {
+    addColumns(db, "feeds", { live_mode: "TEXT NOT NULL DEFAULT 'card'" });
+  },
+  // 97: a server's own Terms and Privacy Policy, sent in for the bot's
   // developers to read (ai/policyReviews.js). Until they're approved the AI
   // assistant keeps personal details out and pings no person.
   `
