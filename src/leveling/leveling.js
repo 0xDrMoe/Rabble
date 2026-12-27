@@ -3,6 +3,7 @@
 // roles can earn more. Settings come from leveling/config.js; XP is in
 // leveling/levelStore.js.
 
+import { notice } from "../messages/notices.js";
 import { randomInt } from "node:crypto";
 import { escapeMarkdown, PermissionFlagsBits } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
@@ -116,7 +117,7 @@ export function createLeveling({ guildSettings, store, logger, forcedLanguage, r
     const language = pickLanguage(guild.preferredLocale, forcedLanguage);
     const text = fillLevelMessage(config.message ?? translate(language, "levelUpDefault"), { member, level, guild });
     if (config.announce === Announce.DM) {
-      await sendDm(member, { content: text, allowedMentions: { parse: [] } }).catch(() => {});
+      await sendDm(member, notice(text)).catch(() => {});
       return;
     }
     const channel = config.announce === Announce.CHANNEL ? guild.channels.cache.get(config.announceChannelId) : here;

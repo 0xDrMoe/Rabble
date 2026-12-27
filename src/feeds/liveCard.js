@@ -9,6 +9,7 @@
 // `misses` counts checks in a row that didn't find the stream: one could be the
 // platform hiccuping, so the card only ends after ENDS_AFTER_MISSES.
 
+import { MessageColor } from "../messages/embeds.js";
 import { ButtonStyle, ComponentType, RESTJSONErrorCodes } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { formatDuration } from "../utils/duration.js";
@@ -29,8 +30,8 @@ export const normalizeLiveMode = (value) => (LIVE_MODES.includes(value) ? value 
 export const REFRESH_EVERY_MS = 10 * 60 * 1000;
 export const ENDS_AFTER_MISSES = 2;
 
-const COLORS = { twitch: 0x9146ff, kick: 0x53fc18, youtube_live: 0xff0000 };
-const ENDED_COLOR = 0x747f8d;
+const COLORS = { twitch: MessageColor.twitch, kick: MessageColor.kick, youtube_live: MessageColor.youtube };
+const ENDED_COLOR = MessageColor.streamEnded;
 const PLATFORMS = { twitch: "Twitch", kick: "Kick", youtube_live: "YouTube" };
 // Discord's limits for an embed's title, author name and field value.
 const TITLE_MAX = 256;

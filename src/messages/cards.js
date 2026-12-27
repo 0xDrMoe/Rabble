@@ -12,6 +12,12 @@
 //     ],
 //   })
 //
+// Every card follows the same order, so they read alike: a heading() (with a
+// picture beside it when there is one), the body, folds for the long parts,
+// link buttons, then one line of smallPrint(). The stripe's colour comes from
+// MessageColor in ./embeds.js, the server's own colour, or a member's or
+// role's colour, never a number written in place.
+//
 // gives a message to send as it is: { components, flags, allowedMentions }.
 // Such a message can't also have `content` or `embeds`.
 //
@@ -66,6 +72,16 @@ export const clip = (text, limit) => (text.length <= limit ? text : `${text.slic
 
 // A block of text. Markdown works, with "## " headings and "-# " small print.
 export const block = (content) => new TextDisplayBuilder().setContent(content);
+
+// The heading of a card: one per card, at the top.
+export const heading = (title) => `## ${title}`;
+
+// Small grey print, for a card's last line (IDs, page numbers, hints). Several
+// pieces are joined with " · ", gaps left out; with nothing to say, no line.
+export function smallPrint(...pieces) {
+  const kept = pieces.flat(Infinity).filter((piece) => typeof piece === "string" && piece.trim().length > 0);
+  return kept.length > 0 ? `-# ${kept.join(" · ")}` : null;
+}
 
 // A thin line between parts (or only a gap, with `line: false`).
 export const divider = ({ large = false, line = true } = {}) =>

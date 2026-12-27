@@ -17,17 +17,17 @@
 // reminders, a matching Discord event, Pro themes and a custom accent. A
 // server that loses Pro keeps its events; the extras stop being offered.
 
+import { messageEmbed, MessageColor } from "../messages/embeds.js";
 import {
   ActionRowBuilder,
   AttachmentBuilder,
   ButtonBuilder,
   ButtonStyle,
-  EmbedBuilder,
   GuildScheduledEventEntityType,
   GuildScheduledEventPrivacyLevel,
   PermissionFlagsBits,
   RESTJSONErrorCodes,
-  StringSelectMenuBuilder,
+  StringSelectMenuBuilder
 } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { isModerator } from "../moderation/checks.js";
@@ -151,7 +151,7 @@ export function createCalendars({ store, guildSettings, logger, forcedLanguage, 
       lines.push(text("calMoreEvents", { count: listed.length - LISTED_EVENTS }));
     }
     const monthName = new Intl.DateTimeFormat(language, { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(month.year, month.month - 1, 1)));
-    const embed = new EmbedBuilder()
+    const embed = messageEmbed()
       .setColor(hexToInt(look.accent ?? CALENDAR_THEMES[look.theme].accent))
       .setTitle(cut(`${look.title ?? calendar.name} · ${monthName}`, 256))
       .setDescription(lines.length > 0 ? lines.join("\n") : text(offset === 0 ? "calNothingLeft" : "calNothingPlanned"))
@@ -220,8 +220,8 @@ export function createCalendars({ store, guildSettings, logger, forcedLanguage, 
     };
 
     const when = `${discordTimestamp(event.startsAt, "F")} – ${discordTimestamp(event.endsAt, "t")} (${discordTimestamp(event.startsAt, "R")})`;
-    const embed = new EmbedBuilder()
-      .setColor(look ? hexToInt(look.accent ?? CALENDAR_THEMES[look.theme].accent) : 0xc084fc)
+    const embed = messageEmbed()
+      .setColor(look ? hexToInt(look.accent ?? CALENDAR_THEMES[look.theme].accent) : MessageColor.calendar)
       .setTitle(cut(`📅 ${event.title}`, 256))
       .addFields({ name: text("eventWhen"), value: event.repeat === Repeat.NONE ? when : `${when}\n${text(`eventRepeat_${event.repeat}`)}` });
     if (event.description) {

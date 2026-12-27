@@ -13,7 +13,8 @@
 // each week is marked before posting, so a restart never posts twice. A week
 // with nothing to say isn't posted.
 
-import { EmbedBuilder } from "discord.js";
+import { messageEmbed } from "../messages/embeds.js";
+import {  } from "discord.js";
 import { accentColor, withBrandFooter } from "../branding/branding.js";
 import { dashboardButtonRow } from "../commands/dashboard.js";
 import { BRAND_COLOR } from "../guilds/guildJoin.js";
@@ -86,7 +87,7 @@ const signed = (value) => (value > 0 ? `+${count(value)}` : count(value));
 export function buildWeeklyReport({ numbers, language, from, to, color, memberCount = null, guildName }) {
   const text = (key, values) => translate(language, key, values);
   const net = numbers.joins - numbers.leaves;
-  const embed = new EmbedBuilder()
+  const embed = messageEmbed()
     .setColor(color)
     .setTitle(text("weeklyReportTitle", { server: guildName }))
     .setDescription(text("weeklyReportIntro", { from: `<t:${Math.floor(from / 1000)}:D>`, to: `<t:${Math.floor((to - DAY_MS) / 1000)}:D>` }))

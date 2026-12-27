@@ -9,6 +9,7 @@
 // Channels and Manage Roles in the channel. Each change is posted in the
 // mod-log channel.
 
+import { postNotice } from "../messages/notices.js";
 import { LogColor } from "../logs/logTemplate.js";
 import {
   ChannelType,
@@ -104,7 +105,7 @@ export async function unlockChannel(channel, { reason, language = "en" } = {}) {
     return false;
   }
   await channel.permissionOverwrites.edit(guildId, Object.fromEntries(LOCKED_PERMISSIONS.map((name) => [name, null])), { reason });
-  await channel.send?.({ content: translate(language, "unlockNotice"), allowedMentions: { parse: [] } }).catch(() => {});
+  await postNotice(channel, translate(language, "unlockNotice"));
   return true;
 }
 
@@ -148,11 +149,11 @@ export function createChannelToolCommands({ guildSettings, modLog = noModLog, fo
     // (and after unlocking), since a lock can stop the bot posting too.
     const serverLanguage = pickLanguage(guild.preferredLocale, forcedLanguage);
     const notice = translate(serverLanguage, locking ? "lockNotice" : "unlockNotice");
-    const postNotice = () => channel.send?.({ content: notice, allowedMentions: { parse: [] } }).catch(() => {});
+    const postLockNotice = () => postNotice(channel, notice);
 
     try {
       if (locking) {
-        await postNotice();
+        await postLockNotice();
       }
       await channel.permissionOverwrites.edit(
         guild.id,
@@ -160,7 +161,7 @@ export function createChannelToolCommands({ guildSettings, modLog = noModLog, fo
         { reason: auditReason(interaction.user, reason) },
       );
       if (!locking) {
-        await postNotice();
+        await postLockNotice();
       }
     } catch (error) {
       if (!isPermissionError(error)) {

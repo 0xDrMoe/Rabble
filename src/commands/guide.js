@@ -15,7 +15,7 @@ import { aiReady } from "../config.js";
 import { GUIDE } from "../dashboard/public/guide.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
-import { block, card, cardSize, clip, fold, folds, MAX_CARD_TEXT, MAX_FOLD_LABEL, sendCard, withFlags } from "../messages/cards.js";
+import { block, card, cardSize, clip, fold, folds, sendCard, smallPrint, withFlags, MAX_CARD_TEXT, MAX_FOLD_LABEL } from "../messages/cards.js";
 import { linkCommands } from "./commandMentions.js";
 import { withDescription } from "./moderation.js";
 import { worksAnywhere } from "./anywhere.js";
@@ -397,7 +397,7 @@ export function renderGuidePage(index, { language = "en", dashboardUrl, guildId,
   const build = (parts) =>
     card({
       color: colorOf(page.topic?.tone ?? page.part?.tone ?? "green"),
-      parts: [parts, `-# ${footer.join(" · ")}`],
+      parts: [parts, smallPrint(footer)],
       below: componentsFor(safeIndex, text, { dashboardUrl, guildId }),
     });
   if (page.topic) {

@@ -8,12 +8,12 @@
 // In "unique" mode a member can only have one of the panel's roles at a time.
 // `layout` is "buttons" (the default, and what older panels are) or "menu".
 
+import { messageEmbed, MessageColor } from "../messages/embeds.js";
 import {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
-  EmbedBuilder,
-  StringSelectMenuBuilder,
+  StringSelectMenuBuilder
 } from "discord.js";
 import { translate } from "../i18n/i18n.js";
 import { isModeratorRole, MODERATOR_PERMISSION_BITS } from "../permissions/moderatorPermissions.js";
@@ -44,7 +44,7 @@ export const PickAction = Object.freeze({ ADD: "add", REMOVE: "remove" });
 
 // Roles members must never be able to give themselves.
 
-const EMBED_COLOR = 0x5865f2;
+const EMBED_COLOR = MessageColor.info;
 // A custom emoji (<:name:id> or <a:name:id>), or a few characters that are an emoji.
 const CUSTOM_EMOJI = /^<a?:\w{2,32}:\d{17,20}>$/;
 const UNICODE_EMOJI = /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|[#*0-9]️?⃣)/u;
@@ -144,7 +144,7 @@ export function buildPanelMessage(panel, guild, texts, color = EMBED_COLOR) {
 // The same message for the dashboard, which knows roles from Discord's API
 // rather than a discord.js cache: `roleName(id)` gives a role's name.
 export function panelMessage(panel, roleName, texts, color = EMBED_COLOR) {
-  const embed = new EmbedBuilder()
+  const embed = messageEmbed()
     .setColor(color)
     .setTitle(panel.title)
     .setDescription(panel.description || (panel.roles.length === 0 ? texts.empty : null) || null);

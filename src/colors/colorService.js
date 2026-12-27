@@ -7,14 +7,14 @@
 // can't overwrite each other's colors. The dashboard (another process) makes
 // the same changes through Discord's REST API (dashboard/app.js).
 
+import { messageEmbed, MessageColor } from "../messages/embeds.js";
 import {
   ActionRowBuilder,
   AttachmentBuilder,
   ButtonBuilder,
   ButtonStyle,
-  EmbedBuilder,
   PermissionFlagsBits,
-  StringSelectMenuBuilder,
+  StringSelectMenuBuilder
 } from "discord.js";
 import { accentColor, withBrandFooter } from "../branding/branding.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
@@ -47,7 +47,7 @@ export const PICK_PREFIX = "color:pick:";
 export const REMOVE_ID = "color:remove";
 // Discord's server feature for gradient (two-colour) roles.
 export const GRADIENT_FEATURE = "ENHANCED_ROLE_COLORS";
-const DEFAULT_EMBED_COLOR = 0x9b6bff;
+const DEFAULT_EMBED_COLOR = MessageColor.colors;
 const REASON = "Color roles";
 
 export class ColorError extends Error {
@@ -436,7 +436,7 @@ export function createColorService({ guildSettings, logger, forcedLanguage, now 
   // preview passes its own). Falls back to text if the picture fails.
   async function listPayload(guild, lang, { list = colors(guild.id), title } = {}) {
     const text = (key, values) => translate(lang, key, values);
-    const embed = new EmbedBuilder()
+    const embed = messageEmbed()
       .setColor(accentColor(guildSettings, guild.id, DEFAULT_EMBED_COLOR))
       .setTitle(title ?? text("colorListTitle", { count: list.length }))
       .setFooter({ text: text("colorListFooter") });

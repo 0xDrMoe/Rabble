@@ -4,8 +4,9 @@
 // Shared by /giveaway (commands/giveaway.js) and the scheduler that ends
 // giveaways on time (giveawayScheduler.js).
 
+import { messageEmbed, MessageColor } from "../messages/embeds.js";
 import { randomInt } from "node:crypto";
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, RESTJSONErrorCodes } from "discord.js";
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, RESTJSONErrorCodes } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { getDiscordErrorCode } from "../utils/discordErrors.js";
 
@@ -26,8 +27,8 @@ export const KEEP_ENDED_MS = 30 * 24 * 60 * 60 * 1000;
 // before giving up on filling every winner slot.
 const MAX_CANDIDATES_CHECKED = 200;
 
-const COLOR_RUNNING = 0xf1c40f;
-const COLOR_ENDED = 0x95a5a6;
+const COLOR_RUNNING = MessageColor.giveaway;
+const COLOR_ENDED = MessageColor.muted;
 
 export const buttonId = (giveawayId) => `${BUTTON_PREFIX}${giveawayId}`;
 
@@ -72,7 +73,7 @@ export function buildGiveawayMessage(giveaway, { language, entries, state = "run
   }
   lines.push(text("giveawayEmbedEntries", { count: entries }));
 
-  const embed = new EmbedBuilder()
+  const embed = messageEmbed()
     .setColor(state === "running" ? COLOR_RUNNING : COLOR_ENDED)
     .setTitle(`🎉 ${giveaway.prize}`.slice(0, 256))
     .setDescription(lines.join("\n"))

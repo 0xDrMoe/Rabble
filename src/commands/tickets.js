@@ -37,6 +37,7 @@
 // deleting the thread), goes in its history and the ticket log
 // (tickets/ticketLog.js).
 
+import { notice } from "../messages/notices.js";
 import { replyText } from "../messages/replies.js";
 import {
   ActionRowBuilder,
@@ -722,9 +723,9 @@ export function createTicketsCommand({
     const content = [translate(language, reason ? "ticketClosedReason" : "ticketClosedMessage", values), deleting ? translate(language, "ticketDeletingSoon", values) : null]
       .filter(Boolean)
       .join("\n");
-    await place
-      ?.send({ content, allowedMentions: { parse: [] } })
-      .catch((error) => logger.warn("Couldn't say a ticket is closed", { guildId: ticket.guildId, ticket: ticket.number, error }));
+    if (place) {
+      await postNotice(place, content);
+    }
     const saved = place ? await saveTranscript(place, closed, guild) : undefined;
     await ticketLog.record(guild, closed, {
       event: TicketEvent.CLOSED,
@@ -1083,7 +1084,7 @@ export function createTicketsCommand({
           continue;
         }
         await thread
-          .send({ content: translate(language, "ticketIdleClosed", { hours: hours }), allowedMentions: { parse: [] } })
+          .send(notice(translate(language, "ticketIdleClosed", { hours: hours })))
           .catch(() => {});
         const saved = await saveTranscript(thread, closed, guild);
         await ticketLog.record(guild, closed, {
