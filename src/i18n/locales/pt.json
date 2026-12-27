@@ -2544,6 +2544,7 @@
   "ticketAiErrorRefused": "A IA recusou ajudar com este ticket.",
   "ticketAiErrorBusy": "A IA está ocupada agora. Tente de novo em um minuto.",
   "ticketAiErrorFailed": "A IA não conseguiu responder. Tente de novo em um instante.",
+  "ticketAiErrorSafety": "O assistente de IA atingiu um limite e não pôde ajudar desta vez. Se continuar acontecendo, fale com o suporte do Rabble.{support}",
   "ticketAiAssistTitle": "✨ Ajuda à equipe · Ticket #{number}",
   "ticketAiAssistIntro": "A primeira olhada da IA neste ticket. Só você vê isto.",
   "ticketAiAssistIntroNoTriage": "Só você vê isto. Escolha um ajudante abaixo.",
@@ -2578,6 +2579,7 @@
   "ticketAiSolvedReply": "Que bom que ajudou! {name} não vai mais responder aqui. Você pode fechar o ticket abaixo, ou continuar escrevendo e a equipe verá.",
   "ticketAiPersonReply": "Certo, alguém da equipe vai responder aqui. {name} não vai mais responder neste ticket.",
   "ticketAiMemberLimit": "{name} já respondeu tudo o que pode aqui. Alguém da equipe continua a partir daqui.",
+  "ticketAiMemberSafety": "{name} atingiu um limite e não pode responder aqui. Alguém da equipe continua a partir daqui.",
   "ticketAiSolvedLog": "O membro disse que a resposta da IA resolveu o ticket #{number}",
   "ticketAiPersonLog": "O membro do ticket #{number} pediu para falar com uma pessoa",
 

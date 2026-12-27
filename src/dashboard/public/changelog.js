@@ -17,6 +17,25 @@
 
 export const CHANGELOG = [
   {
+    version: "3.82.0",
+    date: "2026-12-27",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "**AI assistant**: servers can send their own Terms of Service and Privacy Policy for review. Once approved, admins can let the assistant see personal details and ping the ticket's member or everyone.",
+        ],
+      },
+      {
+        title: "Changed",
+        items: [
+          "**AI assistant**: when a limit is reached, it now says so and points to Rabble support.",
+          "**Terms and Privacy Policy**: cover the policy review and the limit messages.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.81.0",
     date: "2026-12-27",
     changes: [

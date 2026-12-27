@@ -30,6 +30,9 @@
 //   privacy        { redactEmails, redactPhones, redactIps, fileNames }: what
 //                  is taken out of ticket text before it's sent. Card numbers
 //                  and Discord tokens are always taken out.
+//                  Emails, phone numbers and IP addresses are always taken
+//                  out too, whatever these say, until the bot's developers
+//                  approved the server's own Terms and Privacy Policy.
 //   access         { roleIds, cooldownSeconds, messageLimit }: who of the
 //                  ticket staff can use Staff assist, how often, and how much
 //                  of a ticket the AI reads.
@@ -41,7 +44,10 @@
 //   approved       { linkDomains, roleIds, channels }: what an admin has
 //                  approved the assistant to use on members: sites it may
 //                  link to besides the server's own knowledge base, roles it
-//                  may ping, and whether it may point to channels. Anything
+//                  may ping, whether it may point to channels, and (only
+//                  once the bot's developers approved the server's own
+//                  Terms and Privacy Policy) whether it may ping the
+//                  ticket's member or @everyone. Anything
 //                  else it tries is taken out and waits for an admin's
 //                  approval on the dashboard (ai/approvals.js). Empty by
 //                  default: nothing is approved until an admin says so.
@@ -53,9 +59,9 @@
 // Some things are never settings (ai/guardrails.js): the assistant always
 // says it's an AI when asked, never claims to be staff or a person, can't
 // act on Discord, never asks for passwords, codes or card numbers, never
-// helps break Discord's Terms or Community Guidelines, never pings @everyone,
-// @here or a person, pings a role or links a site only when an admin approved
-// it (`approved`), and the
+// helps break Discord's Terms or Community Guidelines, pings a role or links a site only
+// when an admin approved it (`approved`), pings a person or everyone only
+// when the server's own policies were approved too, and the
 // "AI" label on replies can't be turned off. When it answers members itself,
 // every answer says it's from an AI and has a button to reach a person, and
 // it stops as soon as staff reply. The server's instructions sit
@@ -150,7 +156,7 @@ export const DEFAULT_TICKET_AI = freeze({
   privacy: freeze({ redactEmails: true, redactPhones: true, redactIps: true, fileNames: true }),
   access: freeze({ roleIds: freeze([]), cooldownSeconds: 8, messageLimit: MAX_MESSAGES }),
   memberReplies: freeze({ enabled: false, onOpen: true, followUps: true, maxReplies: 3, onlyWhenKnown: true }),
-  approved: freeze({ linkDomains: freeze([]), roleIds: freeze([]), roleNames: freeze({}), channels: false }),
+  approved: freeze({ linkDomains: freeze([]), roleIds: freeze([]), roleNames: freeze({}), channels: false, member: false, everyone: false }),
   panels: freeze({}),
 });
 
@@ -297,6 +303,11 @@ function normalizeApproved(value) {
     // tell them apart. Filled in by the server, never by the browser.
     roleNames: Object.fromEntries(roleIds.map((id) => [id, oneLine(objectOr(saved.roleNames)[id], MAX_ROLE_NAME).replace(/[<>@#`]/g, "")]).filter(([, name]) => name)),
     channels: saved.channels === true,
+    // Pinging the ticket's own member, and @everyone or @here. Both only
+    // work once the bot's developers approved the server's own Terms and
+    // Privacy Policy (ai/policyReviews.js).
+    member: saved.member === true,
+    everyone: saved.everyone === true,
   };
 }
 
@@ -588,6 +599,8 @@ function checkApproved(value, isRole) {
     fail("Role names are { roleId: name }.");
   }
   checkSwitch(value.channels, "Channel mentions");
+  checkSwitch(value.member, "Pinging the member");
+  checkSwitch(value.everyone, "Pinging everyone");
 }
 
 function checkPanels(value, isPanel) {

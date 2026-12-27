@@ -1608,6 +1608,23 @@ const MIGRATIONS = [
     PRIMARY KEY (guild_id, kind, value)
   ) WITHOUT ROWID;
   `,
+  // 96: a server's own Terms and Privacy Policy, sent in for the bot's
+  // developers to read (ai/policyReviews.js). Until they're approved the AI
+  // assistant keeps personal details out and pings no person.
+  `
+  CREATE TABLE IF NOT EXISTS ai_policy_reviews (
+    guild_id     TEXT    PRIMARY KEY,
+    terms_url    TEXT    NOT NULL,
+    privacy_url  TEXT    NOT NULL,
+    status       TEXT    NOT NULL DEFAULT 'pending',
+    submitted_by TEXT,
+    submitted_at INTEGER NOT NULL,
+    reviewed_by  TEXT,
+    reviewed_at  INTEGER,
+    note         TEXT    NOT NULL DEFAULT ''
+  ) WITHOUT ROWID;
+  CREATE INDEX IF NOT EXISTS ai_policy_reviews_by_status ON ai_policy_reviews (status, submitted_at);
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

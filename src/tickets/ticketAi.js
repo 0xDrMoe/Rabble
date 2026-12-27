@@ -32,7 +32,7 @@ import {
   TextInputStyle,
 } from "discord.js";
 import { AiErrorCode } from "../ai/client.js";
-import { approvedPings } from "../ai/safety.js";
+import { mentionsIn } from "../ai/safety.js";
 import { AiFeature, conversationFromMessages, MAX_REPLY_LENGTH, noTicketAssistant } from "../ai/ticketAssistant.js";
 import { accentColor } from "../branding/branding.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
@@ -74,14 +74,24 @@ const AI_COLOR = 0xc061cb;
 const ERROR_KEYS = {
   [AiErrorCode.OFF]: "ticketAiErrorOff",
   [AiErrorCode.LIMIT]: "ticketAiErrorLimit",
-  // Whether the model declined or a safeguard stepped in, people are told
-  // the same thing as for any other failure.
-  [AiErrorCode.REFUSED]: "ticketAiErrorFailed",
-  [AiErrorCode.BLOCKED]: "ticketAiErrorFailed",
+  // Whether the model declined, a safeguard stepped in or a cap was hit,
+  // people are told a limit was reached and where Rabble support is, never
+  // which one.
+  [AiErrorCode.REFUSED]: "ticketAiErrorSafety",
+  [AiErrorCode.BLOCKED]: "ticketAiErrorSafety",
   [AiErrorCode.RATE_LIMITED]: "ticketAiErrorBusy",
   [AiErrorCode.BAD_OUTPUT]: "ticketAiErrorFailed",
   [AiErrorCode.FAILED]: "ticketAiErrorFailed",
 };
+// Who a posted answer really pings: only what the server's admins approved
+// (`options` are already held to what its policies allow).
+const mentionsFor = (text, options, guildId, ticket) =>
+  mentionsIn(text, {
+    roleIds: options.approved?.roleIds ?? [],
+    userIds: options.approved?.member && /^\d{17,20}$/.test(String(ticket?.userId ?? "")) ? [String(ticket.userId)] : [],
+    everyone: options.approved?.everyone === true,
+    guildId,
+  });
 const errorKey = (error) => ERROR_KEYS[error?.code] ?? "ticketAiErrorFailed";
 
 // The ✨ Staff assist button for a ticket's first message.
@@ -142,6 +152,8 @@ export function createTicketAi({
   now = Date.now,
   memberReplyDelayMs = MEMBER_REPLY_DELAY_MS,
 }) {
+  // Where Rabble's own support is (SUPPORT_INVITE_URL), named when a limit stops the assistant.
+  const support = assistant.supportUrl ? ` <${assistant.supportUrl}>` : "";
   // draft id -> { guildId, ticketId, channelId, userId, text, expires }
   const drafts = new Map();
   // staff member -> when they last asked the AI something
@@ -303,10 +315,10 @@ export function createTicketAi({
         return undefined;
       }
       // The assistant stays out of this one: staff take it from here. The
-      // member is told only that, in the words used for any other handoff.
+      // member is told a limit was reached, never which one.
       if (answer.withheld || !answer.text) {
-        if (await stopAnswering(guild, latest, AiStop.HANDOFF, { detail: "AI handed the ticket to staff" })) {
-          await channel.send({ content: translate(language, "ticketAiMemberLimit", { name }), allowedMentions: { parse: [] } }).catch(() => undefined);
+        if (await stopAnswering(guild, latest, AiStop.HANDOFF, { detail: "AI handed the ticket to staff: it reached a limit" })) {
+          await channel.send({ content: translate(language, answer.withheld ? "ticketAiMemberSafety" : "ticketAiMemberLimit", { name }), allowedMentions: { parse: [] } }).catch(() => undefined);
         }
         return undefined;
       }
@@ -317,12 +329,12 @@ export function createTicketAi({
         .setFooter({ text: memberFooter(language, name) });
       // A mention inside a card notifies nobody, so the roles an admin
       // approved (and only those) are also named above it.
-      const pings = approvedPings(answer.text, options.approved?.roleIds, guild.id);
+      const pings = mentionsFor(answer.text, options, guild.id, latest);
       await channel.send({
-        ...(pings.length ? { content: pings.map((id) => `<@&${id}>`).join(" ") } : {}),
+        ...(pings.content ? { content: pings.content } : {}),
         embeds: [embed],
         components: answer.handoff ? [] : [memberButtons(language, ticketId)],
-        allowedMentions: pings.length ? { parse: [], roles: pings } : { parse: [] },
+        allowedMentions: pings.allowedMentions,
       });
       const counted = tickets.countAiReply(ticketId) ?? latest;
       if (lastAnswered.size > 1000) {
@@ -510,7 +522,7 @@ export function createTicketAi({
       await ticketLog.record(interaction.guild, ticket, { event: TicketEvent.AI_USED, actorId: interaction.user.id, detail: name });
       return result(Status.SUCCESS, "ticketAiUsedLog", { number: ticket.number, helper: name });
     } catch (error) {
-      await interaction.editReply({ content: translate(language, errorKey(error)), embeds: [], components: [] });
+      await interaction.editReply({ content: translate(language, errorKey(error), { support }), embeds: [], components: [], allowedMentions: { parse: [] } });
       return result(Status.FAILED, errorKey(error));
     }
   }
@@ -614,9 +626,9 @@ export function createTicketAi({
       .setFooter({ text: replyFooter(serverLang, options) });
     const channel = interaction.channel ?? (await interaction.guild.channels.fetch(interaction.channelId).catch(() => null));
     // Only roles an admin approved are pinged, whatever the reply says.
-    const pings = approvedPings(text, options.approved?.roleIds, interaction.guildId);
+    const pings = mentionsFor(text, options, interaction.guildId, ticket);
     try {
-      await channel.send({ ...(pings.length ? { content: pings.map((id) => `<@&${id}>`).join(" ") } : {}), embeds: [embed], allowedMentions: pings.length ? { parse: [], roles: pings } : { parse: [] } });
+      await channel.send({ ...(pings.content ? { content: pings.content } : {}), embeds: [embed], allowedMentions: pings.allowedMentions });
     } catch (error) {
       logger.warn("Couldn't post an AI-suggested ticket reply", { guildId: interaction.guildId, ticket: ticket.number, error });
       await interaction.reply({ content: replyText(Status.FAILED, "ticketAiSendFailed", translate(language, "ticketAiSendFailed")), flags: MessageFlags.Ephemeral });

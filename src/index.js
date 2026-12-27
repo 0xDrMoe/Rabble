@@ -127,6 +127,7 @@ import { createAiClient } from "./ai/client.js";
 import { KnowledgeStore } from "./ai/knowledgeStore.js";
 import { AiCreditStore } from "./ai/credits.js";
 import { AiApprovalStore } from "./ai/approvals.js";
+import { AiPolicyReviews } from "./ai/policyReviews.js";
 import { AiFlagStore, createFlagReporter } from "./ai/flagStore.js";
 import { createTicketAssistant } from "./ai/ticketAssistant.js";
 import { AiUsageStore } from "./ai/usageStore.js";
@@ -480,6 +481,9 @@ async function start() {
     flags: createFlagReporter({ store: new AiFlagStore(db), alert: (text) => errorAlerts?.send(text), logger }),
     // What it wanted to link or ping that no admin approved, for the server's admins.
     approvals: new AiApprovalStore(db),
+    supportUrl: config.supportInvite,
+    // Whether the developers approved a server's own Terms and Privacy Policy.
+    policies: new AiPolicyReviews(db),
     guildSettings,
     logger,
     botMonthlyLimit: config.ai?.monthlyLimit,

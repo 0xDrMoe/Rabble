@@ -973,6 +973,9 @@ function devAttention(data, maintenance) {
   if (data.pendingRequests > 0) {
     add("blue", "inbox", t("devAttnRequests", { count: formatNumber(data.pendingRequests) }), { section: "team" });
   }
+  if (data.aiPolicies > 0) {
+    add("blue", "inbox", t("devAttnAiPolicies", { count: formatNumber(data.aiPolicies) }), { href: "/dev/ai", action: t("devTabAi") });
+  }
   if (data.aiFlags > 0) {
     add("amber", "shield", t("devAttnAiFlags", { count: formatNumber(data.aiFlags) }), { href: "/dev/ai", action: t("devTabAi") });
   }
@@ -1712,9 +1715,56 @@ export async function showDevAi() {
         setBusy(all, false);
       }
     });
+    // Servers' own Terms and Privacy Policies, waiting to be read.
+    const policyList = h("ol", { class: "dev-list dev-log" });
+    const drawPolicies = (data) => {
+      if (data.reviews.length === 0) {
+        policyList.replaceChildren(h("li", { class: "muted empty" }, t("devAiPoliciesEmpty")));
+        return;
+      }
+      policyList.replaceChildren(
+        ...data.reviews.map((review) => {
+          const decide = (approve) => {
+            const button = h("button", { class: approve ? "primary small" : "ghost small", type: "button" }, t(approve ? "devAiPolicyApprove" : "devAiPolicyDecline"));
+            button.addEventListener("click", async () => {
+              setBusy(button, true);
+              try {
+                await api(`/api/dev/ai-policies/${review.guildId}/review`, { method: "POST", body: { approve, note: note.value } });
+                await loadPolicies();
+              } catch (error) {
+                failed(error);
+                setBusy(button, false);
+              }
+            });
+            return button;
+          };
+          const note = h("input", { type: "text", maxLength: 300, placeholder: t("devAiPolicyNote"), value: review.note ?? "" });
+          const link = (url) => h("a", { href: url, target: "_blank", rel: "noopener noreferrer nofollow" }, url);
+          return h(
+            "li",
+            {},
+            h(
+              "div",
+              { class: "grow" },
+              h("strong", {}, review.guildName ?? review.guildId),
+              h("span", { class: `badge ${review.status === "approved" ? "badge-green" : review.status === "declined" ? "badge-amber" : ""}` }, t(`devAiPolicy_${review.status}`)),
+              h("div", { class: "muted" }, [review.guildId, formatDate(review.submittedAt)].join(" · ")),
+              h("div", {}, link(review.termsUrl)),
+              h("div", {}, link(review.privacyUrl)),
+              note,
+            ),
+            h("div", { class: "toolbar" }, decide(true), decide(false)),
+          );
+        }),
+      );
+    };
+    const loadPolicies = async () => drawPolicies(await api("/api/dev/ai-policies"));
     body.removeAttribute("aria-busy");
-    body.replaceChildren(h("section", { class: "card" }, h("p", { class: "help" }, t("devAiHelp")), h("div", { class: "toolbar" }, summary, all), list));
-    await load();
+    body.replaceChildren(
+      h("section", { class: "card" }, h("p", { class: "help" }, t("devAiHelp")), h("div", { class: "toolbar" }, summary, all), list),
+      h("section", { class: "card" }, h("h2", {}, t("devAiPolicies")), h("p", { class: "help" }, t("devAiPoliciesHelp")), policyList),
+    );
+    await Promise.all([load(), loadPolicies()]);
   });
 }
 
@@ -6106,7 +6156,7 @@ const TICKET_AI_DEFAULTS = {
   privacy: { redactEmails: true, redactPhones: true, redactIps: true, fileNames: true },
   access: { roleIds: [], cooldownSeconds: 8, messageLimit: 300 },
   memberReplies: { enabled: false, onOpen: true, followUps: true, maxReplies: 3, onlyWhenKnown: true },
-  approved: { linkDomains: [], roleIds: [], roleNames: {}, channels: false },
+  approved: { linkDomains: [], roleIds: [], roleNames: {}, channels: false, member: false, everyone: false },
   panels: {},
 };
 
@@ -6244,6 +6294,8 @@ function readTicketAi(form) {
       linkDomains: aiTopicList(value("aiApprovedLinks"), AI_LIMITS.approvedLinks, 100),
       roleIds: checkedList("aiApprovedRoles")(form) ?? [],
       channels: checked("aiApprovedChannels"),
+      member: checked("aiApprovedMember"),
+      everyone: checked("aiApprovedEveryone"),
     },
     panels,
   };
@@ -6512,6 +6564,52 @@ export async function showAi(guildId) {
     locked("aiMemberLocked"),
   );
 
+  // The server's own Terms and Privacy Policy, sent to Rabble's developers
+  // to read. Until they're approved, personal details are always taken out
+  // and the assistant pings no person, whatever the switches say.
+  const policyStatus = h("p", { class: "tip" });
+  const policyNotes = [];
+  const policyNote = () => {
+    const note = h("p", { class: "tip" }, icon("lock"), h("span", {}, t("aiPolicyNeeded")));
+    policyNotes.push(note);
+    return note;
+  };
+  const termsBox = h("input", { type: "url", maxLength: 300, placeholder: "https://example.com/terms", "aria-label": t("aiPolicyTerms") });
+  const privacyBox = h("input", { type: "url", maxLength: 300, placeholder: "https://example.com/privacy", "aria-label": t("aiPolicyPrivacy") });
+  const sendPolicies = h("button", { type: "button", class: "button primary small" }, t("aiPolicySend"));
+  const showPolicies = (review) => {
+    termsBox.value = review.termsUrl ?? "";
+    privacyBox.value = review.privacyUrl ?? "";
+    const words = t(`aiPolicyStatus_${review.status}`);
+    policyStatus.replaceChildren(icon(review.status === "approved" ? "check" : "lock"), h("span", {}, review.note && review.status === "declined" ? `${words} ${review.note}` : words));
+    policyNotes.forEach((note) => (note.hidden = review.status === "approved"));
+  };
+  showPolicies({ status: "none" });
+  api(`/api/guilds/${guildId}/ai/policies`)
+    .then(showPolicies)
+    .catch(() => undefined);
+  sendPolicies.addEventListener("click", async () => {
+    setBusy(sendPolicies, true);
+    try {
+      showPolicies(await api(`/api/guilds/${guildId}/ai/policies`, { method: "POST", body: { termsUrl: termsBox.value, privacyUrl: privacyBox.value } }));
+      toast(t("aiPolicySent"));
+    } catch (error) {
+      failed(error);
+    } finally {
+      setBusy(sendPolicies, false);
+    }
+  });
+  const policies = h(
+    "div",
+    { class: "rule-body" },
+    h("span", { class: "field-label" }, t("aiPolicyTitle")),
+    h("p", { class: "help" }, t("aiPolicyHelp")),
+    h("label", { class: "field" }, h("span", { class: "field-label" }, t("aiPolicyTerms")), termsBox),
+    h("label", { class: "field" }, h("span", { class: "field-label" }, t("aiPolicyPrivacy")), privacyBox),
+    h("div", { class: "toolbar" }, sendPolicies),
+    policyStatus,
+  );
+
   // What the assistant may use on members, each approved by an admin: sites
   // to link to, roles to ping, channel mentions. What it wanted and didn't
   // have approval for waits at the top for a yes or a no.
@@ -6563,6 +6661,9 @@ export async function showAi(guildId) {
     h("p", { class: "help" }, t("aiApprovedRolesHelp", { max: AI_LIMITS.approvedRoles })),
     checkList({ name: "aiApprovedRoles", items: roleItems, checked: options.approved.roleIds, filterKey: "filterRoles" }),
     toggle("aiApprovedChannels", "aiApprovedChannels", "aiApprovedChannelsHelp", options.approved.channels === true),
+    toggle("aiApprovedMember", "aiApprovedMember", "aiApprovedMemberHelp", options.approved.member === true),
+    toggle("aiApprovedEveryone", "aiApprovedEveryone", "aiApprovedEveryoneHelp", options.approved.everyone === true),
+    policyNote(),
     locked("aiApprovalsLocked"),
   );
 
@@ -6628,6 +6729,8 @@ export async function showAi(guildId) {
     toggle("aiRedactPhones", "aiRedactPhones", "aiRedactPhonesHelp", options.privacy.redactPhones !== false),
     toggle("aiRedactIps", "aiRedactIps", "aiRedactIpsHelp", options.privacy.redactIps !== false),
     toggle("aiFileNames", "aiFileNames", "aiFileNamesHelp", options.privacy.fileNames !== false),
+    policyNote(),
+    policies,
     locked("aiRedactLocked"),
   );
 

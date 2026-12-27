@@ -306,7 +306,7 @@ async function eachLimited(items, limit, work) {
 
 // Registers the /api/dev routes. `requireSession` is app.js's (401 without a
 // login). `developers` from createDeveloperCheck.
-export function registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, serverGrowth, feeds, devActions, incidents, plans, applications, news = null, accountPrefs = null, aiFlags = null, logger }) {
+export function registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, serverGrowth, feeds, devActions, incidents, plans, applications, news = null, accountPrefs = null, aiFlags = null, aiPolicies = null, logger }) {
   const health = new BotHealthStore(db);
   const errorGroups = new ErrorGroupStore(db);
   const ownerNames = new Map();
@@ -406,6 +406,7 @@ export function registerDeveloperRoutes(app, { db, discord, guildSettings, devel
       pendingRequests: applications ? applications.pending().length : 0,
       // Times an AI assistant safeguard stepped in that nobody has reviewed yet (ai/flagStore.js).
       aiFlags: aiFlags ? aiFlags.counts().open : 0,
+      aiPolicies: aiPolicies ? aiPolicies.pending() : 0,
       // Rabble news: who asked for DMs, what is on the site, the latest posts (news/newsStore.js).
       news: news
         ? {
@@ -585,6 +586,36 @@ export function registerDeveloperRoutes(app, { db, discord, guildSettings, devel
       return reply.code(404).send({ error: "not-found" });
     }
     return { reviewed: aiFlags.review(Number(request.params.id), session.userId), counts: aiFlags.counts() };
+  });
+
+  // A server's own Terms and Privacy Policy, sent in for a developer to
+  // read (ai/policyReviews.js). Until one approves them, that server's AI
+  // assistant keeps personal details out and pings no person.
+  app.get("/api/dev/ai-policies", devLimit, async (request, reply) => {
+    const session = await requireDeveloper(request, reply);
+    if (!session || !aiPolicies) {
+      return session ? reply.code(404).send({ error: "not-found" }) : reply;
+    }
+    const names = new Map(health.guilds().map((row) => [row.id, row.name]));
+    reply.header("Cache-Control", "no-store");
+    return { pending: aiPolicies.pending(), reviews: aiPolicies.list().map((review) => ({ ...review, guildName: names.get(review.guildId) ?? null })) };
+  });
+
+  app.post("/api/dev/ai-policies/:guild/review", devLimit, async (request, reply) => {
+    const session = await requireDeveloper(request, reply);
+    if (!session || !aiPolicies) {
+      return session ? reply.code(404).send({ error: "not-found" }) : reply;
+    }
+    const approve = request.body?.approve;
+    if (typeof approve !== "boolean" || !/^\d{17,20}$/.test(request.params.guild)) {
+      return reply.code(400).send({ error: "bad-decision" });
+    }
+    const review = aiPolicies.review(request.params.guild, approve, session.userId, typeof request.body?.note === "string" ? request.body.note : "");
+    if (!review) {
+      return reply.code(404).send({ error: "not-found" });
+    }
+    logger.info("Developer reviewed a server's policies", { userId: session.userId, guildId: review.guildId, approve });
+    return { review, pending: aiPolicies.pending() };
   });
 
   app.get("/api/dev/actions", devLimit, async (request, reply) => {
