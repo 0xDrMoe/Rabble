@@ -2411,6 +2411,12 @@
   "myDataHowNoContact": "Pour protéger les données de tout le monde, je n'affiche ni ne supprime de données personnelles avec des commandes. Pour obtenir une copie de ce que Rabble garde sur toi, ou pour le faire supprimer, écris au contact indiqué dans la Politique de confidentialité en indiquant ton identifiant Discord : `{id}`.",
   "myDataWhen": "Nous répondons sous 30 jours et pouvons d'abord te demander de confirmer que le compte est le tien. Une suppression est retenue {days} jours au cas où ce serait une erreur ; ensuite, elle est définitive.",
   "myDataPrivacy": "Politique de confidentialité : {url}",
+  "myDataMessageCopyOn": "Vos messages : sur les serveurs qui journalisent les messages supprimés et modifiés, Rabble garde une copie de chaque nouveau message pendant 7 jours au plus, pour que le journal puisse l'afficher. Utilisez le bouton ci-dessous si vous ne voulez pas que des copies de vos messages soient gardées, sur aucun serveur. Cela empêche aussi les autres de faire des citations de vous.",
+  "myDataMessageCopyOff": "Vos messages : vous avez demandé à Rabble de ne pas garder de copies de vos messages. Le journal du serveur ne garde aucune copie de ce que vous envoyez, sur aucun serveur, et personne ne peut faire de citation de vous. Utilisez le bouton ci-dessous pour changer cela.",
+  "messageCopyTurnOn": "Ne pas garder mes messages",
+  "messageCopyTurnOff": "Garder des copies de mes messages",
+  "messageCopyNowOff": "🙈 C'est fait. Désormais, Rabble ne garde aucune copie de vos messages pour les journaux, sur aucun serveur, et personne ne peut faire de citation de vous. Les copies déjà gardées disparaissent d'elles-mêmes sous 7 jours. L'équipe peut encore voir un message que vous supprimez peu après l'avoir envoyé, et les tickets que vous ouvrez restent enregistrés pour le serveur.",
+  "messageCopyNowOn": "👁️ C'est fait. Les serveurs qui journalisent les messages supprimés et modifiés peuvent de nouveau garder une copie de vos nouveaux messages, pendant 7 jours au plus. Les citations de vous restent bloquées jusqu'à ce que vous utilisiez `/quote opt-in`.",
 
   "giveawayAccountAgeOption": "Seuls les comptes d'au moins ce nombre de jours peuvent participer.",
   "giveawayServerAgeOption": "Seuls les membres ici depuis au moins ce nombre de jours.",

@@ -3743,6 +3743,7 @@ export const COMMAND_PARTS = [
         usages: [{ usage: "/mydata", what: "Shows where to email, with your Discord user ID ready to paste. It doesn't show or delete any data itself.", options: [] }],
         example: ["/mydata"],
         tips: [
+          "The **Don't keep my messages** button under it stops the server log from keeping a copy of your new messages, on every server, and stops quotes of you. Press it again to undo.",
           "We answer within 30 days. A deletion is held for 14 days, then it is permanent.",
           "Moderation cases, tickets and payment records can stay after a deletion; the **Privacy Policy** says which and why.",
           "The button turns **Rabble news** by DM on or off for you. It is off unless you turn it on.",

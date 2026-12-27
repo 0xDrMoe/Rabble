@@ -40,6 +40,7 @@ import { EventStore } from "./events/eventStore.js";
 import { createInteractionHandler } from "./interactionHandler.js";
 import { createInstallNudge } from "./guilds/installNudge.js";
 import { AccountPrefStore } from "./members/accountPrefs.js";
+import { createMessageOptOut } from "./members/messageOptOut.js";
 import { createNewsSender } from "./news/newsSender.js";
 import { NewsStore } from "./news/newsStore.js";
 import { createAntiNuke } from "./raid/antiNuke.js";
@@ -465,7 +466,12 @@ async function start() {
   const inviteTracker = createInviteTracker({ logger, wants: (guild) => serverLog.tracksInvites(guild) || inviteTrackingOn(guildSettings, guild.id) });
   // Recent messages on disk, so deletions after a restart still show their text.
   const messageStore = new MessageStore(db, { onError: (error) => logger.warn("Couldn't save recent messages", { error }) });
-  serverLog = createServerLog({ poster, botDeletions, guildSettings, altHints, auditTrail, inviteTracker, messageStore });
+  // Per-account choices: Rabble news by DM, the weekly "Add to a server" note,
+  // and "Don't keep my messages" (/mydata): no copy for the server log, no quotes.
+  const accountPrefs = new AccountPrefStore(db);
+  const quoteStore = new QuoteStore(db);
+  const messageOptOut = createMessageOptOut({ prefs: accountPrefs, quoteStore });
+  serverLog = createServerLog({ poster, botDeletions, guildSettings, altHints, auditTrail, inviteTracker, messageStore, messageOptOut });
   let keptMessagesPurge;
   const storeSafely = (what, work) => {
     try {
@@ -589,7 +595,7 @@ async function start() {
   // The starboard (/starboard): messages with enough stars are reposted.
   const starboard = createStarboard({ guildSettings, store: new StarboardStore(db), logger, forcedLanguage, botDeletions });
   // The quote book (/quote, the Make it a quote app, the quote reaction).
-  const quotes = createQuotes({ guildSettings, store: new QuoteStore(db), logger, forcedLanguage });
+  const quotes = createQuotes({ guildSettings, store: quoteStore, logger, forcedLanguage });
 
   const leveling = createLeveling({ guildSettings, store: levels, logger, forcedLanguage });
   // The music player (/play, /radio, /music). Nothing is saved; a restart ends every session.
@@ -611,8 +617,6 @@ async function start() {
   const developers = isCustom
     ? null
     : createDeveloperCheck({ discord: { application: () => client.rest.get(Routes.currentApplication()) }, developerIds: config.developerIds, logger });
-  // Per-account choices: Rabble news by DM, and the weekly "Add to a server" note.
-  const accountPrefs = new AccountPrefStore(db);
   const commands = createCommands({
     logger,
     // Anti-nuke also counts roles deleted with /role delete.
@@ -666,6 +670,7 @@ async function start() {
     dehoist,
     legalContact: process.env.LEGAL_CONTACT?.trim() || DEFAULT_LEGAL_CONTACT,
     accountPrefs,
+    messageOptOut,
     timeZones: new TimeZoneStore(db),
     remapChannel: createChannelRemap({ database: db, guildSettings }),
     colors,

@@ -17,6 +17,18 @@
 
 export const CHANGELOG = [
   {
+    version: "3.91.0",
+    date: "2026-12-27",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "Don't keep my messages: a new button under /mydata. Press it and server logs keep no copy of your new messages, on any server, and nobody can make a quote of you. Press it again to undo.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.90.0",
     date: "2026-12-27",
     changes: [

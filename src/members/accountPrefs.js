@@ -4,10 +4,13 @@
 //     dashboard's account menu, /mydata, or the button on the "Add Rabble to
 //     a server" note). Only people who turned it on are ever sent news
 //     (news/newsSender.js), and every news DM has a button to turn it off.
+//   - No copy of their messages. Off until the person turns it on under
+//     /mydata (members/messageOptOut.js): the server log then keeps no copy
+//     of their new messages (logs/serverLog.js), on every server.
 //   - When they were last shown the "Add Rabble to a server" note
 //     (guilds/installNudge.js), so it shows at most once a week.
 //
-// A privacy request deletes both (members/personalData.js).
+// A privacy request deletes all of it (members/personalData.js).
 
 import { openDatabase } from "../storage/database.js";
 
@@ -27,6 +30,10 @@ export class AccountPrefStore {
         INSERT INTO account_prefs (user_id, add_nudge_at) VALUES (?1, ?2)
         ON CONFLICT (user_id) DO UPDATE SET add_nudge_at = excluded.add_nudge_at
         WHERE account_prefs.add_nudge_at IS NULL OR account_prefs.add_nudge_at <= ?3`),
+      noCopy: db.prepare("SELECT no_message_copy FROM account_prefs WHERE user_id = ?"),
+      setNoCopy: db.prepare(`
+        INSERT INTO account_prefs (user_id, no_message_copy, no_message_copy_at) VALUES (?1, ?2, ?3)
+        ON CONFLICT (user_id) DO UPDATE SET no_message_copy = excluded.no_message_copy, no_message_copy_at = excluded.no_message_copy_at`),
       count: db.prepare("SELECT COUNT(*) AS total FROM account_prefs WHERE news_dm = 1"),
       page: db.prepare("SELECT user_id FROM account_prefs WHERE news_dm = 1 AND user_id > ? ORDER BY user_id LIMIT ?"),
     };
@@ -39,6 +46,16 @@ export class AccountPrefStore {
 
   setNews(userId, on) {
     this.#statements.setNews.run(userId, on ? 1 : 0, this.now());
+    return Boolean(on);
+  }
+
+  // Whether this person asked that no copy of their messages is kept.
+  noMessageCopy(userId) {
+    return this.#statements.noCopy.get(userId)?.no_message_copy === 1;
+  }
+
+  setNoMessageCopy(userId, on) {
+    this.#statements.setNoCopy.run(userId, on ? 1 : 0, this.now());
     return Boolean(on);
   }
 
@@ -61,4 +78,4 @@ export class AccountPrefStore {
 }
 
 // A store that remembers nothing (tests and commands built without one).
-export const noAccountPrefs = Object.freeze({ newsOn: () => false, setNews: (userId, on) => Boolean(on), takeNudge: () => false, newsCount: () => 0, newsPage: () => [] });
+export const noAccountPrefs = Object.freeze({ newsOn: () => false, setNews: (userId, on) => Boolean(on), noMessageCopy: () => false, setNoMessageCopy: (userId, on) => Boolean(on), takeNudge: () => false, newsCount: () => 0, newsPage: () => [] });

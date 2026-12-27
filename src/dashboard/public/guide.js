@@ -2054,6 +2054,7 @@ const FEATURE_PARTS = [
           "We answer within 30 days and may first ask you to confirm the account is yours.",
           "A deletion is held for 14 days in case it was a mistake, then it is permanent. Some records stay, like the moderation cases a server keeps for its safety and payment records; the **Privacy Policy** lists them.",
           "You can still undo single things yourself where a feature has a command for it, like `/birthday remove`, `/highlight clear`, `/remind cancel`, `/time clear` and `/playlist delete`.",
+          "**Don't keep my messages** is a button under `/mydata`. In servers that log deleted and edited messages, Rabble keeps a copy of each new message for up to 7 days so the log can show it. Press the button and no copy of your new messages is kept, on any server, and nobody can make a quote of you. Copies already kept go on their own within 7 days. Staff can still see a message you delete shortly after sending it, and tickets are still saved for the server. The same button turns it back on.",
           "**Rabble news** is an optional DM, now and then, about new features. It is off unless you turn it on with the button under `/mydata` or in the dashboard's account menu, and the same places turn it off. Every news DM has a stop button too.",
         ],
       },
