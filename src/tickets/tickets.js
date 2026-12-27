@@ -4,7 +4,8 @@
 // Discord has no ticket feature of its own; private threads are the closest
 // thing, and channels are what the big ticket bots use.
 
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder, OverwriteType, PermissionFlagsBits, StringSelectMenuBuilder } from "discord.js";
+import { messageEmbed, MessageColor } from "../messages/embeds.js";
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, OverwriteType, PermissionFlagsBits, StringSelectMenuBuilder } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { moderatorRoleIds } from "../moderation/checks.js";
 import { Setting } from "../settings/guildSettings.js";
@@ -77,7 +78,7 @@ export const MAX_CATEGORY_CHANNELS = 50;
 // How long a closed ticket stays before it's deleted, so people see it close.
 export const CLOSE_DELETE_DELAY_MS = 5_000;
 
-export const TICKET_COLOR = 0x5865f2;
+export const TICKET_COLOR = MessageColor.info;
 
 // The DM asking a member to rate the help they got, 1 to 5 stars.
 export function buildRatingRequest(language, { ticket, serverName }) {
@@ -242,7 +243,7 @@ const categoryName = (category) => `${category.emoji ? `${category.emoji} ` : ""
 // `panelId` puts the panel in the buttons' IDs (none for the main panel).
 export function buildPanelMessage(language, { look: saved, categories = [], color = TICKET_COLOR, panelId = null }) {
   const look = normalizeLook(saved);
-  const embed = new EmbedBuilder()
+  const embed = messageEmbed()
     .setColor(look.color ?? color)
     .setTitle(look.title || translate(language, "ticketPanelDefaultTitle"))
     .setDescription(look.description || translate(language, "ticketPanelDefaultMessage"));
@@ -327,7 +328,7 @@ export function buildTicketWelcome(language, { ticket, staffRoleIds = [], color 
   if (ping && staffMention && !content.includes(staffMention)) {
     content = `${content}\n${staffMention}`;
   }
-  const embed = new EmbedBuilder()
+  const embed = messageEmbed()
     .setColor(color)
     .setTitle(ticket.categoryLabel ?? translate(language, "ticketSubject"))
     .setDescription(ticket.subject.slice(0, 4096))

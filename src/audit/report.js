@@ -9,6 +9,7 @@
 // Rabble's developers only; a server's own staff get the score, the findings
 // and the fixes without it (commands/serverAudit.js).
 
+import { MessageColor } from "../messages/embeds.js";
 import { beside, block, divider, fold, folds, MAX_FOLDS } from "../messages/cards.js";
 import { inventoryMarkdown } from "./inventory.js";
 import { ago } from "./joinChecks.js";
@@ -20,7 +21,7 @@ import { Area, SEVERITIES, SEVERITY_WEIGHT } from "./serverAudit.js";
 
 export const MARK = { critical: "🟥", high: "🟧", medium: "🟨", low: "🟦", info: "⬜" };
 export const LABEL = { critical: "Critical", high: "High", medium: "Medium", low: "Low", info: "Info" };
-const COLOR = { critical: 0xed4245, high: 0xf97316, medium: 0xf59e0b, low: 0x5865f2, info: 0x57f287 };
+const COLOR = { critical: MessageColor.critical, high: MessageColor.high, medium: MessageColor.warning, low: MessageColor.info, info: MessageColor.success };
 // Discord allows one message 4,000 characters of text and 40 parts. The
 // command puts up to 10 parts of buttons and menus under a page and the card
 // is one itself, so a page keeps to these.

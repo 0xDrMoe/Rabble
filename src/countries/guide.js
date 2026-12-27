@@ -4,6 +4,8 @@
 // never configurable, so members' picks always work.
 
 // Discord's embed limits, kept lower where the bot adds its own lines.
+import { MessageColor } from "../messages/embeds.js";
+
 export const GUIDE_LIMITS = Object.freeze({
   title: 256,
   intro: 1000,
@@ -15,7 +17,7 @@ export const GUIDE_LIMITS = Object.freeze({
   notes: 600,
 });
 export const GUIDE_TEXT_PARTS = Object.keys(GUIDE_LIMITS);
-export const DEFAULT_GUIDE_COLOR = 0x5865f2;
+export const DEFAULT_GUIDE_COLOR = MessageColor.info;
 
 export class InvalidGuide extends Error {
   name = "InvalidGuide";

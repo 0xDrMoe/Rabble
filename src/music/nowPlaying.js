@@ -1,12 +1,13 @@
 // The "Now playing" message, its buttons and the queue list.
 
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, StringSelectMenuBuilder } from "discord.js";
+import { messageEmbed, MessageColor } from "../messages/embeds.js";
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder } from "discord.js";
 import { accentColor, brandFooter, withBrandFooter } from "../branding/branding.js";
 import { translate } from "../i18n/i18n.js";
-import { beside, block, buttonRow, card, divider, fold, folds, MAX_LINK_URL, moreMenu, thumbnail } from "../messages/cards.js";
+import { beside, block, buttonRow, card, divider, fold, folds, moreMenu, smallPrint, thumbnail, MAX_LINK_URL } from "../messages/cards.js";
 import { formatTime, SOURCE_NAMES, trackLabel } from "./track.js";
 
-export const MUSIC_COLOR = 0xff5ec4;
+export const MUSIC_COLOR = MessageColor.music;
 export const QUEUE_PAGE_SIZE = 10;
 
 export const MusicButton = Object.freeze({
@@ -107,7 +108,7 @@ export function nowPlayingMessage(state, { language, guildSettings }) {
         : null,
       divider(),
       controls(state, language),
-      `-# ${footer.filter(Boolean).join(" · ")}`,
+      smallPrint(footer),
     ],
   });
 }
@@ -151,7 +152,7 @@ export function queueMessage(state, { language, guildSettings, page = 1 }) {
   const start = (shown - 1) * QUEUE_PAGE_SIZE;
   const lines = state.queue.slice(start, start + QUEUE_PAGE_SIZE).map((track, index) => queueLine(track, start + index + 1));
   const total = state.queue.reduce((sum, track) => sum + (track.durationMs ?? 0), 0);
-  const embed = new EmbedBuilder()
+  const embed = messageEmbed()
     .setColor(accentColor(guildSettings, state.guildId, MUSIC_COLOR))
     .setTitle(text("musicQueueTitle"))
     .setDescription(
@@ -181,7 +182,7 @@ export function queueMessage(state, { language, guildSettings, page = 1 }) {
 export function searchMessage(tracks, { language, guildSettings, guildId, query, session }) {
   const text = (key, values) => translate(language, key, values);
   const length = (track) => (track.live ? "LIVE" : formatTime(track.durationMs ?? NaN));
-  const embed = new EmbedBuilder()
+  const embed = messageEmbed()
     .setColor(accentColor(guildSettings, guildId, MUSIC_COLOR))
     .setTitle(text("musicSearchTitle", { query: query.slice(0, 200) }))
     .setDescription(tracks.map((track, index) => `**${index + 1}.** ${linked(track)} · ${length(track)} · ${SOURCE_NAMES[track.source] ?? "?"}`).join("\n").slice(0, 4000))
@@ -208,7 +209,7 @@ export function lyricsMessage(found, { language, guildSettings, guildId }) {
   const text = (key, values) => translate(language, key, values);
   const body = found.instrumental && !found.lyrics ? text("musicLyricsInstrumental") : found.lyrics;
   const cut = body.length > 4000 ? `${body.slice(0, 3990).replace(/\n[^\n]*$/, "")}\n…` : body;
-  const embed = new EmbedBuilder()
+  const embed = messageEmbed()
     .setColor(accentColor(guildSettings, guildId, MUSIC_COLOR))
     .setAuthor({ name: text("musicLyricsTitle") })
     .setTitle(`${found.artist ? `${found.artist} - ` : ""}${found.title}`.slice(0, 256))
@@ -220,7 +221,7 @@ export function lyricsMessage(found, { language, guildSettings, guildId }) {
 // The song playing, sent to a member's DMs (/music grab).
 export function grabMessage(track, { language, guildName, positionMs }) {
   const text = (key, values) => translate(language, key, values);
-  const embed = new EmbedBuilder()
+  const embed = messageEmbed()
     .setColor(MUSIC_COLOR)
     .setAuthor({ name: text("musicGrabTitle", { server: guildName }) })
     .setTitle(track.title.slice(0, 256))
@@ -247,7 +248,7 @@ export function playlistMessage(playlist, { language, page = 1 }) {
   const start = (shown - 1) * QUEUE_PAGE_SIZE;
   const lines = playlist.tracks.slice(start, start + QUEUE_PAGE_SIZE).map((track, index) => queueLine({ ...track, requestedBy: null }, start + index + 1));
   const total = playlist.tracks.reduce((sum, track) => sum + (track.durationMs ?? 0), 0);
-  const embed = new EmbedBuilder()
+  const embed = messageEmbed()
     .setColor(MUSIC_COLOR)
     .setTitle(text("musicPlaylistTitle", { name: playlist.name }).slice(0, 256))
     .setDescription((lines.length > 0 ? lines.join("\n") : text("musicPlaylistEmpty")).slice(0, 4000))

@@ -15,6 +15,7 @@
 // all), and nothing is ever cut short with "…": answers that don't fit are
 // left out of the embed and every answer goes in an attached response.txt.
 
+import { MessageColor } from "../messages/embeds.js";
 import { pingMentions, pingRoleIds } from "../utils/pingRoles.js";
 
 export const MAX_ANSWERS = 200;
@@ -113,7 +114,7 @@ function responseFile(feed, submission, number, showEmail) {
 // dashboard's Test button: it says so, and still pings the roles so the ping
 // can be checked). Returns { payload, files,
 // allowedRoles }: post with the feed's role allowed to ping, and nothing else.
-export function buildFormPost(feed, submission, { number, color = 0x8b5cf6, test = false }) {
+export function buildFormPost(feed, submission, { number, color = MessageColor.form, test = false }) {
   const showEmail = feed.showEmail && Boolean(submission.email);
   const description = [test ? "**Test response** from the dashboard: made up, nobody filled the form." : `Response **#${number}**`];
   if (showEmail) {

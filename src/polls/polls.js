@@ -5,7 +5,8 @@
 // Shared by /poll (commands/poll.js) and the scheduler that ends polls on
 // time (pollScheduler.js).
 
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, RESTJSONErrorCodes } from "discord.js";
+import { messageEmbed, MessageColor } from "../messages/embeds.js";
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, RESTJSONErrorCodes } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { getDiscordErrorCode } from "../utils/discordErrors.js";
 
@@ -23,8 +24,8 @@ export const KEEP_ENDED_MS = 30 * 24 * 60 * 60 * 1000;
 const BUTTONS_PER_ROW = 5;
 const BAR_LENGTH = 10;
 
-const COLOR_OPEN = 0x5865f2;
-const COLOR_ENDED = 0x95a5a6;
+const COLOR_OPEN = MessageColor.info;
+const COLOR_ENDED = MessageColor.muted;
 
 export const PollState = Object.freeze({ OPEN: "open", ENDED: "ended" });
 
@@ -103,7 +104,7 @@ export function buildPollMessage(poll, { language, tally = new Map(), voters = 0
   }
   details.push(text("pollEmbedVoters", { count: voters }));
 
-  const embed = new EmbedBuilder()
+  const embed = messageEmbed()
     .setColor(open ? COLOR_OPEN : COLOR_ENDED)
     .setTitle(`📊 ${poll.question}`.slice(0, 256))
     .setDescription([lines.join("\n\n"), details.join("\n")].join("\n\n").slice(0, 4096))

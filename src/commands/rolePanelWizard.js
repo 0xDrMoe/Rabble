@@ -18,6 +18,7 @@
 // admin who opened the editor, and expire after 30 idle minutes (or when the
 // bot restarts). Saving checks every role again, as /rolepanel add does.
 
+import { messageEmbed, MessageColor } from "../messages/embeds.js";
 import { replyText } from "../messages/replies.js";
 import { randomBytes } from "node:crypto";
 import {
@@ -26,7 +27,6 @@ import {
   ButtonStyle,
   ChannelSelectMenuBuilder,
   ChannelType,
-  EmbedBuilder,
   LabelBuilder,
   MessageFlags,
   ModalBuilder,
@@ -34,7 +34,7 @@ import {
   RoleSelectMenuBuilder,
   StringSelectMenuBuilder,
   TextInputBuilder,
-  TextInputStyle,
+  TextInputStyle
 } from "discord.js";
 import {
   buildPanelMessage,
@@ -61,7 +61,7 @@ export const SESSION_IDLE_MS = 30 * 60 * 1000;
 const MAX_SESSIONS = 500;
 const PANEL_CHANNEL_TYPES = [ChannelType.GuildText, ChannelType.GuildAnnouncement];
 const POST_PERMISSIONS = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks];
-const SETUP_COLOR = 0x2b2d31;
+const SETUP_COLOR = MessageColor.setup;
 // Discord's limit for a modal title.
 const MAX_MODAL_TITLE = 45;
 
@@ -203,7 +203,7 @@ export function createRolePanelWizard({ guildSettings, logger, forcedLanguage, l
               button("cancel", "rolePanelWizardCloseButton"),
             ),
       );
-      const embed = new EmbedBuilder()
+      const embed = messageEmbed()
         .setColor(SETUP_COLOR)
         .setTitle(text("rolePanelWizardHomeTitle"))
         .setDescription(text(panels.length >= limitOf(guild.id, "rolePanels") ? "rolePanelWizardHomeFull" : "rolePanelWizardHome", limitValues(session.language, guild.id, "rolePanels", { count: panels.length })));
@@ -216,7 +216,7 @@ export function createRolePanelWizard({ guildSettings, logger, forcedLanguage, l
       [entry.emoji, `<@&${entry.roleId}>`, entry.label ? `· "${entry.label}"` : null].filter(Boolean).join(" "),
     );
     const dirty = isDirty(session);
-    const setup = new EmbedBuilder()
+    const setup = messageEmbed()
       .setColor(SETUP_COLOR)
       .setTitle(saved ? text("rolePanelWizardEditTitle", { id: saved.id }) : text("rolePanelWizardNewTitle"))
       .setDescription(
@@ -279,7 +279,7 @@ export function createRolePanelWizard({ guildSettings, logger, forcedLanguage, l
       }
       components = [row(menu), row(back)];
     } else if (session.view === View.DELETE && saved) {
-      embeds.push(new EmbedBuilder().setColor(0xed4245).setDescription(text("rolePanelWizardDeleteConfirm", { title: saved.title })));
+      embeds.push(messageEmbed().setColor(MessageColor.danger).setDescription(text("rolePanelWizardDeleteConfirm", { title: saved.title })));
       // Opened from the start screen's Delete panel: Back goes back there.
       const deleteBack = session.deletingFromHome ? button("vhome", "rolePanelWizardBackButton") : back;
       components = [row(button("confirmdelete", "rolePanelWizardDeleteButton", ButtonStyle.Danger), deleteBack)];

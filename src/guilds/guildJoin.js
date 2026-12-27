@@ -13,7 +13,8 @@
 // outage, so the message only goes out if the bot joined in the last few
 // minutes.
 
-import { ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder, PermissionFlagsBits, PermissionsBitField } from "discord.js";
+import { messageEmbed, MessageColor } from "../messages/embeds.js";
+import { ButtonBuilder, ButtonStyle, ChannelType, PermissionFlagsBits, PermissionsBitField } from "discord.js";
 import { linkCommands } from "../commands/commandMentions.js";
 import { dashboardButtonRow } from "../commands/dashboard.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
@@ -22,7 +23,7 @@ import { INVITE_PERMISSIONS } from "./invite.js";
 
 export const COUNTRY_COMMANDS = ["country", "country-help", "country-staff"];
 export const RECENT_JOIN_MS = 10 * 60 * 1000;
-export const BRAND_COLOR = 0x7c5cff;
+export const BRAND_COLOR = MessageColor.brand;
 
 const NEEDED = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks];
 
@@ -75,7 +76,7 @@ export function introEmbed({ language, dashboardUrl, countriesOff, missing = [] 
   if (countriesOff) {
     lines.push(linkCommands(translate(language, "joinCountriesOff")));
   }
-  return new EmbedBuilder()
+  return messageEmbed()
     .setColor(BRAND_COLOR)
     .setTitle(translate(language, "joinTitle"))
     .setDescription(lines.join("\n\n"));

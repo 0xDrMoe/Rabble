@@ -14,6 +14,7 @@
 // (again to take the vote back). Polls are saved in data/bot.db and closed on
 // time by polls/pollScheduler.js.
 
+import { messageEmbed } from "../messages/embeds.js";
 import { replyText } from "../messages/replies.js";
 import { AttachmentBuilder, ChannelType, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
@@ -199,7 +200,7 @@ export function createPollCommand({ polls, guildSettings, logger, forcedLanguage
       if (shown.length < lines.length) {
         shown.push(text("pollListMore", { count: lines.length - shown.length }));
       }
-      await interaction.reply({ embeds: [{ description: shown.join("\n") }], flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+      await interaction.reply({ embeds: [messageEmbed({ description: shown.join("\n") })], flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
       return result(Status.SUCCESS);
     }
 

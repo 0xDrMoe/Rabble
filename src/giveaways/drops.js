@@ -7,14 +7,15 @@
 // restart. Clicks that race each other are settled in memory (`claiming`)
 // before anything is awaited, so only one person can win.
 
+import { messageEmbed, MessageColor } from "../messages/embeds.js";
 import { Status } from "../logs/actionLog.js";
 import { replyText } from "../messages/replies.js";
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags } from "discord.js";
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } from "discord.js";
 import { translate } from "../i18n/i18n.js";
 
 export const DROP_PREFIX = "gdrop:";
-const COLOR_OPEN = 0xeb459e;
-const COLOR_CLAIMED = 0x80848e;
+const COLOR_OPEN = MessageColor.drop;
+const COLOR_CLAIMED = MessageColor.dropClaimed;
 
 export const dropButtonId = (hostId, roleId) => `${DROP_PREFIX}${hostId}:${roleId ?? "0"}`;
 
@@ -34,7 +35,7 @@ export function buildDropMessage({ prize, hostId, roleId = null, winnerId = null
     lines.push(text("giveawayEmbedRole", { role: `<@&${roleId}>` }));
   }
   lines.push(text("giveawayEmbedHost", { host: `<@${hostId}>` }));
-  const embed = new EmbedBuilder()
+  const embed = messageEmbed()
     .setColor(winnerId ? COLOR_CLAIMED : COLOR_OPEN)
     .setTitle(`🎁 ${prize}`.slice(0, 256))
     .setDescription(lines.join("\n"))

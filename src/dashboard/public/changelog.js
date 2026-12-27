@@ -17,6 +17,20 @@
 
 export const CHANGELOG = [
   {
+    version: "3.83.0",
+    date: "2026-12-27",
+    changes: [
+      {
+        title: "Changed",
+        items: [
+          "**Embeds, cards and notices**: every embed, card and notice the bot posts is now built from one shared template each, with one set of colours, so they look and read the same in every feature.",
+          "**Notices**: messages the bot posts by itself in a channel or sends by DM only ever ping the person they are for.",
+          "**Long text**: an embed with too much text is shortened to fit instead of not being sent.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.82.0",
     date: "2026-12-27",
     changes: [

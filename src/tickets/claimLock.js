@@ -18,6 +18,7 @@
 // opened the ticket may accept. Closes the bot makes itself (auto-close, a
 // deleted or archived thread) aren't limited.
 
+import { notice as noticeMessage } from "../messages/notices.js";
 import { PermissionFlagsBits } from "discord.js";
 
 export const MAX_SUB_REPS = 10;
@@ -74,7 +75,7 @@ export function createClaimLock({ logger, now = Date.now, sleep }) {
       told.delete(told.keys().next().value);
     }
     try {
-      const sent = await message.channel.send({ content: notice, allowedMentions: { users: [message.author.id] } });
+      const sent = await message.channel.send(noticeMessage(notice, { users: [message.author.id] }));
       await sleep(LOCK_NOTICE_MS);
       await sent?.delete?.();
     } catch (error) {

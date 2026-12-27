@@ -11,7 +11,8 @@
 //   @everyone can see, and messages from age-restricted channels only go on an
 //   age-restricted starboard, so the starboard can't leak them.
 
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, PermissionFlagsBits } from "discord.js";
+import { messageEmbed, MessageColor } from "../messages/embeds.js";
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionFlagsBits } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { Setting } from "../settings/guildSettings.js";
 import { RESTJSONErrorCodes } from "discord.js";
@@ -23,7 +24,7 @@ export const DEFAULT_THRESHOLD = 3;
 export const MIN_THRESHOLD = 1;
 export const MAX_THRESHOLD = 50;
 export const DEFAULT_EMOJI = "⭐";
-const COLOR = 0xf1c40f;
+const COLOR = MessageColor.starboard;
 // Above this many reactions the count is used as is, without checking who reacted.
 const MAX_USERS_CHECKED = 100;
 
@@ -78,7 +79,7 @@ export function buildStarboardPost(message, { stars, emoji, language }) {
   const image = attachments.find(isImage);
   const others = attachments.filter((attachment) => attachment !== image);
   const author = message.author;
-  const embed = new EmbedBuilder()
+  const embed = messageEmbed()
     .setColor(COLOR)
     .setAuthor({
       name: (message.member?.displayName ?? author?.globalName ?? author?.username ?? "?").slice(0, 256),

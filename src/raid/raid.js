@@ -10,6 +10,7 @@
 // their own, kicking the accounts of a join raid, and one command that locks
 // every public channel.
 
+import { postNotice } from "../messages/notices.js";
 import { LogColor } from "../logs/logTemplate.js";
 import { ChannelType, PermissionFlagsBits } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
@@ -267,7 +268,7 @@ export function createLockdowns({ guildSettings, modLog = noModLog, raidStore = 
       return;
     }
     const language = pickLanguage(guild.preferredLocale, forcedLanguage);
-    await channel.send({ content: translate(language, key), allowedMentions: { parse: [] } }).catch(() => {});
+    await postNotice(channel, translate(language, key));
   }
 
   const logEntry = (guild, moderator, summary, lines, color) =>

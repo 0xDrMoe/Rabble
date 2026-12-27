@@ -12,6 +12,7 @@
 // MUSIC_MAX_PLAYERS caps how many servers can play at once (25 by default),
 // so a small VPS isn't overrun.
 
+import { postNotice } from "../messages/notices.js";
 import {
   AudioPlayerStatus,
   createAudioPlayer,
@@ -388,7 +389,7 @@ export function createMusic({
       if (!this.textChannel || !canPost(this.textChannel)) {
         return null;
       }
-      return this.textChannel.send({ content, allowedMentions: { parse: [] } }).catch(() => null);
+      return postNotice(this.textChannel, content);
     }
 
     async #announce() {

@@ -16,8 +16,9 @@
 //
 // /levels needs Manage Server. Members earn XP by chatting (leveling/leveling.js).
 
+import { messageEmbed, MessageColor } from "../messages/embeds.js";
 import { replyText } from "../messages/replies.js";
-import { AttachmentBuilder, ChannelType, EmbedBuilder, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
+import { AttachmentBuilder, ChannelType, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
 import { limitValues, planOf, refusesMore, supporterBadgeOf } from "../plans/plans.js";
 import { voterBadgeOf } from "../stats/votes.js";
@@ -47,7 +48,7 @@ import { hexColor, renderRankCard } from "../images/cards.js";
 
 const LEADERBOARD_PAGE = 10;
 const PROGRESS_BAR_LENGTH = 12;
-const LEVEL_COLOR = 0xfaa61a;
+const LEVEL_COLOR = MessageColor.levels;
 // Roles never handed out as rewards: Administrator and Manage Server.
 
 function withDescription(builder, key) {
@@ -251,7 +252,7 @@ export function createLevelCommands({ levels, leveling, guildSettings, forcedLan
       }
     }
 
-    const embed = new EmbedBuilder()
+    const embed = messageEmbed()
       .setColor(accentColor(guildSettings, interaction.guildId, LEVEL_COLOR))
       .setAuthor({ name: member?.displayName ?? user.username, iconURL: user.displayAvatarURL?.() })
       .setDescription(progressBar(current, needed))
@@ -310,7 +311,7 @@ export function createLevelCommands({ levels, leveling, guildSettings, forcedLan
     });
     const myRank = since === undefined ? levels.rank(interaction.guildId, interaction.user.id) : levels.rankSince(interaction.guildId, interaction.user.id, since);
     const footer = text("leaderboardFooter", { page, pages }) + (myRank ? ` · ${text("leaderboardYou", { rank: number(myRank) })}` : "");
-    const embed = new EmbedBuilder()
+    const embed = messageEmbed()
       .setColor(accentColor(guildSettings, interaction.guildId, LEVEL_COLOR))
       .setTitle(text(since === undefined ? "leaderboardTitle" : `leaderboardTitle_${period}`, { server: interaction.guild.name }))
       .setDescription(lines.join("\n"))
