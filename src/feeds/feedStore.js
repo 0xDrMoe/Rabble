@@ -59,6 +59,8 @@ const toFeed = (row) =>
         lastError: row.last_error ?? null,
         failures: row.failures,
         livePost: parseLivePost(row.live_post),
+        // How its live alert looks (feeds/liveCard.js LiveMode).
+        liveMode: row.live_mode ?? "card",
       }
     : undefined;
 
@@ -70,8 +72,8 @@ export class FeedStore {
     this.#db = typeof database === "string" ? openDatabase(database) : database;
     this.#statements = {
       insert: this.#db.prepare(`
-        INSERT INTO feeds (guild_id, kind, source, url, name, channel_id, role_id, role_ids, message, seen, created_by, created_at, checked_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`),
+        INSERT INTO feeds (guild_id, kind, source, url, name, channel_id, role_id, role_ids, message, seen, created_by, created_at, checked_at, live_mode)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`),
       get: this.#db.prepare("SELECT * FROM feeds WHERE id = ?"),
       list: this.#db.prepare("SELECT * FROM feeds WHERE guild_id = ? ORDER BY id"),
       count: this.#db.prepare("SELECT COUNT(*) AS total FROM feeds WHERE guild_id = ?"),
@@ -93,7 +95,7 @@ export class FeedStore {
       byKind: this.#db.prepare("SELECT * FROM feeds WHERE kind = ? ORDER BY id"),
       checked: this.#db.prepare("UPDATE feeds SET seen = ?, checked_at = ?, posted_at = COALESCE(?, posted_at), last_error = NULL, failures = 0 WHERE id = ?"),
       failed: this.#db.prepare("UPDATE feeds SET checked_at = ?, last_error = ?, failures = failures + 1 WHERE id = ?"),
-      update: this.#db.prepare("UPDATE feeds SET channel_id = ?, role_id = ?, role_ids = ?, message = ? WHERE guild_id = ? AND id = ? RETURNING *"),
+      update: this.#db.prepare("UPDATE feeds SET channel_id = ?, role_id = ?, role_ids = ?, message = ?, live_mode = COALESCE(?, live_mode) WHERE guild_id = ? AND id = ? RETURNING *"),
       livePost: this.#db.prepare("UPDATE feeds SET live_post = ? WHERE id = ?"),
       delete: this.#db.prepare("DELETE FROM feeds WHERE guild_id = ? AND id = ?"),
       deleteGuild: this.#db.prepare("DELETE FROM feeds WHERE guild_id = ?"),
@@ -101,10 +103,10 @@ export class FeedStore {
   }
 
   // `roleIds` (or the older `roleId`): the roles each post pings.
-  add({ guildId, kind, source, url, name, channelId, roleIds, roleId, message = null, seen = [], createdBy, createdAt = Date.now() }) {
+  add({ guildId, kind, source, url, name, channelId, roleIds, roleId, message = null, liveMode = "card", seen = [], createdBy, createdAt = Date.now() }) {
     const roles = pingRoleIds({ roleIds, roleId });
     return toFeed(
-      this.#statements.insert.get(guildId, kind, source, url, name, channelId, roles[0] ?? null, roleColumn(roles), message, JSON.stringify(seen.slice(0, SEEN_KEEP)), createdBy, createdAt, createdAt),
+      this.#statements.insert.get(guildId, kind, source, url, name, channelId, roles[0] ?? null, roleColumn(roles), message, JSON.stringify(seen.slice(0, SEEN_KEEP)), createdBy, createdAt, createdAt, liveMode),
     );
   }
 
@@ -157,9 +159,10 @@ export class FeedStore {
 
   // Changes where a feed posts, who it pings and what it says. What it
   // follows stays: that's a new feed. Returns the feed, or undefined.
-  update(guildId, id, { channelId, roleIds, roleId, message = null }) {
+  // `liveMode` left out keeps the one it has.
+  update(guildId, id, { channelId, roleIds, roleId, message = null, liveMode = null }) {
     const roles = pingRoleIds({ roleIds, roleId });
-    return toFeed(this.#statements.update.get(channelId, roles[0] ?? null, roleColumn(roles), message, guildId, id));
+    return toFeed(this.#statements.update.get(channelId, roles[0] ?? null, roleColumn(roles), message, liveMode, guildId, id));
   }
 
   delete(guildId, id) {

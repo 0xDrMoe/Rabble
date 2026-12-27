@@ -2006,6 +2006,10 @@ describe("dashboard", () => {
     expect((await edit(1, { roleId: GUILD_ID })).json().feed.roleId).toBe(GUILD_ID);
     discord.guild.mockImplementation(base);
     expect((await edit(1, { message: "Live: {title}" })).json().feed).toMatchObject({ roleId: GUILD_ID, message: "Live: {title}" });
+    // How its live alert looks: one of three, kept when left out.
+    expect((await edit(1, { liveMode: "loud" })).statusCode).toBe(400);
+    expect((await edit(1, { liveMode: "delete" })).json().feed.liveMode).toBe("delete");
+    expect((await edit(1, { message: "Live: {title}" })).json().feed.liveMode).toBe("delete");
     // Several roles: a manager who can't ping @everyone may keep it and add another, not add it anew.
     expect((await edit(1, { roleIds: [GUILD_ID, ROLE_ID] })).json().feed).toMatchObject({ roleIds: [ROLE_ID, GUILD_ID], roleId: ROLE_ID });
     expect((await edit(1, { roleIds: [ROLE_ID] })).json().feed.roleIds).toEqual([ROLE_ID]);

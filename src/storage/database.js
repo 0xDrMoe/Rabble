@@ -1608,6 +1608,12 @@ const MIGRATIONS = [
     PRIMARY KEY (guild_id, kind, value)
   ) WITHOUT ROWID;
   `,
+  // 96: how a feed's live alert looks (feeds/liveCard.js LiveMode): "card"
+  // (a card that says when the stream ended), "delete" (a card, and the alert
+  // is deleted when the stream ends) or "plain" (text only, never touched).
+  (db) => {
+    addColumns(db, "feeds", { live_mode: "TEXT NOT NULL DEFAULT 'card'" });
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
