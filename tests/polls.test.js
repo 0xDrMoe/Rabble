@@ -458,7 +458,7 @@ describe("poll data", () => {
     expect(polls.countVoters(poll.id)).toBe(0);
   });
 
-  it("lists a member's votes in /mydata and deletes them", () => {
+  it("deletes a member's votes for a privacy request", () => {
     const db = openDatabase();
     const polls = new PollStore(db);
     const poll = polls.create({ guildId: GUILD_ID, channelId: CHANNEL_ID, authorId: AUTHOR_ID, question: "Q", options: ["A", "B"], maxChoices: 2, createdAt: 1 });

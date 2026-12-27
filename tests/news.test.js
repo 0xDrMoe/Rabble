@@ -44,7 +44,7 @@ describe("account choices", () => {
     expect(prefs.takeNudge(A, 1000)).toBe(false);
   });
 
-  it("/mydata lists the news choice and deletes it with everything else", () => {
+  it("a privacy deletion forgets the news choice with everything else", () => {
     const prefs = new AccountPrefStore(db);
     const data = createPersonalData({ database: db });
     prefs.setNews(A, true);
@@ -81,7 +81,7 @@ describe("the Rabble news buttons", () => {
     expect(await run()).toEqual(["news:on"]);
     prefs.setNews(A, true);
     expect(await run()).toEqual(["news:off"]);
-    expect(Object.keys(command.componentPrefixes)).toEqual(["mydata:", "news:"]);
+    expect(Object.keys(command.componentPrefixes)).toEqual(["news:"]);
     expect(newsButton(true, "en").toJSON().style).toBe(ButtonStyle.Secondary);
   });
 });

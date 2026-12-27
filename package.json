@@ -1,6 +1,6 @@
 {
   "name": "rabble-bot",
-  "version": "3.76.0",
+  "version": "3.77.0",
   "private": true,
   "description": "Rabble, the all-in-one Discord bot by Cedar Tech Solutions.",
   "license": "UNLICENSED",
@@ -17,6 +17,7 @@
     "music:check": "node --env-file-if-exists=.env tools/musicCheck.js",
     "setup:server": "node --env-file-if-exists=.env tools/setupServer.js",
     "deploy": "node tools/deploy.js",
+    "privacy": "node tools/privacy.js",
     "test": "vitest run",
     "test:watch": "vitest"
   },

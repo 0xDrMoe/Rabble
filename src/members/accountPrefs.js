@@ -7,7 +7,7 @@
 //   - When they were last shown the "Add Rabble to a server" note
 //     (guilds/installNudge.js), so it shows at most once a week.
 //
-// /mydata lists and deletes both (members/personalData.js).
+// A privacy request deletes both (members/personalData.js).
 
 import { openDatabase } from "../storage/database.js";
 
