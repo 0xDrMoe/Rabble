@@ -9740,9 +9740,23 @@ details[open] > summary .changelog-titles {
 }
 
 .topnav-links {
+  /* One row that is allowed to wrap but only shows its first line: on a
+     tablet or a small laptop the links that do not fit drop off the end
+     instead of squeezing the buttons and the account menu off the screen. */
   display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 2px;
+  gap: 0 2px;
+  min-width: 0;
+  height: 34px;
+  overflow: hidden;
+}
+
+.topnav > :not(.topnav-links),
+.topbar-right,
+.topbar .brand {
+  flex-shrink: 0;
 }
 
 .topnav-links .link-button {
@@ -10096,6 +10110,11 @@ details[open] > summary .changelog-titles {
 .hero {
   padding: 26px 28px;
   gap: 20px;
+}
+
+/* Not the overview banner: it is painted in the server's own gradient
+   (.banner-N) and its text is white, so this pale wash would hide the title. */
+.hero:not(.hero-banner) {
   background: linear-gradient(120deg, color-mix(in srgb, var(--tone, var(--accent)) 15%, var(--surface)) 0%, color-mix(in srgb, var(--tone, var(--accent)) 3%, var(--surface)) 55%, var(--surface) 80%);
 }
 
@@ -16279,4 +16298,123 @@ dialog.quick-setup {
   cursor: pointer;
   font-weight: 600;
   padding: 4px 0;
+}
+
+/* --- Every screen size ------------------------------------------------------------
+   Rules for how the site is held and pointed at, not for one page.
+
+   Touch screens (phones, tablets, and anything else whose main pointer is a
+   finger): controls are at least 44px tall, the size Apple and Google ask for,
+   and text boxes use 16px text, because iOS Safari zooms the whole page in when
+   a smaller box is tapped. A mouse keeps the compact sizes. */
+@media (pointer: coarse) {
+  button,
+  .button,
+  .small,
+  summary,
+  .nav-link,
+  .nav-group-toggle,
+  .guide-nav-link,
+  .guide-nav-part,
+  .guide-nav-toggle,
+  .topnav-links .link-button {
+    min-height: 44px;
+  }
+
+  .topnav-links {
+    height: 44px;
+  }
+
+  select,
+  input,
+  textarea {
+    min-height: 44px;
+    font-size: max(16px, 1rem);
+  }
+
+  input[type="checkbox"],
+  input[type="radio"],
+  input[type="range"],
+  input[type="color"] {
+    min-height: 0;
+  }
+
+  /* Icon-only buttons and links that stand alone get a full square to hit. */
+  .brand,
+  .pin-page,
+  .layout-edit,
+  .plan-hint,
+  .landing-feature-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .brand,
+  .pin-page,
+  .guide-nav-toggle {
+    min-width: 44px;
+  }
+
+  /* Filter chips sit in tight rows, so they stop a little short of 44px. */
+  .legend-chip,
+  .chip-link,
+  .meter-row {
+    min-height: 40px;
+  }
+
+  .swatch {
+    width: 44px;
+    height: 44px;
+  }
+
+  /* Still a list item, so the open/close arrow stays; this centres the text. */
+  summary {
+    align-content: center;
+  }
+}
+
+/* The tilted glow behind the home page's chat window pokes past the screen
+   edge on tablets and small laptops (about 1100 to 1240px wide), which let the
+   whole page slide sideways. Clip it at the edge of the screen; clip, unlike
+   hidden, keeps sticky headers and vertical overflow working. */
+.main:has(> .landing) {
+  overflow-x: clip;
+}
+
+/* Page headers: on a tablet or a small laptop the buttons beside the title
+   used to squeeze it into a column a few letters wide. The title keeps a
+   readable width and the buttons move to a line of their own when they do not
+   fit beside it. Phones already stack them (the 600px rule above). */
+@media (min-width: 601px) {
+  .hero {
+    flex-wrap: wrap;
+  }
+
+  .hero-text {
+    flex: 1 1 320px;
+  }
+
+  .hero-extra {
+    max-width: 100%;
+  }
+}
+
+/* The smallest labels were under 11px, which is hard to read on a phone held
+   at arm's length and on dense laptop screens. */
+.nav-count,
+.plan-free-chip,
+.pro-badge,
+.compare-note,
+kbd {
+  font-size: 0.76rem;
+}
+
+/* A phone on its side is very short: stop the page header from taking half
+   the screen. */
+@media (max-height: 480px) and (orientation: landscape) {
+  .hero {
+    padding-block: 14px;
+    margin-bottom: 14px;
+  }
 }

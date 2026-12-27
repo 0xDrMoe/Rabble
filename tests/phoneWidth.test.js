@@ -24,3 +24,38 @@ describe("wide tables on phones", () => {
     expect(rule(selector)).toMatch(/position:\s*relative/);
   });
 });
+
+// Rules that hold at every screen size (the "Every screen size" block at the
+// end of style.css).
+describe("every screen size", () => {
+  const touch = css.slice(css.indexOf("@media (pointer: coarse)"));
+
+  it("gives touch screens finger-sized controls", () => {
+    expect(touch).toMatch(/button,\s*\.button,[^{]*\{\s*min-height:\s*44px/);
+  });
+
+  it("uses 16px text in boxes on touch screens, so iOS Safari does not zoom in on focus", () => {
+    expect(touch).toMatch(/select,\s*input,\s*textarea \{[^}]*font-size:\s*max\(16px, 1rem\)/);
+  });
+
+  it("keeps the overview banner's own gradient under its white title", () => {
+    // A plain .hero background declared after .banner-N would paint over it.
+    const later = css.slice(css.indexOf(".banner-7 {"));
+    expect(later).not.toMatch(/\n\.hero \{[^}]*background/);
+    expect(rule(".hero:not(.hero-banner)")).toContain("background");
+  });
+
+  it("drops top bar links that do not fit instead of pushing the account menu off screen", () => {
+    expect(rule(".topnav-links")).toMatch(/flex-wrap:\s*wrap/);
+    expect(rule(".topnav-links")).toMatch(/overflow:\s*hidden/);
+  });
+
+  it("clips the home page's decorative glow at the screen edge", () => {
+    expect(rule(".main:has(> .landing)")).toMatch(/overflow-x:\s*clip/);
+  });
+
+  it("lets page header buttons wrap under the title on tablets", () => {
+    const block = css.slice(css.indexOf("@media (min-width: 601px) {\n  .hero {"));
+    expect(block.slice(0, 200)).toMatch(/flex-wrap:\s*wrap/);
+  });
+});
