@@ -61,6 +61,24 @@ describe("server log", () => {
     expect(embed.description).toContain("hello");
   });
 
+  it("keeps no copy of a message whose author asked for none, but still keeps bots'", () => {
+    const messageStore = { remember: vi.fn(), recall: () => null };
+    const quiet = new Set();
+    const keeper = createServerLog({
+      poster: createLogChannelPoster({ guildSettings: settings, logger: fakeLogger() }),
+      botDeletions,
+      guildSettings: settings,
+      messageStore,
+      messageOptOut: { isOn: (userId) => quiet.has(userId) },
+    });
+    keeper.messageCreated(fakeMessage({ guild }));
+    expect(messageStore.remember).toHaveBeenCalledTimes(1);
+    quiet.add(author.id);
+    keeper.messageCreated(fakeMessage({ guild }));
+    keeper.messageEdited(fakeMessage({ guild }), fakeMessage({ guild, content: "changed" }));
+    expect(messageStore.remember).toHaveBeenCalledTimes(1);
+  });
+
   it("posts an event in its own channel when it has one, even without a server-log channel", async () => {
     const joinChannel = { isTextBased: () => true, permissionsFor: () => ({ has: () => true }), send: vi.fn(async () => ({})) };
     guild.channels.cache.set(CHANNEL_ID, joinChannel);

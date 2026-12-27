@@ -1724,7 +1724,12 @@ const MIGRATIONS = [
     sold        INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (guild_id, id)
   );
-  `,
+  `,  // 101: a person's choice that Rabble keeps no copy of their new messages for
+  // the server log (members/accountPrefs.js, /mydata). Their account's choice,
+  // on every server.
+  (db) => {
+    addColumns(db, "account_prefs", { no_message_copy: "INTEGER NOT NULL DEFAULT 0", no_message_copy_at: "INTEGER" });
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

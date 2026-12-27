@@ -2411,6 +2411,12 @@
   "myDataHowNoContact": "Damit alle Daten sicher bleiben, zeige oder lösche ich persönliche Daten nicht per Befehl. Für eine Kopie dessen, was Rabble über dich speichert, oder um es löschen zu lassen, schreibe an den Kontakt in der Datenschutzerklärung und nenne deine Discord-Nutzer-ID: `{id}`.",
   "myDataWhen": "Wir antworten innerhalb von 30 Tagen und bitten dich vorher vielleicht zu bestätigen, dass das Konto dir gehört. Eine Löschung wird {days} Tage zurückgehalten, falls sie ein Versehen war; danach ist sie endgültig.",
   "myDataPrivacy": "Datenschutzerklärung: {url}",
+  "myDataMessageCopyOn": "Deine Nachrichten: Auf Servern, die gelöschte und bearbeitete Nachrichten protokollieren, bewahrt Rabble von jeder neuen Nachricht bis zu 7 Tage lang eine Kopie auf, damit das Protokoll sie zeigen kann. Nutze den Knopf unten, wenn auf keinem Server Kopien deiner Nachrichten aufbewahrt werden sollen. Dann kann auch niemand mehr Zitate von dir erstellen.",
+  "myDataMessageCopyOff": "Deine Nachrichten: Du hast Rabble gebeten, keine Kopien deiner Nachrichten aufzubewahren. Das Serverprotokoll bewahrt auf keinem Server eine Kopie dessen auf, was du sendest, und niemand kann ein Zitat von dir erstellen. Mit dem Knopf unten kannst du das ändern.",
+  "messageCopyTurnOn": "Meine Nachrichten nicht aufbewahren",
+  "messageCopyTurnOff": "Kopien meiner Nachrichten aufbewahren",
+  "messageCopyNowOff": "🙈 Erledigt. Ab jetzt bewahrt Rabble auf keinem Server Kopien deiner Nachrichten für Serverprotokolle auf, und niemand kann ein Zitat von dir erstellen. Bereits aufbewahrte Kopien verschwinden von selbst innerhalb von 7 Tagen. Das Team kann eine Nachricht, die du kurz nach dem Senden löschst, weiterhin sehen, und Tickets, die du öffnest, werden weiterhin für den Server gespeichert.",
+  "messageCopyNowOn": "👁️ Erledigt. Server, die gelöschte und bearbeitete Nachrichten protokollieren, können wieder bis zu 7 Tage lang eine Kopie deiner neuen Nachrichten aufbewahren. Zitate von dir bleiben gesperrt, bis du `/quote opt-in` verwendest.",
 
   "giveawayAccountAgeOption": "Nur Konten, die mindestens so viele Tage alt sind.",
   "giveawayServerAgeOption": "Nur Mitglieder, die mindestens so viele Tage hier sind.",

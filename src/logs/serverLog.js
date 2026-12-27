@@ -41,6 +41,7 @@ import { buildServerChangeEmbed, channelOfAuditEntry, eventOfAuditEntry } from "
 import { applyMedia, embedPicturesOf, isImage, mediaForEntry, safeFileName, saveAttachments, stickersOf } from "./messageMedia.js";
 import { describeEdit } from "./textDiff.js";
 import { noMessageStore, RETENTION_DAYS, restoreMessage, sentAt } from "./messageStore.js";
+import { noMessageOptOut } from "../members/messageOptOut.js";
 import { deletedMessagesPage } from "../transcripts/deletedPage.js";
 
 export { LogEvent } from "./logEvents.js";
@@ -479,6 +480,8 @@ export function createServerLog({
   auditTrail = noAuditTrail,
   inviteTracker = noInviteTracker,
   messageStore = noMessageStore,
+  // members/messageOptOut.js: people who asked that no copy of their messages is kept.
+  messageOptOut = noMessageOptOut,
   loggedMemberChanges = defaultLoggedMemberChanges,
   now = Date.now,
   // Downloads deleted messages' files to re-upload them (replaceable in tests).
@@ -544,7 +547,11 @@ export function createServerLog({
       return false;
     }
     const about = { channel, member: message.member, userId: message.author.id };
-    return [LogEvent.MESSAGE_DELETE, LogEvent.MESSAGE_EDIT, LogEvent.BULK_DELETE].some((event) => wants(guild, event, about));
+    if (![LogEvent.MESSAGE_DELETE, LogEvent.MESSAGE_EDIT, LogEvent.BULK_DELETE].some((event) => wants(guild, event, about))) {
+      return false;
+    }
+    // Their own choice (/mydata). Bots and webhooks have no such choice.
+    return isFromBot(message) || !messageOptOut.isOn(message.author.id);
   }
   // `message` as the bot last knew it: from memory, else from the store.
   function known(message, guild = message.guild) {

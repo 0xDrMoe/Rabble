@@ -2411,6 +2411,12 @@
   "myDataHowNoContact": "To keep everyone's data safe, I don't show or delete personal data with commands. To get a copy of what Rabble holds about you, or to have it deleted, write to the contact on the Privacy Policy and include your Discord user ID: `{id}`.",
   "myDataWhen": "We answer within 30 days, and may first ask you to confirm the account is yours. A deletion is held for {days} days in case it was a mistake, then it is permanent.",
   "myDataPrivacy": "Privacy Policy: {url}",
+  "myDataMessageCopyOn": "Your messages: in servers that log deleted and edited messages, Rabble keeps a copy of each new message for up to 7 days so the log can show it. Use the button below if you don't want copies of your messages kept, on any server. It also stops people from making quotes of you.",
+  "myDataMessageCopyOff": "Your messages: you've asked Rabble not to keep copies of your messages. The server log keeps no copy of what you send, on any server, and nobody can make a quote of you. Use the button below to change this.",
+  "messageCopyTurnOn": "Don't keep my messages",
+  "messageCopyTurnOff": "Keep copies of my messages",
+  "messageCopyNowOff": "🙈 Done. From now on Rabble keeps no copy of your messages for server logs, on any server, and nobody can make a quote of you. Copies already kept go on their own within 7 days. Staff can still see a message you delete shortly after you send it, and tickets you open are still saved for the server.",
+  "messageCopyNowOn": "👁️ Done. Servers that log deleted and edited messages can keep a copy of your new messages again, for up to 7 days. Quotes of you stay blocked until you use `/quote opt-in`.",
 
   "giveawayAccountAgeOption": "Only accounts at least this many days old can enter.",
   "giveawayServerAgeOption": "Only members here at least this many days can enter.",
