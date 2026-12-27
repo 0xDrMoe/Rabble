@@ -28,6 +28,7 @@ import { Setting } from "../settings/guildSettings.js";
 import { AiError, AiErrorCode, noAiClient, publicMessage } from "./client.js";
 import { FlagKind, noFlagReporter } from "./flagStore.js";
 import { avoidBlock, DATA_REMINDER, escapeData, frameReply, languageName, LOCKED_RULES, MEMBER_RULES, raisePriority, redact, replyRules, systemPrompt } from "./guardrails.js";
+import { ApprovalKind, noApprovals } from "./approvals.js";
 import { cleanName, cleanUntrusted, createBreaker, createWindowLimiter, detectInjection, hostsIn, leaksPrompt, OutputFlag, sanitizeOutput } from "./safety.js";
 import { assistantName, normalizeTicketAi, optionsForPanel, panelUsesAi } from "./options.js";
 import { pickContext } from "./retrieval.js";
@@ -245,12 +246,15 @@ const tasks = {
 // (the dashboard's Try it), which then work while the assistant is off.
 //   flags            records each time a safeguard steps in, for the bot's
 //                    developers (ai/flagStore.js createFlagReporter)
+//   approvals        keeps what the assistant wanted to link or ping that no
+//                    admin approved, for the server's admins (ai/approvals.js)
 export function createTicketAssistant({
   ai = noAiClient,
   knowledge,
   usage,
   credits = null,
   flags = noFlagReporter,
+  approvals = noApprovals,
   guildSettings,
   logger,
   botMonthlyLimit = DEFAULT_BOT_MONTHLY_LIMIT,
@@ -349,7 +353,30 @@ export function createTicketAssistant({
       flag(FlagKind.OUTPUT, where, [OutputFlag.PROMPT_LEAK], text);
       throw new AiError(AiErrorCode.BLOCKED, publicMessage(AiErrorCode.BLOCKED));
     }
-    const safe = sanitizeOutput(text, { allowedHosts: linkHosts(where.guildId, options), otherLinks: staffOnly ? "plain" : "remove" });
+    const approved = options.approved ?? {};
+    const allowedHosts = linkHosts(where.guildId, options);
+    (approved.linkDomains ?? []).forEach((domain) => allowedHosts.add(domain));
+    const safe = sanitizeOutput(text, {
+      allowedHosts,
+      // Never the @everyone role, whose id is the server's.
+      allowedRoles: new Set((approved.roleIds ?? []).filter((id) => id !== where.guildId)),
+      allowChannels: approved.channels === true,
+      otherLinks: staffOnly ? "plain" : "remove",
+    });
+    // What it wanted that nobody approved waits for the server's admins.
+    // Never a site a member brought up: that one is only taken out.
+    if (!staffOnly) {
+      for (const host of safe.wanted.hosts) {
+        if (!where.memberHosts?.has(host)) {
+          approvals.want(where.guildId, ApprovalKind.LINK, host);
+        }
+      }
+      for (const role of safe.wanted.roles) {
+        if (role !== where.guildId && !where.memberRoles?.has(role)) {
+          approvals.want(where.guildId, ApprovalKind.ROLE, role);
+        }
+      }
+    }
     // A link kept unclickable in a staff note is ordinary; the rest is worth a look.
     const notable = safe.flags.filter((entry) => !(staffOnly && entry === OutputFlag.LINK));
     if (notable.length > 0) {
@@ -536,7 +563,19 @@ export function createTicketAssistant({
   // the panel's ([{ id, label, description }]). Returns
   // { priority, summary, categoryId, articles: [{ id, title }], needsStaff, raisedBy }.
   // Who and what a request is for, for the caps and the flags.
-  const whereOf = (input, feature) => ({ guildId: input.guildId, feature, userId: input.userId ?? null, ticket: Number.isInteger(input.ticket?.number) && input.ticket.id ? input.ticket.number : null });
+  // `memberHosts` and `memberRoles`: the sites and roles the member's own
+  // words name, which are never put to the admins for approval.
+  const whereOf = (input, feature) => {
+    const said = input.ticket ? memberTexts(input) : [];
+    return {
+      guildId: input.guildId,
+      feature,
+      userId: input.userId ?? null,
+      ticket: Number.isInteger(input.ticket?.number) && input.ticket.id ? input.ticket.number : null,
+      memberHosts: hostsIn(said),
+      memberRoles: new Set(said.flatMap((text) => [...String(text ?? "").matchAll(/<@&(\d+)>/g)].map((match) => match[1]))),
+    };
+  };
 
   async function triage(input) {
     const { guildId, ticket, answers = [], categories = [] } = input;

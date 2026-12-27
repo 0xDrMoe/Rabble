@@ -6,15 +6,17 @@
 //   detectInjection   signs that text is trying to steer the assistant. Never
 //                     shown to anyone on a server: it's recorded for the bot's
 //                     developers (ai/flagStore.js).
-//   sanitizeOutput    what the model wrote, made safe to post: no pings, no
-//                     hidden-target links, only links the server's own words
-//                     contain, no secrets, nothing invisible.
+//   sanitizeOutput    what the model wrote, made safe to post: no pings and
+//                     no links but the ones the server's admins approved
+//                     (its own words, and ai/options.js `approved`), no
+//                     hidden-target links, no secrets, nothing invisible.
+//                     What it took out is listed, so an admin can be asked
+//                     (ai/approvals.js).
 //   leaksPrompt       whether an answer repeats the assistant's instructions.
 //   createWindowLimiter / createBreaker   caps on how often it runs.
 //
-// None of this is a setting, and none of it is described to members, staff
-// or admins: a request that trips it fails with the same words as any other
-// failure.
+// Apart from what admins approve, none of this is a setting, and a request
+// that trips it fails with the same words as any other failure.
 
 // Control characters (but not new lines and tabs), zero-width and
 // direction-changing characters, and Unicode "tag" characters, which can
@@ -138,14 +140,27 @@ export function hostsIn(...texts) {
 const trimLink = (link) => link.replace(/[.,;:!?'"*_~]+$/, "");
 
 // `text` made safe to post, and what had to be changed:
-//   { text, flags: OutputFlag[] }.
+//   { text, flags: OutputFlag[], wanted: { hosts: [], roles: [] }, pings: [] }.
+// `wanted`: the sites and roles it tried to use that nobody approved, and
+// `pings` the approved roles left in the text.
 // Options:
-//   allowedHosts  hosts it may link to (hostsIn)
+//   allowedHosts  hosts it may link to (hostsIn, plus the approved sites)
+//   allowedRoles  ids of the roles it may ping (a Set)
+//   allowChannels whether <#channel> mentions stay
 //   otherLinks    what happens to any other link: "remove" (for anything a
 //                 member will read) or "plain" (kept, but not clickable, for
 //                 notes only staff read)
-export function sanitizeOutput(text, { allowedHosts = new Set(), otherLinks = "remove" } = {}) {
+export function sanitizeOutput(text, { allowedHosts = new Set(), allowedRoles = new Set(), allowChannels = false, otherLinks = "remove" } = {}) {
   const flags = new Set();
+  const wantedHosts = new Set();
+  const wantedRoles = new Set();
+  const pings = new Set();
+  const want = (link) => {
+    const host = hostOf(link);
+    if (host && /\./.test(host)) {
+      wantedHosts.add(host);
+    }
+  };
   let clean = String(text ?? "").replace(/\r\n?/g, "\n");
   if (INVISIBLE.test(clean)) {
     flags.add(OutputFlag.HIDDEN);
@@ -161,6 +176,9 @@ export function sanitizeOutput(text, { allowedHosts = new Set(), otherLinks = "r
   clean = clean.replace(MASKED, (match, label, link) => {
     flags.add(OutputFlag.MASKED_LINK);
     const words = label.replace(URL, "").trim();
+    if (!allowed(link) && /^(?:https?:\/\/|www\.)/i.test(link)) {
+      want(link);
+    }
     return allowed(link) ? [words, trimLink(link)].filter(Boolean).join(": ") : words;
   });
   clean = clean.replace(URL, (match) => {
@@ -170,6 +188,7 @@ export function sanitizeOutput(text, { allowedHosts = new Set(), otherLinks = "r
       return match;
     }
     flags.add(OutputFlag.LINK);
+    want(link);
     return otherLinks === "plain" ? `\`${link.replace(/^https?:\/\//i, "").replace(/`/g, "")}\`${rest}` : `[link removed]${rest}`;
   });
   clean = clean
@@ -182,13 +201,33 @@ export function sanitizeOutput(text, { allowedHosts = new Set(), otherLinks = "r
       return "[removed]";
     });
   clean = clean.replace(MENTION, (match, everyone) => {
+    const role = /^<@&(\d+)>$/.exec(match)?.[1];
+    if (role && allowedRoles.has(role)) {
+      pings.add(role);
+      return match;
+    }
+    if (allowChannels && match.startsWith("<#")) {
+      return match;
+    }
     flags.add(OutputFlag.MENTION);
+    if (role) {
+      wantedRoles.add(role);
+    }
     if (everyone) {
       return `@\u200B${everyone}`;
     }
-    return match.startsWith("<#") ? "#channel" : match.startsWith("<id:") ? "" : "@user";
+    return match.startsWith("<#") ? "#channel" : match.startsWith("<id:") ? "" : role ? "@role" : "@user";
   });
-  return { text: clean.trim(), flags: [...flags] };
+  return { text: clean.trim(), flags: [...flags], wanted: { hosts: [...wantedHosts], roles: [...wantedRoles] }, pings: [...pings] };
+}
+
+// The roles in `text` that will really be pinged: the ones the server's
+// admins approved (`roleIds`), never the @everyone role (whose id is the
+// server's), and at most `max`. For allowedMentions when the text is posted.
+export function approvedPings(text, roleIds = [], guildId = null, max = 3) {
+  const allowed = new Set(roleIds.filter((id) => id !== guildId));
+  const found = [...String(text ?? "").matchAll(/<@&(\d+)>/g)].map((match) => match[1]).filter((id) => allowed.has(id));
+  return [...new Set(found)].slice(0, max);
 }
 
 const squash = (text) => String(text ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();

@@ -17,6 +17,22 @@
 
 export const CHANGELOG = [
   {
+    version: "3.81.0",
+    date: "2026-12-27",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "**AI assistant**: a **Links and pings** card where admins approve the sites it may link to and the roles it may ping. Anything it wanted to use without approval waits there for a yes or a no.",
+        ],
+      },
+      {
+        title: "Changed",
+        items: ["**Privacy Policy**: covers the new approval list."],
+      },
+    ],
+  },
+  {
     version: "3.80.1",
     date: "2026-12-27",
     changes: [

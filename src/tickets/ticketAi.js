@@ -32,6 +32,7 @@ import {
   TextInputStyle,
 } from "discord.js";
 import { AiErrorCode } from "../ai/client.js";
+import { approvedPings } from "../ai/safety.js";
 import { AiFeature, conversationFromMessages, MAX_REPLY_LENGTH, noTicketAssistant } from "../ai/ticketAssistant.js";
 import { accentColor } from "../branding/branding.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
@@ -314,7 +315,15 @@ export function createTicketAi({
         .setAuthor({ name: translate(language, "ticketAiMemberAuthor", { name }).slice(0, 256) })
         .setDescription(answer.text)
         .setFooter({ text: memberFooter(language, name) });
-      await channel.send({ embeds: [embed], components: answer.handoff ? [] : [memberButtons(language, ticketId)], allowedMentions: { parse: [] } });
+      // A mention inside a card notifies nobody, so the roles an admin
+      // approved (and only those) are also named above it.
+      const pings = approvedPings(answer.text, options.approved?.roleIds, guild.id);
+      await channel.send({
+        ...(pings.length ? { content: pings.map((id) => `<@&${id}>`).join(" ") } : {}),
+        embeds: [embed],
+        components: answer.handoff ? [] : [memberButtons(language, ticketId)],
+        allowedMentions: pings.length ? { parse: [], roles: pings } : { parse: [] },
+      });
       const counted = tickets.countAiReply(ticketId) ?? latest;
       if (lastAnswered.size > 1000) {
         lastAnswered.clear();
@@ -597,14 +606,17 @@ export function createTicketAi({
     drafts.delete(interaction.customId.slice(interaction.customId.lastIndexOf(":") + 1));
     const serverLang = serverLanguage(interaction.guild, forcedLanguage);
     const name = interaction.member?.displayName ?? interaction.user.username;
+    const options = assistant.optionsFor(interaction.guildId, ticket.panelId);
     const embed = new EmbedBuilder()
       .setColor(accentColor(guildSettings, interaction.guildId, TICKET_COLOR))
       .setAuthor({ name, iconURL: interaction.member?.displayAvatarURL?.() ?? interaction.user.displayAvatarURL?.() })
       .setDescription(text)
-      .setFooter({ text: replyFooter(serverLang, assistant.optionsFor(interaction.guildId, ticket.panelId)) });
+      .setFooter({ text: replyFooter(serverLang, options) });
     const channel = interaction.channel ?? (await interaction.guild.channels.fetch(interaction.channelId).catch(() => null));
+    // Only roles an admin approved are pinged, whatever the reply says.
+    const pings = approvedPings(text, options.approved?.roleIds, interaction.guildId);
     try {
-      await channel.send({ embeds: [embed], allowedMentions: { parse: [] } });
+      await channel.send({ ...(pings.length ? { content: pings.map((id) => `<@&${id}>`).join(" ") } : {}), embeds: [embed], allowedMentions: pings.length ? { parse: [], roles: pings } : { parse: [] } });
     } catch (error) {
       logger.warn("Couldn't post an AI-suggested ticket reply", { guildId: interaction.guildId, ticket: ticket.number, error });
       await interaction.reply({ content: replyText(Status.FAILED, "ticketAiSendFailed", translate(language, "ticketAiSendFailed")), flags: MessageFlags.Ephemeral });

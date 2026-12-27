@@ -267,6 +267,29 @@ describe("dashboard AI assistant", () => {
     expect((await app.inject({ method: "GET", url: "/api/dev/ai-flags" })).statusCode).toBe(401);
   });
 
+  it("lets an admin approve or turn down what the assistant wanted to link to", async () => {
+    const wrote = "See https://help.example.org/start and https://other.example.net/x";
+    const ask = vi.fn(async () => ({ text: wrote, usage: { inputTokens: 1, outputTokens: 1 } }));
+    await build({ apiKey: "sk-test", monthlyLimit: 100 }, { available: true, model: "m", ask });
+    expect((await app.inject({ method: "GET", url: `${base}/approvals` })).statusCode).toBe(401);
+    const cookies = await login();
+    const tried = await send(cookies, "POST", `${base}/try`, { kind: "reply", text: "How do I start?" });
+    expect(tried.json().text).toBe("See [link removed] and [link removed]");
+    const waiting = (await send(cookies, "GET", `${base}/approvals`)).json().requests;
+    expect(waiting.map((entry) => entry.value).sort()).toEqual(["help.example.org", "other.example.net"]);
+    // Only something that is waiting can be answered.
+    expect((await send(cookies, "POST", `${base}/approvals`, { kind: "link", value: "evil.example", approve: true })).statusCode).toBe(404);
+    const approved = await send(cookies, "POST", `${base}/approvals`, { kind: "link", value: "help.example.org", approve: true });
+    expect(approved.json().approved.linkDomains).toEqual(["help.example.org"]);
+    expect(guildSettings.get(GUILD_ID, Setting.TICKET_AI).approved.linkDomains).toEqual(["help.example.org"]);
+    const dismissed = await send(cookies, "POST", `${base}/approvals`, { kind: "link", value: "other.example.net", approve: false });
+    expect(dismissed.json().requests).toEqual([]);
+    // From now on the approved site stays, and the other isn't asked about again.
+    const again = await send(cookies, "POST", `${base}/try`, { kind: "reply", text: "How do I start?" });
+    expect(again.json().text).toBe("See https://help.example.org/start and [link removed]");
+    expect((await send(cookies, "GET", `${base}/approvals`)).json().requests).toEqual([]);
+  });
+
   it("shows developers the flags and lets them mark them reviewed", async () => {
     const ask = vi.fn(async () => ({ text: "ok", usage: { inputTokens: 1, outputTokens: 1 } }));
     await build({ apiKey: "sk-test", monthlyLimit: 100 }, { available: true, model: "m", ask }, { developerIds: [USER_ID] });
