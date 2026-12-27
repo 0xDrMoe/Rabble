@@ -17,6 +17,23 @@
 
 export const CHANGELOG = [
   {
+    version: "3.78.0",
+    date: "2026-12-27",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "**Server audit**: `/serveraudit` checks a server's roles, permissions, channels, safety settings and setup, with a score, what to fix first and fixes you confirm one by one. For the owner and staff with Manage Server: one audit every 14 days on the free plan, one every 7 days on Pro.",
+          "**Early stages**: a note on the site, the dashboard, `/help` and the Guide that Rabble is in its early stages and may change, with the way to the support server for questions.",
+        ],
+      },
+      {
+        title: "Changed",
+        items: ["**Terms and Privacy Policy**: updated to cover server audits and Rabble's early stages."],
+      },
+    ],
+  },
+  {
     version: "3.77.0",
     date: "2026-12-27",
     changes: [

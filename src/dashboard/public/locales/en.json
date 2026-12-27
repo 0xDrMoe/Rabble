@@ -2046,6 +2046,8 @@
   "footerProduct": "Product",
   "footerHelp": "Help",
   "footerSupportServer": "Support server",
+  "earlyStageNote": "Rabble is in its early stages. Things are subject to change, and features may still be discussed among its developers.",
+  "earlyStageHelp": "Have a question? Join our support server and we'd be more than happy to help.",
   "footerVote": "Vote for Rabble",
   "footerLegal": "Legal",
   "statusTitle": "Rabble status",

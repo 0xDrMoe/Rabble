@@ -101,12 +101,12 @@ document.querySelectorAll("[data-open]").forEach(function (button) {
 });
 `;
 
-function findingCard(finding, number) {
+function findingCard(finding, number, internal) {
   const items = finding.items.map((item) => `<li>${esc(item)}</li>`).join("");
   const list = finding.items.length === 0 ? "" : finding.items.length > ITEMS_OPEN ? `<details><summary>Where (${finding.items.length})</summary><ul>${items}</ul></details>` : `<p class="soft small"><strong>Where (${finding.items.length})</strong></p><ul>${items}</ul>`;
   return `<div class="card ${finding.severity}" id="finding-${number}">
 <h4><span class="badge ${finding.severity}">${LABEL[finding.severity]}</span>${number}. ${esc(finding.title)}</h4>
-<p class="soft small">${SEVERITY_WEIGHT[finding.severity] > 0 ? `Costs ${SEVERITY_WEIGHT[finding.severity]} points` : "No points lost"}${finding.repair?.length > 0 ? " · has a Fix button in Discord" : ""} · <code>${esc(finding.id)}</code></p>
+${internal ? `<p class="soft small">${SEVERITY_WEIGHT[finding.severity] > 0 ? `Costs ${SEVERITY_WEIGHT[finding.severity]} points` : "No points lost"}${finding.repair?.length > 0 ? " · has a Fix button in Discord" : ""} · <code>${esc(finding.id)}</code></p>` : finding.repair?.length > 0 ? '<p class="soft small">Has a Fix button in Discord</p>' : ""}
 <p>${esc(finding.detail)}</p>
 ${list}
 <div class="fix"><strong>How to fix:</strong> ${esc(finding.fix)}</div>
@@ -282,7 +282,8 @@ function questionsSection(audit) {
 
 // Options: takenAt, snapshot (adds the permissions, roles, channels and
 // reference sections), comparison (history.js compareAudits).
-export function auditHtml(audit, guild, { takenAt = Date.now(), snapshot = null, comparison = null } = {}) {
+// `internal`: see the top of report.js.
+export function auditHtml(audit, guild, { takenAt = Date.now(), snapshot = null, comparison = null, internal = true } = {}) {
   const { facts } = audit;
   const changes = comparisonLines(comparison, audit, { now: takenAt });
   const numberOf = new Map(audit.findings.map((finding, index) => [finding, index + 1]));
@@ -294,7 +295,7 @@ export function auditHtml(audit, guild, { takenAt = Date.now(), snapshot = null,
     '<div class="wrap" id="top">',
     `<h1>Server audit: ${esc(guild.name)}</h1>`,
     `<p class="soft">Server ID ${esc(guild.id)} · ${esc(when)} · the audit itself changes nothing</p>`,
-    `<div class="grid"><div class="stat"><span class="score">${esc(audit.score)}</span><span class="soft"> / 100 · grade ${esc(audit.grade)}</span></div>${SEVERITIES.map((severity) => `<div class="stat"><b>${audit.counts[severity]}</b><span class="badge ${severity}">${LABEL[severity]}</span><span class="soft small">${SEVERITY_WEIGHT[severity]} points each</span></div>`).join("")}</div>`,
+    `<div class="grid"><div class="stat"><span class="score">${esc(audit.score)}</span><span class="soft"> / 100 · grade ${esc(audit.grade)}</span></div>${SEVERITIES.map((severity) => `<div class="stat"><b>${audit.counts[severity]}</b><span class="badge ${severity}">${LABEL[severity]}</span>${internal ? `<span class="soft small">${SEVERITY_WEIGHT[severity]} points each</span>` : ""}</div>`).join("")}</div>`,
     `<div class="grid">${[
       ["Members", facts.members],
       ["Roles", facts.roles],
@@ -316,7 +317,7 @@ export function auditHtml(audit, guild, { takenAt = Date.now(), snapshot = null,
     ...questionsSection(audit),
     '<h2 id="findings">Findings</h2>',
     audit.findings.length === 0 ? "<p>No weak spots found.</p>" : `<p class="soft">Worst first inside each area. The numbers match the Fix buttons in Discord.</p><ul>${areas.map(({ area, findings }) => `<li><a href="#area-${slug(area)}">${esc(area)}</a>: ${findings.length === 0 ? "nothing found" : h.plural(findings.length, "finding")}</li>`).join("")}</ul>`,
-    ...areas.flatMap(({ area, findings }) => (findings.length === 0 ? [] : [`<h3 id="area-${slug(area)}">${esc(area)} (${findings.length})</h3>`, ...findings.map((finding) => findingCard(finding, numberOf.get(finding)))])),
+    ...areas.flatMap(({ area, findings }) => (findings.length === 0 ? [] : [`<h3 id="area-${slug(area)}">${esc(area)} (${findings.length})</h3>`, ...findings.map((finding) => findingCard(finding, numberOf.get(finding), internal))])),
     ...(snapshot ? [...permissionsSection(snapshot), ...rolesSection(snapshot), ...channelsSection(snapshot), ...referenceSection(snapshot)] : []),
     `<h2 id="passed">Checked and fine (${audit.passes.length})</h2>`,
     audit.passes.length > 0 ? `<ul>${audit.passes.map((line) => `<li><span class="yes">✓</span> ${esc(line)}</li>`).join("")}</ul>` : "<p>Nothing passed cleanly.</p>",

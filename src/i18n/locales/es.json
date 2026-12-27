@@ -1483,6 +1483,8 @@
   "guideTopicOptionDescription": "Ir directamente a una parte o tema",
   "guideTitle": "Guía",
   "guideHomeIntro": "Cómo usar el bot y cada función: quién puede usar qué, los comandos y cómo configurar cada uno.\n\nElige una parte en el menú de abajo o pulsa **Siguiente** para leerla página a página.",
+  "earlyStageNote": "Rabble está en sus primeras etapas. Las cosas pueden cambiar y sus desarrolladores todavía pueden estar debatiendo algunas funciones.",
+  "earlyStageHelp": "¿Tienes alguna pregunta? [Únete a nuestro servidor de soporte]({url}) y te ayudaremos con mucho gusto.",
   "guideContents": "Índice",
   "guidePickPart": "Elige una parte",
   "guidePickTopic": "Elige un tema",

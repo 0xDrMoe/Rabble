@@ -2,7 +2,12 @@
 // split into sections (an overview, one per area, the permissions one by one,
 // and what passed), with every finding in its own fold and its Fix button
 // beside it, and the whole thing as files: Markdown here, HTML in
-// htmlReport.js. English only: the command is for Rabble's developers.
+// htmlReport.js. English only.
+//
+// `internal` (an option of each builder, on by default): how the score is
+// made up (the points a finding costs) and each check's own id. Shown to
+// Rabble's developers only; a server's own staff get the score, the findings
+// and the fixes without it (commands/serverAudit.js).
 
 import { beside, block, divider, fold, folds, MAX_FOLDS } from "../messages/cards.js";
 import { inventoryMarkdown } from "./inventory.js";
@@ -78,7 +83,7 @@ export function findingBody(finding, limit = 1800) {
 // The heading of a finding's fold. `number` is its place in the audit, which
 // the Fix buttons and the report files use too.
 export const findingLabel = (finding, number) => `${number}. ${finding.title}`;
-export const findingNote = (finding) => `${MARK[finding.severity]} ${LABEL[finding.severity]} · ${cost(finding)}${fixable(finding) ? " · 🔧 Fix button inside" : ""}`;
+export const findingNote = (finding, { internal = true } = {}) => `${MARK[finding.severity]} ${LABEL[finding.severity]}${internal ? ` · ${cost(finding)}` : ""}${fixable(finding) ? " · 🔧 Fix button inside" : ""}`;
 
 const counted = (findings) => SEVERITIES.map((severity) => [severity, findings.filter((finding) => finding.severity === severity).length]).filter(([, total]) => total > 0);
 const pointsLost = (findings) => findings.reduce((sum, finding) => sum + (SEVERITY_WEIGHT[finding.severity] ?? 0), 0);
@@ -215,8 +220,9 @@ export function packFolds(sizes, used = { text: 0, parts: 0 }, limits = { text: 
 // which fixes were already applied).
 //
 // Options: comparison (history.js compareAudits), trend (earlier scores,
-// oldest first), now.
-export function auditPages(audit, guild, snapshot = null, { comparison = null, trend = [], now = Date.now() } = {}) {
+// oldest first), now, internal (see the top of this file), footer (a line
+// under the overview, such as when the next audit can be run).
+export function auditPages(audit, guild, snapshot = null, { comparison = null, trend = [], now = Date.now(), internal = true, footer = null } = {}) {
   const { facts } = audit;
   const real = audit.findings.filter((finding) => finding.severity !== "info");
   const withFix = audit.findings.filter(fixable);
@@ -252,7 +258,7 @@ export function auditPages(audit, guild, snapshot = null, { comparison = null, t
   const areaLines = Object.values(Area).map((area) => {
     const findings = audit.findings.filter((finding) => finding.area === area);
     const parts = counted(findings);
-    const lost = pointsLost(findings);
+    const lost = internal ? pointsLost(findings) : 0;
     return `${AREA_EMOJI[area]} **${area}:** ${parts.length > 0 ? `${lost > 0 ? `${count(lost, "point")} lost · ` : ""}${parts.map(([severity, total]) => `${total} ${LABEL[severity].toLowerCase()}`).join(", ")}` : "nothing found"}`;
   });
   // The folds under the overview, naming at most `shown` findings per list.
@@ -268,7 +274,7 @@ export function auditPages(audit, guild, snapshot = null, { comparison = null, t
           }
         : null,
       judged.length > 0 ? { label: "🗣️ What your answers changed", description: count(judged.length, "change"), open: true, text: shortList(judged.map((line) => `• ${line}`), shown) } : null,
-      { label: "📊 By area", description: "Where the points went", text: areaLines.join("\n") },
+      { label: "📊 By area", description: internal ? "Where the points went" : "What was found where", text: areaLines.join("\n") },
       {
         label: "🏠 The server at a glance",
         description: `${count(facts.members, "member")}, ${count(facts.roles, "role")}, ${count(facts.channels, "channel")}`,
@@ -304,7 +310,7 @@ export function auditPages(audit, guild, snapshot = null, { comparison = null, t
     ].filter(Boolean);
   const top = [
     [`## Server audit: ${name}`, `**Score ${audit.score}/100 (grade ${audit.grade})**  ${scoreBar(audit.score)}`, SEVERITIES.map((severity) => `${MARK[severity]} ${LABEL[severity]} ${audit.counts[severity]}`).join("  ")].join("\n"),
-    [since, asking].filter(Boolean).join("\n\n"),
+    [since, asking, footer].filter(Boolean).join("\n\n"),
     real.length === 0 ? "No weak spots found." : `**Fix first**\n${real.slice(0, FIX_FIRST).map((finding) => `${MARK[finding.severity]} ${numberOf.get(finding)}. ${finding.title}${fixable(finding) ? " 🔧" : ""}`).join("\n")}`,
   ];
   // The lists of what changed get shorter until the page fits.
@@ -346,11 +352,11 @@ export function auditPages(audit, guild, snapshot = null, { comparison = null, t
     if (findings.length === 0) {
       continue;
     }
-    const lost = pointsLost(findings);
+    const lost = internal ? pointsLost(findings) : 0;
     const head = `${count(findings.length, "finding")}${lost > 0 ? ` · ${count(lost, "point")} lost` : ""}: ${counted(findings).map(([severity, total]) => `${MARK[severity]} ${total} ${LABEL[severity].toLowerCase()}`).join("  ")}`;
     const bodies = findings.map((finding) => findingBody(finding));
     const sizes = findings.map((finding, index) => ({
-      text: findingLabel(finding, numberOf.get(finding)).length + findingNote(finding).length + bodies[index].length,
+      text: findingLabel(finding, numberOf.get(finding)).length + findingNote(finding, { internal }).length + bodies[index].length,
       // The text alone, or the text with its Fix button beside it.
       parts: fixable(finding) ? 3 : 1,
     }));
@@ -368,7 +374,7 @@ export function auditPages(audit, guild, snapshot = null, { comparison = null, t
               const finding = findings[entry];
               const number = numberOf.get(finding);
               const button = fixable(finding) ? fixButton?.(number) : null;
-              return fold({ label: findingLabel(finding, number), description: findingNote(finding), open: OPEN_FROM_START.has(finding.severity) }, beside(bodies[entry], button));
+              return fold({ label: findingLabel(finding, number), description: findingNote(finding, { internal }), open: OPEN_FROM_START.has(finding.severity) }, beside(bodies[entry], button));
             }),
           ),
         ],
@@ -432,7 +438,7 @@ const day = (time) => new Date(time).toISOString().slice(0, 10);
 
 // The whole audit as Markdown, every item included.
 // With `snapshot`, the inventory (inventory.js) follows the findings.
-export function auditMarkdown(audit, guild, { takenAt = Date.now(), snapshot = null, comparison = null } = {}) {
+export function auditMarkdown(audit, guild, { takenAt = Date.now(), snapshot = null, comparison = null, internal = true } = {}) {
   const changes = comparisonLines(comparison, audit, { now: takenAt });
   const lines = [
     `# Server audit: ${guild.name}`,
@@ -441,9 +447,9 @@ export function auditMarkdown(audit, guild, { takenAt = Date.now(), snapshot = n
     "",
     `## Score: ${audit.score}/100 (grade ${audit.grade})`,
     "",
-    "| Severity | Findings | Points each |",
-    "| --- | --- | --- |",
-    ...SEVERITIES.map((severity) => `| ${LABEL[severity]} | ${audit.counts[severity]} | ${SEVERITY_WEIGHT[severity]} |`),
+    internal ? "| Severity | Findings | Points each |" : "| Severity | Findings |",
+    internal ? "| --- | --- | --- |" : "| --- | --- |",
+    ...SEVERITIES.map((severity) => `| ${LABEL[severity]} | ${audit.counts[severity]} |${internal ? ` ${SEVERITY_WEIGHT[severity]} |` : ""}`),
     "",
     `Members ${audit.facts.members} · roles ${audit.facts.roles} · channels ${audit.facts.channels} · bots ${known(audit.facts.bots)} · Administrator roles ${audit.facts.adminRoles} · admins besides the owner ${known(audit.facts.admins)} · webhooks ${known(audit.facts.webhooks)} · invites ${known(audit.facts.invites)}`,
     "",
@@ -488,7 +494,7 @@ export function auditMarkdown(audit, guild, { takenAt = Date.now(), snapshot = n
     }
     lines.push(`## ${area}`, "");
     for (const finding of findings) {
-      lines.push(`### [${LABEL[finding.severity]}] ${finding.title}`, "", `\`${finding.id}\` · ${SEVERITY_WEIGHT[finding.severity]} points${finding.repair?.length > 0 ? " · has a Fix button" : ""}`, "", finding.detail, "", ...finding.items.map((item) => `- ${item}`), finding.items.length > 0 ? "" : null, `**Fix:** ${finding.fix}`, "");
+      lines.push(`### [${LABEL[finding.severity]}] ${finding.title}`, "", ...(internal ? [`\`${finding.id}\` · ${SEVERITY_WEIGHT[finding.severity]} points${finding.repair?.length > 0 ? " · has a Fix button" : ""}`, ""] : finding.repair?.length > 0 ? ["Has a Fix button", ""] : []), finding.detail, "", ...finding.items.map((item) => `- ${item}`), finding.items.length > 0 ? "" : null, `**Fix:** ${finding.fix}`, "");
     }
   }
   lines.push("## Checked and fine", "", ...(audit.passes.length > 0 ? audit.passes.map((line) => `- ${line}`) : ["Nothing passed cleanly."]), "");

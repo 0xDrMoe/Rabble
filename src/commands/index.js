@@ -70,7 +70,7 @@ import { createAutomateCommand } from "./automate.js";
 import { createQuoteCommands } from "./quote.js";
 import { createSaveMessageCommands } from "./saveMessage.js";
 import { createAppealButtons } from "../appeals/appealButtons.js";
-import { createServerAuditCommand } from "./serverAudit.js";
+import { createServerAuditCommands } from "./serverAudit.js";
 
 // Each command is { name, data, execute(interaction), autocomplete?(interaction),
 // components?, componentPrefixes? }. `components` maps a button, form or menu
@@ -114,9 +114,10 @@ import { createServerAuditCommand } from "./serverAudit.js";
 // `raidStore` (raid/raidStore.js) keeps /raid's history, and `lockdowns`
 // (raid/raid.js createLockdowns) is shared with the join guard and the dashboard.
 // `developers` ({ isDeveloper(userId) }, dashboard/developer.js) adds the
-// developer-only commands (/serveraudit). They're left out without it, so the
+// developer-only commands (/devaudit). They're left out without it, so the
 // global registration, the Guide and the dashboard's command list never have them.
-// `auditHistory` (audit/history.js) lets /serveraudit say what changed since its last run.
+// `auditHistory` (audit/history.js) lets /serveraudit say what changed since its
+// last run, and remembers when each server last ran one.
 export function createCommands({
   logger,
   guildSettings,
@@ -175,6 +176,8 @@ export function createCommands({
   auditHistory = null,
   roleConfirmations = createRoleConfirmations({ guildSettings, store: new RoleConfirmStore(), forcedLanguage }),
   dashboardUrl,
+  // An invite to the support server (SUPPORT_INVITE_URL), linked from /guide and /help.
+  supportUrl,
   memberLoader = createMemberLoader(),
   onModeratorAction,
 }) {
@@ -196,8 +199,8 @@ export function createCommands({
     createCountryStaffCommand({ logger, guildSettings, forcedLanguage, roleService }),
     createCountryHelpCommand({ guildSettings, forcedLanguage }),
     createSettingsCommand({ guildSettings, forcedLanguage, dashboardUrl }),
-    createGuideCommand({ forcedLanguage, dashboardUrl }),
-    createHelpCommand({ forcedLanguage, dashboardUrl }),
+    createGuideCommand({ forcedLanguage, dashboardUrl, supportUrl }),
+    createHelpCommand({ forcedLanguage, dashboardUrl, supportUrl }),
     createDashboardCommand({ forcedLanguage, dashboardUrl }),
     createVoteCommand({ votes, reminders, forcedLanguage }),
     createProCommand({ plans, guildSettings, forcedLanguage, dashboardUrl, logger }),
@@ -264,9 +267,8 @@ export function createCommands({
     // /calendar and /event (events/calendars.js).
     ...createEventCommands({ calendars, guildSettings, logger, forcedLanguage }),
   ];
-  if (developers) {
-    commands.push(createServerAuditCommand({ developers, guildSettings, memberLoader, logger, history: auditHistory }));
-  }
+  // /serveraudit for each server's own staff, and /devaudit for the developers.
+  commands.push(...createServerAuditCommands({ developers, guildSettings, memberLoader, logger, history: auditHistory }));
   // Ban appeal buttons (appeals/appealButtons.js) aren't a command of their own:
   // they're handled with /unban, whose work they do.
   if (appeals) {

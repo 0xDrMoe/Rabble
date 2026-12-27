@@ -1834,6 +1834,7 @@ function siteFooter() {
       { class: "site-footer-about" },
       h("span", { class: "landing-footer-brand" }, h("img", { src: "/favicon.svg", alt: "", width: 24, height: 24 }), "Rabble"),
       h("p", {}, t("footerAbout")),
+      earlyStageNote(),
     ),
     h(
       "nav",
@@ -2593,6 +2594,13 @@ function botComparison() {
     ),
     h("p", { class: "help bot-compare-foot" }, t("compareChecked", { date: checked })),
   );
+}
+
+// "Rabble is in its early stages", on every public page's footer and in the
+// dashboard's sidebar. The second sentence, the way to the support server,
+// shows once there is one (SUPPORT_INVITE_URL).
+function earlyStageNote(className = "early-note") {
+  return h("p", { class: className }, t("earlyStageNote"), " ", whenSupportServer(h("a", { href: "/discord", rel: "noopener" }, t("earlyStageHelp"))));
 }
 
 // Shows `element` once the public stats say there is a support server
@@ -4699,7 +4707,7 @@ start();
 // What dashboard.js uses from here.
 export {
   aiReady, api, ApiError, automationOn, AUTOMOD_RULES, canManageGuild, card, CHANNEL, channelLabel, channelPrefix, closeMenus, currentUrl, DAY_MS,
-  discordPermissionLabel, failed, field, fillPermissionSlot, filterKeys, formatCount, formatDate, formatDuration, formatMoney, formatNumber,
+  discordPermissionLabel, earlyStageNote, failed, field, fillPermissionSlot, filterKeys, formatCount, formatDate, formatDuration, formatMoney, formatNumber,
   formatShortDate, formatUptime, GUIDE_TOPICS, guideEnglish, guideEnglishNote, guideLink, guideText, guildIcon, guildPlan, hero,
   INCIDENT_STAGES, INCIDENT_TONES, incidentBadge, incidentStageName, incidentSteps, incidentTitle, incidentUpdateText, incidentWhen, initials, isMac,
   landingUptimeStrip, LANGUAGES, loadGuide, loadNews, main, markNewsSeen, matchesWords, MAX_ROLE_MULTIPLIERS, MAX_WARN_THRESHOLDS, navigate, navLinks, pageHero, PAGES,

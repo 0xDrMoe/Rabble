@@ -1585,6 +1585,14 @@ const MIGRATIONS = [
       CREATE INDEX IF NOT EXISTS privacy_requests_due ON privacy_requests (status, purge_at);
     `);
   },
+  // 94: when a server's own staff last ran /serveraudit (audit/history.js).
+  // Each plan allows one audit per period, counted from this.
+  `
+  CREATE TABLE IF NOT EXISTS server_audit_runs (
+    guild_id    TEXT    PRIMARY KEY,
+    last_run_at INTEGER NOT NULL
+  ) WITHOUT ROWID;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

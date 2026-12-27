@@ -298,15 +298,18 @@ function partParts(part, text) {
 // The contents: every part folded away under its name and how much is in it,
 // the feature parts first and the command reference after them. A feature part
 // opens to what it covers and its topics, a command part to every command in
-// it. `topicTitles: false` leaves the topics out.
-function homeParts(text, { topicTitles }) {
+// it. `topicTitles: false` leaves the topics out. Under the introduction: that
+// Rabble is in its early stages, with the way to the support server when
+// there is one (`supportUrl`).
+function homeParts(text, { topicTitles, supportUrl }) {
+  const early = `-# ${text("earlyStageNote")}${supportUrl ? ` ${text("earlyStageHelp", { url: supportUrl })}` : ""}`;
   const partFold = (part, body) =>
     fold(
       { label: `${emojiOf(part.icon)} ${part.part}`, description: text(isCommandPart(part) ? "guideCommandCount" : "guideTopicCount", { count: part.sections.length }) },
       block(body),
     );
   return [
-    `## 📖 ${text("guideTitle")}\n${text("guideHomeIntro")}`,
+    `## 📖 ${text("guideTitle")}\n${text("guideHomeIntro")}\n${early}`,
     folds(
       GUIDE.filter((part) => !isCommandPart(part)).map((part) =>
         partFold(part, topicTitles ? `${part.about}\n${part.sections.map((topic) => topic.title).join(" · ")}` : part.about),
@@ -383,7 +386,7 @@ function componentsFor(index, text, { dashboardUrl, guildId }) {
 
 // The message for one page: a card (messages/cards.js) with the menus and
 // buttons under it.
-export function renderGuidePage(index, { language = "en", dashboardUrl, guildId } = {}) {
+export function renderGuidePage(index, { language = "en", dashboardUrl, guildId, supportUrl } = {}) {
   const safeIndex = Number.isInteger(index) && PAGES[index] ? index : 0;
   const page = PAGES[safeIndex];
   const text = (key, values) => translate(language, key, values);
@@ -404,8 +407,8 @@ export function renderGuidePage(index, { language = "en", dashboardUrl, guildId 
     return build(partParts(page.part, text));
   }
   // The contents list each part's topics while they fit on the card.
-  const full = build(homeParts(text, { topicTitles: true }));
-  return cardSize(full).text <= MAX_CARD_TEXT - 100 ? full : build(homeParts(text, { topicTitles: false }));
+  const full = build(homeParts(text, { topicTitles: true, supportUrl }));
+  return cardSize(full).text <= MAX_CARD_TEXT - 100 ? full : build(homeParts(text, { topicTitles: false, supportUrl }));
 }
 
 // "guide:go:<key>:<which>" from a button, the picked value from a menu.
@@ -439,13 +442,15 @@ export function buildGuideCommandData(name = COMMAND_NAME) {
 }
 
 // Options: forcedLanguage, dashboardUrl (adds a link to the same page on the dashboard),
+// supportUrl (an invite to the support server, linked on the contents page),
 // name ("guide", or "help" for the alias; only /guide registers the buttons and
 // menus, which both share).
-export function createGuideCommand({ forcedLanguage, dashboardUrl, name = COMMAND_NAME } = {}) {
+export function createGuideCommand({ forcedLanguage, dashboardUrl, supportUrl, name = COMMAND_NAME } = {}) {
   const render = (interaction, index) =>
     renderGuidePage(index, {
       language: pickLanguage(interaction.locale, forcedLanguage),
       dashboardUrl,
+      supportUrl,
       guildId: interaction.guildId,
     });
 

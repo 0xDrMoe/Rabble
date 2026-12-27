@@ -1483,6 +1483,8 @@
   "guideTopicOptionDescription": "Direkt zu einem Teil oder Thema springen",
   "guideTitle": "Leitfaden",
   "guideHomeIntro": "So nutzt du den Bot und jede Funktion: wer was nutzen darf, die Befehle und wie man alles einrichtet.\n\nWähle unten im Menü einen Teil oder drücke **Weiter**, um Seite für Seite zu lesen.",
+  "earlyStageNote": "Rabble befindet sich noch in einer frühen Phase. Dinge können sich ändern, und über Funktionen wird unter den Entwicklern noch gesprochen.",
+  "earlyStageHelp": "Hast du eine Frage? [Tritt unserem Support-Server bei]({url}), wir helfen dir sehr gern.",
   "guideContents": "Inhalt",
   "guidePickPart": "Teil wählen",
   "guidePickTopic": "Thema wählen",
