@@ -175,7 +175,7 @@ describe("quote store", () => {
     expect(() => store.add(quote())).toThrow(expect.objectContaining({ reason: "full" }));
   });
 
-  it("remembers opt-outs, and /mydata counts and deletes quotes of a member", () => {
+  it("remembers opt-outs, and a privacy deletion removes quotes of a member", () => {
     store.optOut(AUTHOR_ID);
     expect(store.isOptedOut(AUTHOR_ID)).toBe(true);
     expect(store.optIn(AUTHOR_ID)).toBe(true);

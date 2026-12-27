@@ -6,7 +6,7 @@
 //   /time clear             forget yours
 //
 // One time zone per person, for every server. /remind set at, /timestamp and
-// /userinfo use it too. /mydata lists and deletes it.
+// /userinfo use it too. A privacy request deletes it (members/privacyRequests.js).
 
 import { MessageFlags, SlashCommandBuilder } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";

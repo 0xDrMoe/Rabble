@@ -59,7 +59,7 @@ describe("time zones", () => {
     expect(auto.respond.mock.calls[0][0][0]).toEqual({ name: "Europe/Berlin", value: "Europe/Berlin" });
   });
 
-  it("shows local time in /userinfo and is deleted by /mydata", () => {
+  it("shows local time in /userinfo and is deleted by a privacy request", () => {
     const message = buildUserInfoCard({ user: { id: ME, username: "me", createdTimestamp: 0 }, guild: { id: "1" }, language: "en", color: 0x7c5cff, timeZone: "Europe/Berlin", now: NOW });
     expect(factOf(message, "Local time")).toBe("Wed 9:52 PM · Europe/Berlin");
 

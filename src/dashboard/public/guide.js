@@ -1071,7 +1071,7 @@ const FEATURE_PARTS = [
           "A quote from a channel everyone can't see is only shown in channels everyone can't see either (elsewhere only to you), and one from an age-restricted channel only in age-restricted channels.",
           "The card leaves out characters its fonts can't draw, like emoji; the text of the quote stays whole in the quote book. Mentions show as names and spoilers as [spoiler].",
           "GIFs take a few seconds: one per person every 30 seconds and 4 per server a minute. A quote of the same message is only made once.",
-          "`/quote opt-out` covers every server with Rabble. Quotes of you made before stay until removed; `/mydata` deletes them all.",
+          "`/quote opt-out` covers every server with Rabble. Quotes of you made before stay until removed with **Remove my quote**.",
         ],
       },
       {
@@ -1254,7 +1254,7 @@ const FEATURE_PARTS = [
           "Time in the server's AFK channel doesn't count, and bots aren't counted. Being alone, muted or deafened still counts.",
           "The dashboard's **Voice time** page has the server's totals and the full leaderboard. `/userinfo` shows a member's time too, and the **Members** page has a **Voice** column you can sort by.",
           "Totals are saved once a minute. Turning tracking off keeps what was saved.",
-          "Members can delete their own totals with `/mydata`.",
+          "A member who wants their totals deleted asks by email: `/mydata` explains how.",
         ],
       },
       {
@@ -1397,7 +1397,7 @@ const FEATURE_PARTS = [
           "The bot needs **Manage Server** to read invite counts; Discord gives no other way. Without it, joins are saved with no inviter.",
           "Joins through the vanity link, Discovery or a bot invite have no inviter. If two people join at the exact same moment, the bot doesn't guess.",
           "Inviting yourself (an alt with your own invite) doesn't count. Leaving and rejoining replaces the old record.",
-          "Members can delete their own invite records with `/mydata`.",
+          "A member who wants their invite records deleted asks by email: `/mydata` explains how.",
         ],
       },
       {
@@ -1967,14 +1967,16 @@ const FEATURE_PARTS = [
         title: "Your data",
         icon: "key",
         tone: "purple",
-        summary: "Anyone can see what the bot keeps about them, in every server, and delete it.",
+        summary: "How to get a copy of what the bot keeps about you, or have it deleted: by email, never with a command.",
         who: "Everyone.",
-        commands: [["/mydata", "Lists your reminders, highlight words, AFK messages and welcome back choice, birthdays, playlists, the site secrets you found, role pick choices, invite records and counting turns, with a **Delete all of it** button. Your time in voice channels is listed too."]],
+        commands: [["/mydata", "Tells you where to email to get a copy of your data or have it deleted, with your Discord user ID ready to paste. It doesn't show or delete anything itself."]],
         example: ["/mydata"],
         tips: [
-          "Deleting asks once more first, and can't be undone.",
+          "Personal data is never shown or deleted with a command or on the dashboard, so nobody who gets into an account can read or wipe what is kept about it. Requests go by email, to the contact on the **Privacy Policy**.",
+          "We answer within 30 days and may first ask you to confirm the account is yours.",
+          "A deletion is held for 14 days in case it was a mistake, then it is permanent. Some records stay, like the moderation cases a server keeps for its safety and payment records; the **Privacy Policy** lists them.",
+          "You can still undo single things yourself where a feature has a command for it, like `/birthday remove`, `/highlight clear`, `/remind cancel`, `/time clear` and `/playlist delete`.",
           "**Rabble news** is an optional DM, now and then, about new features. It is off unless you turn it on with the button under `/mydata` or in the dashboard's account menu, and the same places turn it off. Every news DM has a stop button too.",
-          "Server records like moderation cases, tickets, XP and logs belong to each server's staff and stay. The **Privacy Policy** explains how to ask for those.",
         ],
       },
       {

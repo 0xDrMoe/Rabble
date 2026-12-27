@@ -17,7 +17,7 @@
 // added to one.
 //
 // RETIRED: commands that used to be added this way and are now registered
-// for everyone (/serveraudit, since 3.76.0). The copy a server still has from
+// for everyone (/serveraudit, since 3.78.0). The copy a server still has from
 // then would show the command twice, so it is removed on the way: one more
 // request per server on start, and one per copy found.
 

@@ -249,28 +249,27 @@ describe("/mydata", () => {
     return { db, personalData, onDeleted };
   }
 
-  it("lists a member's own data and deletes it after asking twice", async () => {
-    const { db, personalData, onDeleted } = setup();
-    const command = createMyDataCommand({ personalData, privacyUrl: "https://example.test/privacy" });
+  it("tells the person where to email, and shows or deletes nothing itself", async () => {
+    const { db, personalData } = setup();
+    const command = createMyDataCommand({ contact: "privacy@example.test", privacyUrl: "https://example.test/privacy" });
     const opened = baseInteraction();
-    await command.execute(opened);
+    expect(await command.execute(opened)).toMatchObject({ status: Status.SUCCESS });
     const shown = opened.reply.mock.calls[0][0];
-    expect(shown.content).toContain("Reminders waiting: **1**");
-    expect(shown.content).toContain("Highlight words: **1**");
-    expect(shown.content).toContain("Invite records (who invited you, or whom you invited): **1**");
+    expect(shown.content).toContain("privacy@example.test");
+    expect(shown.content).toContain(`\`${USER_ID}\``);
+    expect(shown.content).toContain("14 days");
     expect(shown.content).toContain("https://example.test/privacy");
-    const askId = shown.components[0].toJSON().components[0].custom_id;
-    expect(askId).toBe(`mydata:ask:${USER_ID}`);
+    // No counts, no delete button, no button handler to delete with.
+    expect(shown.content).not.toMatch(/Reminders|Highlight|\*\*1\*\*/);
+    expect(shown.components).toEqual([]);
+    expect(command.componentPrefixes).toEqual({});
+    expect(personalData.summary(USER_ID).find((row) => row.key === "reminders").count).toBe(1);
+    expect(db.prepare("SELECT COUNT(*) AS total FROM highlights").get().total).toBe(2);
+  });
 
-    const handle = command.componentPrefixes["mydata:"].handle;
-    const stranger = baseInteraction({ user: { id: OTHER_ID }, customId: `mydata:yes:${USER_ID}` });
-    expect(await handle(stranger)).toMatchObject({ key: "myDataNotYours", status: Status.REFUSED });
-
-    const ask = baseInteraction({ customId: askId });
-    await handle(ask);
-    expect(ask.update.mock.calls[0][0].content).toContain("can't be undone");
-    expect(await handle(baseInteraction({ customId: `mydata:yes:${USER_ID}` }))).toMatchObject({ key: "myDataDeleted", values: { count: 4 } });
-
+  it("still deletes a member's own data for a privacy request, and tells the caches", () => {
+    const { db, personalData, onDeleted } = setup();
+    expect(personalData.deleteAll(USER_ID)).toBe(4);
     expect(personalData.summary(USER_ID).every((row) => row.count === 0)).toBe(true);
     expect(onDeleted).toHaveBeenCalledWith({ userId: USER_ID, highlightGuildIds: [GUILD_ID] });
     // Other people's data stays; the person they invited is still counted.

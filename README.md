@@ -641,7 +641,7 @@ Migration 36 adds the tables these need (`invite_joins`, `milestone_posts`, remi
 | Dehoist | `/dehoist run`, `/dehoist auto enabled` | Drops leading symbols like `!` from names that sort above everyone; auto mode fixes joins and renames. Needs **Manage Nicknames**. On the **Moderation** page. |
 | Giveaway requirements | `/giveaway start … [account-age] [server-age] [bonus-role]` | Minimum account and server age to enter, and a bonus role with 2 entries (weighted draw, nobody wins twice). |
 | Timestamps | `/timestamp when [timezone]` | Turns `2h`, `in 3 days`, `18:30`, `6pm` or `2026-12-24 18:00` into all seven `<t:…>` styles with codes to copy. |
-| Your data | `/mydata` | Lists what the bot keeps about you in every server and deletes it after a second confirmation (`src/members/personalData.js`). |
+| Your data | `/mydata` | Tells the person where to email for a copy of their data or to have it deleted. It shows and deletes nothing itself; see **Privacy requests** under Operational notes. |
 
 ### Free and Pro
 
@@ -1220,6 +1220,25 @@ Good to know:
 
   It runs as its own pm2 module (`pm2 ls` lists it) and keeps working after restarts. `pm2 logs rabble-bot` and reference-code searches (`pm2 logs rabble-bot | grep E-…`) work as before; older lines are in the rotated files (`zgrep E-7F3A9C ~/.pm2/logs/*.gz`). To shrink big logs right away, `pm2 flush` empties them. So the apps (and the module) come back after the VPS reboots, run `pm2 startup` once, then the `sudo …` line it prints, then `pm2 save`.
 - **Upgrading from older versions.** Settings saved in `data/settings.json` (or the even older `data/country-channels.json`) are copied into the database the first time the new version starts, and `settings.json` is renamed to `settings.json.migrated` as a backup. The database is upgraded in place; existing cases are kept.
+
+### Privacy requests
+
+Nobody can see or delete stored personal data with a command or on the dashboard. `/mydata` only tells people to email the contact on the Privacy Policy (`LEGAL_CONTACT`). A developer then answers from the server, in the bot's folder (`tools/privacy.js`, `src/members/privacyRequests.js`):
+
+```bash
+npm run privacy -- export <user ID>                    # a copy of what is held, written to data/privacy-exports/
+npm run privacy -- erase <user ID> [note]              # delete after the 14-day hold
+npm run privacy -- erase <user ID> --account-deleted   # the same, for a deleted Discord account
+npm run privacy -- cancel <user ID>                    # call off a deletion that is still waiting
+npm run privacy -- list                                # waiting and recent requests
+```
+
+- **Check who is asking first.** An email alone doesn't prove someone owns a Discord account. Ask them to confirm from that account, for example with a message to the team in the support server, before you export or erase anything.
+- **Answer within 30 days** (15 days for people in Brazil). Send the export file by email, then delete it from the server.
+- **`erase` deletes nothing itself.** It notes the request (table `privacy_requests`, migration 93); the running bot looks every hour and deletes once 14 days have passed. Until then `cancel` undoes it.
+- **What goes:** everything in `USER_TABLES` marked `erase` (reminders, birthdays, XP, voice time, join history, quotes of them, dashboard logins and layouts, and the rest). **What stays,** with the reason printed by `erase`: moderation cases, appeals, reports and tickets (the server's safety records), payment and plan records, and audit trails. A test fails when a new table with a user ID isn't listed there, so every new feature has to choose.
+- **Backups** still hold deleted data until they age out (14 days on the server, up to 30 days off-site). After restoring a backup, run `npm run privacy -- list` on the live data first and repeat every deletion finished since the backup was made.
+- Rabble can't see when someone deletes their Discord account, so that deletion also starts with a request.
 
 ## Security
 
