@@ -2,18 +2,27 @@
 // channels, safety settings, invites, webhooks and Rabble setup, with a score,
 // findings by severity and a fix for each (audit/serverAudit.js).
 //
-// For Rabble's developers only (the same people as the dashboard's Developer
-// section: the application's owner, its Developer Portal team and
-// DEVELOPER_IDS). It is never registered globally: the bot adds it only to
-// servers a developer is in (commands/developerCommands.js), and checks who
-// is asking on every use, so anyone else there who finds it still can't run it.
-// `server` audits any other server Rabble is in, by ID.
+// Who can run it: the server's owner and anyone with Manage Server (which
+// Administrator includes), on their own server. A server gets one audit per
+// plan period: every 14 days on the free plan, every 7 on Pro
+// (planLimits.js serverAudits). "Check again" on an audit belongs to that
+// audit, so it works for as long as its buttons do. Only an audit that ran
+// to the end counts. How the score is made up and each check's own id stay
+// out of what staff see (audit/report.js `internal`).
+//
+// Rabble's developers (the same people as the dashboard's Developer section:
+// the application's owner, its Developer Portal team and DEVELOPER_IDS) have
+// no limit, see the scoring, and have /devaudit, which audits any server
+// Rabble is in, by ID. /devaudit is never registered globally: the bot adds
+// it only to servers a developer is in (commands/developerCommands.js), and
+// checks who is asking on every use, so anyone else there who finds it still
+// can't run it. A developer's audits never use up a server's own.
 //
 // Findings marked 🔧 have a Fix button. Pressing one shows exactly what would
 // change; nothing happens until Apply is pressed, and Undo puts it back for as
 // long as the audit's buttons work. "Fix all safe" does the same for every fix
-// that changes nobody's access, in one go. Fixes are applied only for a
-// developer who is an Administrator (or the owner) of the audited server:
+// that changes nobody's access, in one go. Fixes are applied only for
+// someone who is an Administrator (or the owner) of the audited server:
 // someone who could make the same change by hand. The audit itself never
 // changes anything.
 //
@@ -37,7 +46,7 @@
 //
 // It is private by default. `public: true` posts it in the channel instead,
 // and a private answer has a "Post in channel" button that does the same
-// afterwards. Either way only the developer who ran it can use its buttons.
+// afterwards. Either way only the person who ran it can use its buttons.
 
 import { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder, StringSelectMenuBuilder } from "discord.js";
 import { randomBytes } from "node:crypto";
@@ -49,12 +58,16 @@ import { applyRepair, describeOperation, isSafe } from "../audit/repairs.js";
 import { auditHtml } from "../audit/htmlReport.js";
 import { auditColor, auditMarkdown, auditPages, auditSections, reportFileName } from "../audit/report.js";
 import { auditServer } from "../audit/serverAudit.js";
+import { AUDIT_WINDOW_DAYS, PLAN_LIMITS } from "../dashboard/public/planLimits.js";
 import { collectSnapshot } from "../audit/snapshot.js";
 import { result, Status } from "../logs/actionLog.js";
 import { card, sendCard } from "../messages/cards.js";
 import { showForm } from "../messages/forms.js";
+import { limitOf } from "../plans/plans.js";
 
 export const COMMAND_NAME = "serveraudit";
+// The developers' own: any server Rabble is in, by ID.
+export const DEV_COMMAND_NAME = "devaudit";
 export const PREFIX = "saudit:";
 // How long the buttons of one audit keep working, and how many audits are kept.
 const SESSION_MS = 30 * 60 * 1000;
@@ -63,9 +76,14 @@ const DISCORD_ID = /^\d{17,20}$/;
 // How many earlier scores the overview shows before this one.
 const TREND = 5;
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+const KEY = "serverAudits";
+
 const REFUSED = "This command is only for Rabble's developers.";
-const EXPIRED = "This audit has expired. Run /serveraudit again.";
-const NOT_YOURS = "Only the developer who ran this audit can use its buttons.";
+const NEEDS_MANAGE = "You need the Manage Server permission to run a server audit.";
+const RUNNING = "An audit of this server is already running. Give it a moment.";
+const EXPIRED = "This audit's buttons have stopped working. The report files you were sent still hold everything.";
+const NOT_YOURS = "Only the person who ran this audit can use its buttons.";
 const NOT_ADMIN = "Fixes can only be applied in a server where you are an Administrator or the owner. You can still read the audit and fix things by hand.";
 const GONE = "Rabble is no longer in that server.";
 const FILES = "📎 **The whole audit as files.** Open the .html in a browser for every permission, role and channel, one at a time. The .md is the same as plain text.";
@@ -77,17 +95,40 @@ const ASK = "ask";
 const ANSWER = "answer";
 const PREVIEW_LINES = 15;
 
+const publicOption = (option) => option.setName("public").setDescription("Post the audit in this channel for everyone to see (default: only you see it)");
+
 export function buildServerAuditCommandData() {
   return new SlashCommandBuilder()
     .setName(COMMAND_NAME)
-    .setDescription("Developers only: audit a server's roles, permissions and setup, with optional fixes")
+    .setDescription("Check this server's roles, permissions, channels and setup, with a score and fixes")
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addBooleanOption(publicOption)
+    .toJSON();
+}
+
+export function buildDeveloperAuditCommandData() {
+  return new SlashCommandBuilder()
+    .setName(DEV_COMMAND_NAME)
+    .setDescription("Developers only: audit any server Rabble is in")
     .setContexts(InteractionContextType.Guild)
     // Hidden from non-admins by default (developerCommands.js opens the list where a
     // developer isn't an admin); the bot checks for a developer itself.
     .setDefaultMemberPermissions(0n)
     .addStringOption((option) => option.setName("server").setDescription("Another server Rabble is in, by ID (default: this one)").setAutocomplete(true))
-    .addBooleanOption((option) => option.setName("public").setDescription("Post the audit in this channel for everyone to see (default: only you see it)"))
+    .addBooleanOption(publicOption)
     .toJSON();
+}
+
+// How long a server waits between two audits on its plan, in days.
+export const auditEveryDays = (guildId) => AUDIT_WINDOW_DAYS / limitOf(guildId, KEY);
+
+// "Free servers can run one audit every 14 days. Pro servers can run one every 7 days."
+// The second sentence only for a server Pro would give more.
+export function auditPlanLine(guildId) {
+  const days = auditEveryDays(guildId);
+  const proDays = AUDIT_WINDOW_DAYS / PLAN_LIMITS[KEY].pro;
+  return proDays < days ? `Servers on the free plan can run one audit every ${days} days. Pro servers can run one every ${proDays} days (see /pro).` : `Pro servers can run one audit every ${days} days.`;
 }
 
 // The report files: the HTML page first, then the Markdown.
@@ -145,23 +186,47 @@ export function overviewRow(sessionId, { forms = [], safeFixes = 0 } = {}) {
   );
 }
 
+// Returns the commands: /serveraudit, and /devaudit when there are developers.
 // Options:
-//   developers     { isDeveloper(userId) } (dashboard/developer.js createDeveloperCheck)
+//   developers     { isDeveloper(userId) } (dashboard/developer.js createDeveloperCheck).
+//                  Without it nobody counts as a developer (a custom bot).
 //   guildSettings, memberLoader (guilds/memberCache.js), logger
-//   history        earlier audits (audit/history.js AuditHistory); without it nothing is compared
+//   history        earlier audits and when each server last ran one (audit/history.js
+//                  AuditHistory); without it nothing is compared, and the wait between
+//                  audits is only remembered until the bot restarts
 //   collect, repair, now   for tests
-export function createServerAuditCommand({ developers, guildSettings, memberLoader, logger, history = null, collect = collectSnapshot, repair = applyRepair, now = Date.now }) {
-  // session id -> { userId, isPublic, expiresAt, audit }, where `audit` is shared
-  // by a private answer and its public copy:
-  //   { guild: { id, name }, base: { snapshot, earlier, answers }, color, pages, sections, questions,
+export function createServerAuditCommands({ developers = null, guildSettings, memberLoader, logger, history = null, collect = collectSnapshot, repair = applyRepair, now = Date.now }) {
+  // session id -> { userId, isPublic, unlimited, expiresAt, audit }, where `audit`
+  // is shared by a private answer and its public copy:
+  //   { guild: { id, name }, base: { snapshot, earlier, answers, shown }, color, pages, sections, questions,
   //     reports: [{ text, name }], findings, score, label,
   //     fixed: Set of finding numbers, undo: Map of token -> { operations, ids, title } }
   // `base` is what was read from the server and from the history; the rest is
   // how it was judged, and is made again when a question is answered.
+  // `base.shown` is how it is shown to the person who ran it: { internal, footer }.
+  // `unlimited`: a developer's audit, which "Check again" keeps alive.
   const sessions = new Map();
   let lastToken = 0;
+  // Servers being audited right now, and when each last finished one (also in
+  // the history, which outlives a restart).
+  const running = new Set();
+  const lastRuns = new Map();
 
-  function remember(userId, audit, isPublic) {
+  // When the server's own staff may run the next audit: a time, or 0 for now.
+  function nextAuditAt(guildId) {
+    const last = Math.max(lastRuns.get(guildId) ?? 0, remembered("read", guildId, () => history.lastRun(guildId), 0) ?? 0);
+    const next = last + auditEveryDays(guildId) * DAY_MS;
+    return last > 0 && next > now() ? next : 0;
+  }
+
+  function countRun(guildId) {
+    lastRuns.set(guildId, now());
+    remembered("save a run in", guildId, () => history.markRun(guildId, now()), null);
+  }
+
+  const stamp = (time, style) => `<t:${Math.floor(time / 1000)}:${style}>`;
+
+  function remember(userId, audit, isPublic, unlimited = false) {
     for (const [id, session] of sessions) {
       if (session.expiresAt <= now()) {
         sessions.delete(id);
@@ -171,7 +236,7 @@ export function createServerAuditCommand({ developers, guildSettings, memberLoad
       sessions.delete(sessions.keys().next().value);
     }
     const id = randomBytes(6).toString("hex");
-    sessions.set(id, { userId, audit, isPublic, expiresAt: now() + SESSION_MS });
+    sessions.set(id, { userId, audit, isPublic, unlimited, expiresAt: now() + SESSION_MS });
     return id;
   }
 
@@ -204,10 +269,11 @@ export function createServerAuditCommand({ developers, guildSettings, memberLoad
 
   // Everything read for one audit: the server as it is, the audits before
   // this one (newest first) and the answers its management has given.
-  async function read(guild) {
+  async function read(guild, shown) {
     const snapshot = await collect(guild, { guildSettings, memberLoader });
     return {
       snapshot,
+      shown,
       earlier: remembered("read", guild.id, () => history.recent(guild.id, TREND), []),
       answers: remembered("read", guild.id, () => history.answers(guild.id), {}),
     };
@@ -218,13 +284,14 @@ export function createServerAuditCommand({ developers, guildSettings, memberLoad
   // after a question was answered) instead of counting as another.
   function judge(guild, base, { replace = false } = {}) {
     const { snapshot, earlier, answers } = base;
+    const { internal = true, footer = null } = base.shown ?? {};
     const audit = auditServer(snapshot, { answers });
     const takenAt = snapshot.takenAt ?? now();
     const comparison = compareAudits(earlier[0], audit);
     remembered("save", guild.id, () => history.save(guild.id, auditRecord(audit, { takenAt }), { replace }), null);
     const roleNames = new Map(snapshot.roles.map((role) => [role.id, role.id === guild.id ? "@everyone" : `@${role.name}`]));
     const channelNames = new Map(snapshot.channels.map((channel) => [channel.id, `#${channel.name}`]));
-    const pages = auditPages(audit, guild, snapshot, { comparison, trend: earlier.map((record) => record.score).reverse(), now: takenAt });
+    const pages = auditPages(audit, guild, snapshot, { comparison, trend: earlier.map((record) => record.score).reverse(), now: takenAt, internal, footer });
     return {
       guild: { id: guild.id, name: guild.name },
       base,
@@ -233,8 +300,8 @@ export function createServerAuditCommand({ developers, guildSettings, memberLoad
       sections: auditSections(pages).map((section) => ({ ...section, findings: audit.findings.filter((finding) => finding.area === section.label).length })),
       questions: audit.questions,
       reports: [
-        { text: auditHtml(audit, guild, { takenAt, snapshot, comparison }), name: reportFileName(guild, takenAt, "html") },
-        { text: auditMarkdown(audit, guild, { takenAt, snapshot, comparison }), name: reportFileName(guild, takenAt) },
+        { text: auditHtml(audit, guild, { takenAt, snapshot, comparison, internal }), name: reportFileName(guild, takenAt, "html") },
+        { text: auditMarkdown(audit, guild, { takenAt, snapshot, comparison, internal }), name: reportFileName(guild, takenAt) },
       ],
       findings: audit.findings,
       score: audit.score,
@@ -243,7 +310,7 @@ export function createServerAuditCommand({ developers, guildSettings, memberLoad
     };
   }
 
-  const inspect = async (guild) => judge(guild, await read(guild));
+  const inspect = async (guild, shown) => judge(guild, await read(guild, shown));
 
   // The numbers of the findings whose fix changes nobody's access and wasn't applied yet.
   const safeFixes = (audit) => audit.findings.flatMap((finding, index) => (finding.repair?.length > 0 && isSafe(finding.repair) && !audit.fixed.has(index + 1) ? [index + 1] : []));
@@ -275,12 +342,22 @@ export function createServerAuditCommand({ developers, guildSettings, memberLoad
     }
   }
 
-  async function execute(interaction) {
-    if (!(await isDeveloper(interaction.user.id))) {
+  // Whether the person may audit the server the command was used in: its
+  // owner, or anyone with Manage Server there.
+  const runsServer = (interaction) => Boolean(interaction.guild) && (interaction.guild.ownerId === interaction.user.id || interaction.memberPermissions?.has?.(PermissionFlagsBits.ManageGuild) === true);
+
+  // `anyServer`: /devaudit, which takes a server's ID and is for developers only.
+  async function execute(interaction, { anyServer = false } = {}) {
+    const developer = await isDeveloper(interaction.user.id);
+    if (anyServer && !developer) {
       await interaction.reply({ content: REFUSED, flags: MessageFlags.Ephemeral });
       return result(Status.REFUSED, "developersOnly");
     }
-    const wanted = interaction.options.getString("server")?.trim();
+    if (!developer && !runsServer(interaction)) {
+      await interaction.reply({ content: interaction.guild ? NEEDS_MANAGE : "Use this in a server.", flags: MessageFlags.Ephemeral });
+      return result(Status.REFUSED, "needsManageServer");
+    }
+    const wanted = anyServer ? interaction.options.getString("server")?.trim() : null;
     if (wanted && !DISCORD_ID.test(wanted)) {
       await interaction.reply({ content: "That isn't a server ID. Pick a server from the list, or paste its ID.", flags: MessageFlags.Ephemeral });
       return result(Status.REFUSED, "badServerId");
@@ -291,13 +368,42 @@ export function createServerAuditCommand({ developers, guildSettings, memberLoad
       return result(Status.REFUSED, "unknownServer");
     }
 
+    // A server's own staff: one audit per plan period, and one at a time.
+    if (!developer) {
+      const next = nextAuditAt(guild.id);
+      if (next > 0) {
+        await interaction.reply({ content: `This server's next audit is available ${stamp(next, "F")} (${stamp(next, "R")}). ${auditPlanLine(guild.id)}`, flags: MessageFlags.Ephemeral });
+        return result(Status.REFUSED, "auditTooSoon");
+      }
+      if (running.has(guild.id)) {
+        await interaction.reply({ content: RUNNING, flags: MessageFlags.Ephemeral });
+        return result(Status.REFUSED, "auditRunning");
+      }
+    }
+
     const isPublic = interaction.options.getBoolean?.("public") === true;
     await interaction.deferReply(isPublic ? {} : { flags: MessageFlags.Ephemeral });
-    const audit = { ...(await inspect(guild)), undo: new Map() };
-    const sessionId = remember(interaction.user.id, audit, isPublic);
-    await show((message) => interaction.editReply(message), view(sessionId, sessions.get(sessionId), 0));
+    // What the score is made of stays with the developers, and out of a channel.
+    const shown = developer
+      ? { internal: !isPublic, footer: null }
+      : { internal: false, footer: `-# This server's next audit is available ${stamp(now() + auditEveryDays(guild.id) * DAY_MS, "D")}. **Check again** works for the next 30 minutes and doesn't count. ${auditPlanLine(guild.id)}` };
+    let audit;
+    if (!developer) {
+      running.add(guild.id);
+    }
+    try {
+      audit = { ...(await inspect(guild, shown)), undo: new Map() };
+      const sessionId = remember(interaction.user.id, audit, isPublic, developer);
+      await show((message) => interaction.editReply(message), view(sessionId, sessions.get(sessionId), 0));
+      // Counted once it is on screen: an audit that failed can be run again.
+      if (!developer) {
+        countRun(guild.id);
+      }
+    } finally {
+      running.delete(guild.id);
+    }
     await sendFiles(interaction, audit, isPublic);
-    logger?.info("A developer ran a server audit", { userId: interaction.user.id, guildId: guild.id, public: isPublic, score: audit.score, findings: audit.findings.length });
+    logger?.info("A server audit ran", { userId: interaction.user.id, guildId: guild.id, developer, public: isPublic, score: audit.score, findings: audit.findings.length });
     return result(Status.SUCCESS);
   }
 
@@ -378,7 +484,7 @@ export function createServerAuditCommand({ developers, guildSettings, memberLoad
   // Posts a private audit in the channel: the same pages and files, as new
   // messages with their own buttons.
   async function share(interaction, session) {
-    const publicId = remember(session.userId, session.audit, true);
+    const publicId = remember(session.userId, session.audit, true, session.unlimited);
     await show((message) => interaction.reply(message), view(publicId, sessions.get(publicId), 0));
     await sendFiles(interaction, session.audit, true);
     return result(Status.SUCCESS);
@@ -397,10 +503,14 @@ export function createServerAuditCommand({ developers, guildSettings, memberLoad
     // Reading a big server takes longer than Discord waits for an answer.
     await interaction.deferUpdate();
     const before = audit.score;
-    Object.assign(audit, await inspect(guild));
-    session.expiresAt = now() + SESSION_MS;
+    Object.assign(audit, await inspect(guild, audit.base.shown));
+    // A server's own audit keeps its first half hour: checking again is part
+    // of that audit, not a way to keep one going between plan periods.
+    if (session.unlimited) {
+      session.expiresAt = now() + SESSION_MS;
+    }
     await show((message) => interaction.editReply(message), view(sessionId, session, 0));
-    logger?.info("A developer ran a server audit again", { userId: interaction.user.id, guildId: guild.id, before, score: audit.score, findings: audit.findings.length });
+    logger?.info("A server audit ran again", { userId: interaction.user.id, guildId: guild.id, before, score: audit.score, findings: audit.findings.length });
     return result(Status.SUCCESS);
   }
 
@@ -442,7 +552,7 @@ export function createServerAuditCommand({ developers, guildSettings, memberLoad
     Object.assign(audit, judge(audit.guild, { ...audit.base, answers }, { replace: true }));
     audit.fixed = new Set(audit.findings.flatMap((finding, index) => (fixedIds.has(finding.id) ? [index + 1] : [])));
     await show((message) => interaction.update(message), view(sessionId, session, 0));
-    logger?.info("A developer answered the server audit's questions", { userId: interaction.user.id, guildId: audit.guild.id, answered: given, score: audit.score });
+    logger?.info("The server audit's questions were answered", { userId: interaction.user.id, guildId: audit.guild.id, answered: given, score: audit.score });
     return result(Status.SUCCESS);
   }
 
@@ -502,12 +612,9 @@ export function createServerAuditCommand({ developers, guildSettings, memberLoad
     return null;
   }
 
-  // The server to change, when this developer may change it: they must be its
-  // owner or an Administrator there. Otherwise null.
+  // The server to change, when the person who ran the audit may change it:
+  // they must be its owner or an Administrator there. Otherwise null.
   async function serverToFix(interaction, guildId) {
-    if (!(await isDeveloper(interaction.user.id))) {
-      return null;
-    }
     const guild = interaction.client.guilds.cache.get(guildId);
     if (!guild) {
       return null;
@@ -519,7 +626,7 @@ export function createServerAuditCommand({ developers, guildSettings, memberLoad
     return member?.permissions?.has?.(PermissionFlagsBits.Administrator) ? guild : null;
   }
 
-  const who = (interaction) => `${interaction.user.username ?? "developer"} (${interaction.user.id})`;
+  const who = (interaction) => `${interaction.user.username ?? "staff"} (${interaction.user.id})`;
   const failureLines = (failed, label) => [
     ...failed.slice(0, 5).map((failure) => `• ${describeOperation(failure.op, label)}: ${failure.error}`),
     failed.length > 5 ? `• and ${failed.length - 5} more failures` : null,
@@ -556,7 +663,7 @@ export function createServerAuditCommand({ developers, guildSettings, memberLoad
         audit.fixed.add(number);
       }
       lines.push(`• ${number}. ${finding.title}: ${outcome.done} changed${outcome.failed.length > 0 ? `, ${outcome.failed.length} failed` : ""}`);
-      logger?.info("A developer applied a server audit fix", { userId: interaction.user.id, guildId: guild.id, finding: finding.id, done: outcome.done, unchanged: outcome.unchanged, failed: outcome.failed.length });
+      logger?.info("A server audit fix was applied", { userId: interaction.user.id, guildId: guild.id, finding: finding.id, done: outcome.done, unchanged: outcome.unchanged, failed: outcome.failed.length });
     }
     const title = many ? `Fixed ${todo.length} ${todo.length === 1 ? "finding" : "findings"}` : `Fix ${todo[0]}: ${audit.findings[todo[0] - 1].title}`;
     let token = null;
@@ -606,7 +713,7 @@ export function createServerAuditCommand({ developers, guildSettings, memberLoad
         audit.fixed.delete(index + 1);
       }
     });
-    logger?.info("A developer undid a server audit fix", { userId: interaction.user.id, guildId: guild.id, title: entry.title, done: outcome.done, unchanged: outcome.unchanged, failed: outcome.failed.length });
+    logger?.info("A server audit fix was undone", { userId: interaction.user.id, guildId: guild.id, title: entry.title, done: outcome.done, unchanged: outcome.unchanged, failed: outcome.failed.length });
     const content = [`**Undid: ${entry.title}**`, `${outcome.done} changed, ${outcome.unchanged} already fine, ${outcome.failed.length} failed.`, ...failureLines(outcome.failed, audit.label)]
       .filter(Boolean)
       .join("\n")
@@ -615,14 +722,24 @@ export function createServerAuditCommand({ developers, guildSettings, memberLoad
     return result(Status.SUCCESS);
   }
 
-  return {
+  const audit = {
     name: COMMAND_NAME,
     data: buildServerAuditCommandData(),
+    execute: (interaction) => execute(interaction),
+    // Both commands' buttons: they share the audits.
+    componentPrefixes: { [PREFIX]: { label: "Server audit button", handle: pressed } },
+  };
+  const developerAudit = {
+    name: DEV_COMMAND_NAME,
+    data: buildDeveloperAuditCommandData(),
     // Left out of the global registration, the dashboard's command list and
     // each server's command rules (permissions/commandRules.js).
     devOnly: true,
-    execute,
+    execute: (interaction) => execute(interaction, { anyServer: true }),
     autocomplete,
-    componentPrefixes: { [PREFIX]: { label: "Server audit button", handle: pressed } },
   };
+  return developers ? [audit, developerAudit] : [audit];
 }
+
+// /serveraudit alone.
+export const createServerAuditCommand = (options) => createServerAuditCommands(options)[0];

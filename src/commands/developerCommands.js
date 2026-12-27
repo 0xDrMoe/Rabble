@@ -1,4 +1,4 @@
-// Commands for Rabble's developers (command.devOnly, such as /serveraudit)
+// Commands for Rabble's developers (command.devOnly, such as /devaudit)
 // are never registered globally. The bot adds them, as server commands, only to:
 //   - every server a developer is a member of (the application's owner, its
 //     Developer Portal team, DEVELOPER_IDS), or owns;
@@ -15,8 +15,15 @@
 // updates it, and the server's other commands are left alone (no bulk
 // overwrite). The same runs when a developer joins a server or the bot is
 // added to one.
+//
+// RETIRED: commands that used to be added this way and are now registered
+// for everyone (/serveraudit, since 3.76.0). The copy a server still has from
+// then would show the command twice, so it is removed on the way: one more
+// request per server on start, and one per copy found.
 
 import { PermissionFlagsBits } from "discord.js";
+
+export const RETIRED = Object.freeze(["serveraudit"]);
 
 export const developerCommands = (commands) => [...commands.values()].filter((command) => command.devOnly);
 
@@ -58,6 +65,21 @@ export function dataFor(command, adminsOnly) {
   return adminsOnly ? { ...open, default_member_permissions: "0" } : open;
 }
 
+// Removes the server's own copies of the retired commands. Never throws: a
+// copy that stays is only an extra line in the command list.
+export async function removeRetired(application, guildId, logger) {
+  try {
+    const existing = await application.commands.fetch({ guildId });
+    for (const command of existing.values()) {
+      if (RETIRED.includes(command.name)) {
+        await application.commands.delete(command.id, guildId);
+      }
+    }
+  } catch (error) {
+    logger?.warn("Couldn't remove a retired developer command from a server", { guildId, error });
+  }
+}
+
 // Options: application (client.application), commands, developers
 // ({ isDeveloper, developerIds }), guildIds (DEVELOPER_GUILD_IDS), logger.
 // Nothing here throws.
@@ -67,7 +89,8 @@ export function createDeveloperCommandSync({ application, commands, developers, 
   const active = devOnly.length > 0 && Boolean(developers);
 
   // Adds the commands to `guild` when it should have them. Returns whether it has them now.
-  async function guild(target, ids) {
+  // `tidy`: also removes the retired ones (on start, not on every join).
+  async function guild(target, ids, { tidy = false } = {}) {
     if (!active) {
       return false;
     }
@@ -78,6 +101,9 @@ export function createDeveloperCommandSync({ application, commands, developers, 
       }
       for (const command of devOnly) {
         await application.commands.create(dataFor(command, presence?.adminsOnly ?? true), target.id);
+      }
+      if (tidy) {
+        await removeRetired(application, target.id, logger);
       }
       return true;
     } catch (error) {
@@ -100,7 +126,7 @@ export function createDeveloperCommandSync({ application, commands, developers, 
     }
     const done = [];
     for (const target of guilds) {
-      if (await guild(target, ids)) {
+      if (await guild(target, ids, { tidy: true })) {
         done.push(target.id);
       }
     }

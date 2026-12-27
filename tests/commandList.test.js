@@ -106,6 +106,7 @@ describe("command list", () => {
       "firstmessage",
       "calendar",
       "event",
+      "serveraudit",
     ]);
     for (const command of commands.values()) {
       expect(command.data.name).toBe(command.name);

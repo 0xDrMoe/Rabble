@@ -1565,6 +1565,14 @@ const MIGRATIONS = [
       CREATE INDEX IF NOT EXISTS ai_flags_by_guild ON ai_flags (guild_id, at);
     `);
   },
+  // 93: when a server's own staff last ran /serveraudit (audit/history.js).
+  // Each plan allows one audit per period, counted from this.
+  `
+  CREATE TABLE IF NOT EXISTS server_audit_runs (
+    guild_id    TEXT    PRIMARY KEY,
+    last_run_at INTEGER NOT NULL
+  ) WITHOUT ROWID;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

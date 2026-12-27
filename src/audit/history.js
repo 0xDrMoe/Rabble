@@ -15,6 +15,14 @@
 //
 //   history.answers(guildId)              → { [question id]: answer }
 //   history.saveAnswers(guildId, answers)
+//
+// And when the server's own staff last ran an audit (table server_audit_runs),
+// which is what the wait between audits on each plan is counted from. A
+// developer's audit isn't marked. Kept when Rabble leaves a server, so leaving
+// and adding it again doesn't start the wait over:
+//
+//   history.lastRun(guildId)              → a time, or 0
+//   history.markRun(guildId, at)
 
 import { openDatabase } from "../storage/database.js";
 import { cleanAnswers } from "./management.js";
@@ -112,6 +120,8 @@ export class AuditHistory {
         "DELETE FROM server_audits WHERE guild_id = :guildId AND id NOT IN (SELECT id FROM server_audits WHERE guild_id = :guildId ORDER BY taken_at DESC, id DESC LIMIT :keep)",
       ),
       dropNewest: db.prepare("DELETE FROM server_audits WHERE id = (SELECT id FROM server_audits WHERE guild_id = ? ORDER BY taken_at DESC, id DESC LIMIT 1)"),
+      lastRun: db.prepare("SELECT last_run_at FROM server_audit_runs WHERE guild_id = ?"),
+      markRun: db.prepare("INSERT INTO server_audit_runs (guild_id, last_run_at) VALUES (:guildId, :at) ON CONFLICT (guild_id) DO UPDATE SET last_run_at = excluded.last_run_at"),
       answers: db.prepare("SELECT answers FROM server_audit_answers WHERE guild_id = ?"),
       saveAnswers: db.prepare(
         "INSERT INTO server_audit_answers (guild_id, answers, updated_at) VALUES (:guildId, :answers, :now) ON CONFLICT (guild_id) DO UPDATE SET answers = excluded.answers, updated_at = excluded.updated_at",
@@ -145,6 +155,15 @@ export class AuditHistory {
   // The newest one, or undefined.
   latest(guildId) {
     return this.recent(guildId, 1)[0];
+  }
+
+  // When the server's own staff last ran an audit: 0 when they never have.
+  lastRun(guildId) {
+    return Number(this.#statements.lastRun.get(guildId)?.last_run_at ?? 0);
+  }
+
+  markRun(guildId, at = Date.now()) {
+    this.#statements.markRun.run({ guildId, at: Math.floor(at) });
   }
 
   // The server's answers to the audit's questions: {} when it has given none.

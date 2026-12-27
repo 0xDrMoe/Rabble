@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ComponentType, PermissionFlagsBits as P, PermissionsBitField } from "discord.js";
 import { AuditHistory, auditRecord, compareAudits, KEEP_AUDITS } from "../src/audit/history.js";
 import { ago } from "../src/audit/joinChecks.js";
@@ -15,14 +15,15 @@ import { auditServer, everyoneCanView, gradeOf, scoreOf, Severity } from "../src
 import { createDeveloperCommandSync, dataFor, developerCommands, developerPresence } from "../src/commands/developerCommands.js";
 import { createCommands } from "../src/commands/index.js";
 import { commandPayload } from "../src/commands/registration.js";
-import { COMMAND_NAME, createServerAuditCommand, fixButton, overviewRow, PREFIX } from "../src/commands/serverAudit.js";
+import { auditEveryDays, auditPlanLine, COMMAND_NAME, createServerAuditCommand, createServerAuditCommands, DEV_COMMAND_NAME, fixButton, overviewRow, PREFIX } from "../src/commands/serverAudit.js";
 import { developerGuildIds, loadBotConfig } from "../src/config.js";
 import { commandCatalog, commandVerdict } from "../src/permissions/commandRules.js";
 import { createDeveloperCheck } from "../src/dashboard/developer.js";
 import { card, cardSize, MAX_CARD_PARTS, MAX_CARD_TEXT, plainLayout, resetCardFallback } from "../src/messages/cards.js";
 import { resetFormFallback } from "../src/messages/forms.js";
 import { GuildSettings, Setting } from "../src/settings/guildSettings.js";
-import { openDatabase } from "../src/storage/database.js";
+import { usePlanStore } from "../src/plans/plans.js";
+import { closeDatabase, openDatabase } from "../src/storage/database.js";
 import { buttonsOf, colorOf, fold, foldsOf, rowsBelow, textOf } from "./helpers/cards.js";
 
 const GUILD = "100000000000000001";
@@ -1569,9 +1570,10 @@ describe("audit history", () => {
   });
 });
 
-function fakeInteraction({ userId = DEV, server = null, guild, guilds = [], isPublic = null } = {}) {
+function fakeInteraction({ userId = DEV, server = null, guild, guilds = [], isPublic = null, permissions = null } = {}) {
   const interaction = {
     user: { id: userId },
+    memberPermissions: permissions === null ? null : new PermissionsBitField(permissions),
     guild,
     guildId: guild?.id,
     client: { guilds: { cache: new Map(guilds.map((entry) => [entry.id, entry])) } },
@@ -1594,17 +1596,174 @@ describe("/serveraudit", () => {
   const developers = { isDeveloper: async (userId) => userId === DEV };
   const here = fakeGuild(GUILD, "Home");
   const there = fakeGuild(id(5000), "Elsewhere", 900);
-  const make = (options = {}) => createServerAuditCommand({ developers, guildSettings: new GuildSettings(), logger, collect: vi.fn(async (guild) => tidy({ guild: { ...tidy().guild, id: guild.id, name: guild.name } })), ...options });
+  const defaults = () => ({ developers, guildSettings: new GuildSettings(), logger, collect: vi.fn(async (guild) => tidy({ guild: { ...tidy().guild, id: guild.id, name: guild.name } })) });
+  // /serveraudit alone, and with /devaudit: [serveraudit, devaudit], which share their audits.
+  const make = (options = {}) => createServerAuditCommand({ ...defaults(), ...options });
+  const makeBoth = (options = {}) => createServerAuditCommands({ ...defaults(), ...options });
 
-  it("refuses everyone but developers, before doing anything", async () => {
+  it("refuses people who don't run the server, and keeps /devaudit for developers, before doing anything", async () => {
     const collect = vi.fn();
-    const command = make({ collect });
-    const interaction = fakeInteraction({ userId: OWNER, guild: here });
-    const outcome = await command.execute(interaction);
-    expect(outcome.status).toBe("refused");
-    expect(interaction.reply.mock.calls[0][0].content).toContain("only for Rabble's developers");
+    const [command, devCommand] = makeBoth({ collect });
+    expect(devCommand.name).toBe(DEV_COMMAND_NAME);
+    const member = fakeInteraction({ userId: id(77), guild: here, permissions: P.SendMessages | P.ManageMessages });
+    expect((await command.execute(member)).status).toBe("refused");
+    expect(member.reply.mock.calls[0][0].content).toContain("Manage Server");
+    // Even the owner can't audit another server.
+    const owner = fakeInteraction({ userId: OWNER, guild: { ...here, ownerId: OWNER }, guilds: [here, there], server: there.id });
+    expect((await devCommand.execute(owner)).status).toBe("refused");
+    expect(owner.reply.mock.calls[0][0].content).toContain("only for Rabble's developers");
     expect(collect).not.toHaveBeenCalled();
-    expect(interaction.deferReply).not.toHaveBeenCalled();
+    expect(member.deferReply).not.toHaveBeenCalled();
+    expect(owner.deferReply).not.toHaveBeenCalled();
+    // Without developers (a custom bot) there is no /devaudit.
+    expect(makeBoth({ developers: null }).map((entry) => entry.name)).toEqual([COMMAND_NAME]);
+  });
+
+  describe("for a server's own staff", () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const STAFF = id(78);
+    const staff = (options = {}) => fakeInteraction({ userId: STAFF, guild: here, guilds: [here], permissions: P.ManageGuild, ...options });
+    afterEach(() => usePlanStore(null));
+
+    it("lets the owner and Manage Server run it, without what the score is made of", async () => {
+      const snapshot = tidy();
+      snapshot.guild.mfaLevel = 0;
+      const command = make({ collect: async () => snapshot });
+      const interaction = staff();
+      expect((await command.execute(interaction)).status).toBe("success");
+      const sent = interaction.editReply.mock.calls[0][0];
+      expect(textOf(sent)).toContain("## Server audit: Home");
+      expect(textOf(sent)).toContain("This server's next audit is available <t:");
+      expect(textOf(sent)).toContain("Pro servers can run one every 7 days");
+      // Every page and both files: no points, no check ids.
+      const pages = [textOf(sent)];
+      let current = sent;
+      for (let n = 1; n < Number(row(sent, 0)[1].label.split(" / ")[1]); n += 1) {
+        const press = { ...staff(), customId: row(current, 0)[2].custom_id };
+        await command.componentPrefixes[PREFIX].handle(press);
+        current = press.update.mock.calls[0][0];
+        pages.push(textOf(current), JSON.stringify(current.components.map((part) => part.toJSON?.() ?? part)));
+      }
+      const files = interaction.followUp.mock.calls[0][0].files.map((file) => file.attachment.toString("utf8"));
+      for (const text of [...pages, ...files]) {
+        expect(text).not.toMatch(/\bpoints? (lost|each)|costs \d+ points?|Costs \d+ points|no-2fa|<code>/i);
+      }
+      expect(files[1]).toContain("| Severity | Findings |\n");
+      // A developer's private audit of the same server keeps them.
+      const dev = fakeInteraction({ guild: here });
+      await command.execute(dev);
+      expect(dev.followUp.mock.calls[0][0].files[1].attachment.toString("utf8")).toContain("Points each");
+      // The owner needs no permission.
+      const owner = fakeInteraction({ userId: OWNER, guild: { ...fakeGuild(id(6000), "Mine"), ownerId: OWNER } });
+      expect((await make().execute(owner)).status).toBe("success");
+    });
+
+    it("allows one audit every 14 days on the free plan and every 7 on Pro, and says when the next one is", async () => {
+      let time = 100 * DAY;
+      const db = openDatabase(":memory:");
+      const history = new AuditHistory(db);
+      const collect = vi.fn(async () => tidy());
+      const command = make({ collect, history, now: () => time });
+      expect(auditEveryDays(GUILD)).toBe(14);
+      expect((await command.execute(staff())).status).toBe("success");
+      expect(history.lastRun(GUILD)).toBe(time);
+
+      time += 13 * DAY;
+      const soon = staff();
+      const refused = await command.execute(soon);
+      expect(refused).toMatchObject({ status: "refused", key: "auditTooSoon" });
+      const next = Math.floor((101 * DAY + 13 * DAY) / 1000);
+      expect(soon.reply.mock.calls[0][0].content).toBe(`This server's next audit is available <t:${next}:F> (<t:${next}:R>). ${auditPlanLine(GUILD)}`);
+      expect(soon.reply.mock.calls[0][0].content).toContain("every 14 days. Pro servers can run one every 7 days");
+      expect(soon.reply.mock.calls[0][0].flags).toBe(64);
+      expect(collect).toHaveBeenCalledTimes(1);
+      // The wait is the server's, not the person's, and outlives a restart.
+      const restarted = make({ collect, history, now: () => time });
+      expect((await restarted.execute(staff({ userId: id(79) }))).status).toBe("refused");
+
+      // On Pro the same server may run it again after 7 days.
+      usePlanStore({ plan: () => "pro" });
+      expect(auditEveryDays(GUILD)).toBe(7);
+      expect(auditPlanLine(GUILD)).toBe("Pro servers can run one audit every 7 days.");
+      expect((await restarted.execute(staff())).status).toBe("success");
+      time += 6 * DAY;
+      expect((await restarted.execute(staff())).status).toBe("refused");
+      time += DAY;
+      expect((await restarted.execute(staff())).status).toBe("success");
+      usePlanStore(null);
+
+      time += 14 * DAY;
+      expect((await command.execute(staff())).status).toBe("success");
+      closeDatabase(db);
+    });
+
+    it("never limits a developer, and a developer's audit doesn't use up the server's", async () => {
+      const history = new AuditHistory(openDatabase(":memory:"));
+      const command = make({ history, now: () => 500 * DAY });
+      for (let n = 0; n < 3; n += 1) {
+        expect((await command.execute(fakeInteraction({ guild: here }))).status).toBe("success");
+      }
+      expect(history.lastRun(GUILD)).toBe(0);
+      expect((await command.execute(staff())).status).toBe("success");
+      expect((await command.execute(fakeInteraction({ guild: here }))).status).toBe("success");
+    });
+
+    it("doesn't count an audit that failed, and runs one at a time", async () => {
+      let fail = true;
+      let release;
+      const collect = vi.fn(async () => {
+        if (fail) {
+          throw new Error("Discord is down");
+        }
+        await new Promise((resolve) => {
+          release = resolve;
+        });
+        return tidy();
+      });
+      const command = make({ collect, now: () => 900 * DAY });
+      await expect(command.execute(staff())).rejects.toThrow("Discord is down");
+      fail = false;
+      const first = command.execute(staff());
+      await vi.waitFor(() => expect(release).toBeTypeOf("function"));
+      const second = staff();
+      expect(await command.execute(second)).toMatchObject({ status: "refused", key: "auditRunning" });
+      release();
+      expect((await first).status).toBe("success");
+      expect((await command.execute(staff())).key).toBe("auditTooSoon");
+    });
+
+    it("keeps Check again inside the audit's own half hour, and still remembers the wait without a history", async () => {
+      let time = DAY;
+      const command = make({ now: () => time });
+      const interaction = staff();
+      await command.execute(interaction);
+      const recheck = row(interaction.editReply.mock.calls[0][0], 0).find((button) => button.label === "Check again").custom_id;
+      time = DAY + 20 * 60 * 1000;
+      const again = { ...staff(), customId: recheck };
+      expect((await command.componentPrefixes[PREFIX].handle(again)).status).toBe("success");
+      // Checking again didn't start another half hour.
+      time = DAY + 31 * 60 * 1000;
+      const late = { ...staff(), customId: recheck };
+      await command.componentPrefixes[PREFIX].handle(late);
+      expect(late.reply.mock.calls[0][0].content).toContain("stopped working");
+      expect((await command.execute(staff())).key).toBe("auditTooSoon");
+    });
+
+    it("applies a fix only for the owner or an Administrator", async () => {
+      const snapshot = tidy();
+      snapshot.roles.push(role(5, "Regular", 2, P.SendMessages));
+      const repair = vi.fn(async () => ({ done: 1, unchanged: 0, failed: [], undo: [] }));
+      const members = new Map([[STAFF, { permissions: new PermissionsBitField(P.ManageGuild) }], [id(80), { permissions: new PermissionsBitField(P.Administrator) }]]);
+      const home = { ...here, ownerId: OWNER, members: { me: { id: BOT }, cache: members, fetch: async () => Promise.reject(new Error("Unknown Member")) } };
+      for (const [userId, status] of [[STAFF, "refused"], [id(80), "success"]]) {
+        const command = make({ collect: async () => snapshot, repair });
+        const first = fakeInteraction({ userId, guild: home, guilds: [home], permissions: P.ManageGuild });
+        await command.execute(first);
+        const apply = { ...fakeInteraction({ userId, guild: home, guilds: [home] }), customId: `${PREFIX}${sessionOf(first.editReply.mock.calls[0][0])}:apply:1` };
+        expect((await command.componentPrefixes[PREFIX].handle(apply)).status).toBe(status);
+      }
+      expect(repair).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("refuses when the developer check fails or is missing", async () => {
@@ -1682,7 +1841,7 @@ describe("/serveraudit", () => {
     const stranger = { ...fakeInteraction({ userId: OWNER, guild: here }), customId: buttons[2].custom_id };
     await command.componentPrefixes[PREFIX].handle(stranger);
     expect(stranger.update).not.toHaveBeenCalled();
-    expect(stranger.reply.mock.calls[0][0].content).toContain("Only the developer who ran this audit");
+    expect(stranger.reply.mock.calls[0][0].content).toContain("Only the person who ran this audit");
     expect(stranger.reply.mock.calls[0][0].flags).toBe(64);
 
     // Post in channel: a new, public card with the same overview, its files after it, and no share button.
@@ -1801,7 +1960,7 @@ describe("/serveraudit", () => {
 
     // Someone else can't apply it.
     const stranger = await press(apply.custom_id, { userId: OWNER });
-    expect(stranger.interaction.reply.mock.calls[0][0].content).toContain("Only the developer who ran this audit");
+    expect(stranger.interaction.reply.mock.calls[0][0].content).toContain("Only the person who ran this audit");
     expect(repair).not.toHaveBeenCalled();
 
     // Apply.
@@ -2038,11 +2197,11 @@ describe("/serveraudit", () => {
     const snapshot = tidy();
     snapshot.roles.push(role(5, "Regular", 2, P.SendMessages));
     const repair = vi.fn();
-    const command = make({ collect: async () => snapshot, repair });
+    const [command, devCommand] = makeBoth({ collect: async () => snapshot, repair });
     for (const members of [new Map([[DEV, { permissions: new PermissionsBitField(P.ManageGuild) }]]), new Map()]) {
       const remote = { ...there, ownerId: OWNER, members: { me: { id: BOT }, cache: members, fetch: async () => Promise.reject(new Error("Unknown Member")) } };
       const first = fakeInteraction({ guild: here, guilds: [here, remote], server: remote.id });
-      await command.execute(first);
+      await devCommand.execute(first);
       const sessionId = sessionOf(first.editReply.mock.calls[0][0]);
       const apply = { ...fakeInteraction({ guild: here, guilds: [here, remote] }), customId: `${PREFIX}${sessionId}:apply:1` };
       const outcome = await command.componentPrefixes[PREFIX].handle(apply);
@@ -2063,7 +2222,7 @@ describe("/serveraudit", () => {
     for (const target of ["apply:1", "apply:99", "fix:0", "apply:x", "ask:9", "ask:x", "answer:nonsense"]) {
       const interaction = { ...fakeInteraction({ guild: here }), customId: `${PREFIX}${sessionId}:${target}` };
       await command.componentPrefixes[PREFIX].handle(interaction);
-      expect(interaction.reply.mock.calls[0][0].content).toContain("expired");
+      expect(interaction.reply.mock.calls[0][0].content).toContain("stopped working");
     }
     expect(repair).not.toHaveBeenCalled();
   });
@@ -2084,9 +2243,15 @@ describe("/serveraudit", () => {
 
   it("audits another server by ID, and refuses IDs Rabble isn't in", async () => {
     const collect = vi.fn(async () => tidy());
-    const command = make({ collect });
+    const [audit, command] = makeBoth({ collect });
     await command.execute(fakeInteraction({ guild: here, guilds: [here, there], server: there.id }));
     expect(collect.mock.calls[0][0]).toBe(there);
+    // /serveraudit has no such option: it only ever audits the server it is used in.
+    expect(audit.data.options.map((option) => option.name)).toEqual(["public"]);
+    await audit.execute(fakeInteraction({ guild: here, guilds: [here, there], server: there.id }));
+    expect(collect.mock.calls[1][0]).toBe(here);
+    collect.mockClear();
+    await command.execute(fakeInteraction({ guild: here, guilds: [here, there], server: there.id }));
 
     for (const server of ["not-an-id", id(7777)]) {
       const interaction = fakeInteraction({ guild: here, guilds: [here, there], server });
@@ -2097,7 +2262,8 @@ describe("/serveraudit", () => {
   });
 
   it("suggests servers to developers only", async () => {
-    const command = make();
+    const [audit, command] = makeBoth();
+    expect(audit.autocomplete).toBeUndefined();
     const dev = fakeInteraction({ guild: here, guilds: [here, there], server: "else" });
     await command.autocomplete(dev);
     expect(dev.respond.mock.calls[0][0]).toEqual([{ name: "Elsewhere (900 members)", value: there.id }]);
@@ -2106,14 +2272,18 @@ describe("/serveraudit", () => {
     expect(other.respond.mock.calls[0][0]).toEqual([]);
   });
 
-  it("is hidden from non-admins and ignores a server's command rules", () => {
-    const command = make();
+  it("shows /serveraudit to Manage Server and follows the server's command rules; /devaudit is hidden and ignores them", () => {
+    const [audit, command] = makeBoth();
+    expect(audit.data.default_member_permissions).toBe(String(P.ManageGuild));
+    expect(audit.data.contexts).toEqual([0]);
+    expect(audit.devOnly).toBeUndefined();
     expect(command.data.default_member_permissions).toBe("0");
     expect(command.data.contexts).toEqual([0]);
     const guildSettings = new GuildSettings();
-    guildSettings.set(GUILD, Setting.COMMAND_RULES, { [COMMAND_NAME]: { disabled: true } });
+    guildSettings.set(GUILD, Setting.COMMAND_RULES, { [COMMAND_NAME]: { disabled: true }, [DEV_COMMAND_NAME]: { disabled: true } });
     const interaction = { guildId: GUILD, member: { roles: { cache: new Map() } }, memberPermissions: new PermissionsBitField(0n) };
     expect(commandVerdict(interaction, command, guildSettings)).toEqual({});
+    expect(commandVerdict(interaction, audit, guildSettings)).not.toEqual({});
   });
 });
 
@@ -2123,14 +2293,17 @@ describe("developer-only commands", () => {
   it("are left out of the command list, the registration and the catalog unless developers are given", () => {
     const base = { logger, guildSettings: new GuildSettings() };
     const without = createCommands(base);
-    expect(without.has(COMMAND_NAME)).toBe(false);
+    expect(without.has(DEV_COMMAND_NAME)).toBe(false);
     const withDevelopers = createCommands({ ...base, developers });
-    expect(withDevelopers.get(COMMAND_NAME).devOnly).toBe(true);
-    expect(developerCommands(withDevelopers).map((command) => command.name)).toEqual([COMMAND_NAME]);
+    expect(withDevelopers.get(DEV_COMMAND_NAME).devOnly).toBe(true);
+    expect(developerCommands(withDevelopers).map((command) => command.name)).toEqual([DEV_COMMAND_NAME]);
     expect(withDevelopers.size).toBe(without.size + 1);
     // What goes to Discord globally and what the dashboard lists come from the list without it.
-    expect(commandPayload(without.values()).some((command) => command.name === COMMAND_NAME)).toBe(false);
-    expect(commandCatalog(without).some((command) => command.name === COMMAND_NAME)).toBe(false);
+    expect(commandPayload(without.values()).some((command) => command.name === DEV_COMMAND_NAME)).toBe(false);
+    expect(commandCatalog(without).some((command) => command.name === DEV_COMMAND_NAME)).toBe(false);
+    // /serveraudit is for every server.
+    expect(commandPayload(without.values()).some((command) => command.name === COMMAND_NAME)).toBe(true);
+    expect(commandCatalog(without).some((command) => command.name === COMMAND_NAME)).toBe(true);
   });
 
   const devs = { ...developers, developerIds: async () => [DEV] };
@@ -2169,17 +2342,26 @@ describe("developer-only commands", () => {
       }
     });
     const commands = createCommands({ logger, guildSettings: new GuildSettings(), developers: devs });
-    const sync = createDeveloperCommandSync({ application: { commands: { create } }, commands, developers: devs, guildIds: [id(4)], logger });
+    // Server 1 still has the copy of /serveraudit from when it was a developer command.
+    const fetch = vi.fn(async ({ guildId }) => new Map(guildId === id(1) ? [["c1", { id: "c1", name: "serveraudit" }], ["c2", { id: "c2", name: DEV_COMMAND_NAME }], ["c3", { id: "c3", name: "theirs" }]] : []));
+    const remove = vi.fn(async (commandId, guildId) => {
+      if (guildId === id(2)) {
+        throw new Error("Missing Access");
+      }
+    });
+    const sync = createDeveloperCommandSync({ application: { commands: { create, fetch, delete: remove } }, commands, developers: devs, guildIds: [id(4)], logger });
     expect(await sync.all(guilds)).toEqual([id(1), id(2), id(4)]);
+    expect(fetch.mock.calls.map(([options]) => options.guildId)).toEqual([id(1), id(2), id(4)]);
+    expect(remove.mock.calls).toEqual([["c1", id(1)]]);
     expect(create.mock.calls.map(([data, guildId]) => [data.name, data.default_member_permissions, guildId])).toEqual([
-      [COMMAND_NAME, "0", id(1)],
-      [COMMAND_NAME, undefined, id(2)],
-      [COMMAND_NAME, "0", id(4)],
-      [COMMAND_NAME, "0", id(5)],
+      [DEV_COMMAND_NAME, "0", id(1)],
+      [DEV_COMMAND_NAME, undefined, id(2)],
+      [DEV_COMMAND_NAME, "0", id(4)],
+      [DEV_COMMAND_NAME, "0", id(5)],
     ]);
-    expect(dataFor(commands.get(COMMAND_NAME), false)).not.toHaveProperty("default_member_permissions");
+    expect(dataFor(commands.get(DEV_COMMAND_NAME), false)).not.toHaveProperty("default_member_permissions");
     // The command's own data is untouched.
-    expect(commands.get(COMMAND_NAME).data.default_member_permissions).toBe("0");
+    expect(commands.get(DEV_COMMAND_NAME).data.default_member_permissions).toBe("0");
   });
 
   it("follow a developer who joins a server, and nobody else", async () => {

@@ -1315,6 +1315,25 @@ export const COMMAND_PARTS = [
         ],
       },
       {
+        id: "cmdserveraudit",
+        command: "/serveraudit",
+        title: "/serveraudit",
+        icon: "shield",
+        tone: "violet",
+        related: "serveraudit",
+        summary: "Audits the server's roles, permissions, channels, safety settings and Rabble setup, with a score and fixes you confirm one by one.",
+        who: "The server's owner and staff with **Manage Server**. Fixes need the owner or an **Administrator**.",
+        usages: [
+          {
+            usage: "/serveraudit [public]",
+            what: "Runs the audit and shows it as pages with a menu, followed by the full report as files.",
+            options: [["public", "`True` posts the audit in the channel for everyone to see. Left out, only you see it."]],
+          },
+        ],
+        example: ["/serveraudit", "/serveraudit public:True"],
+        tips: ["One audit every 14 days on the free plan, one every 7 days on Pro. **Check again** on an audit works for 30 minutes and doesn't count."],
+      },
+      {
         id: "cmdmediaonly",
         command: "/mediaonly",
         title: "/mediaonly",

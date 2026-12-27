@@ -9378,6 +9378,12 @@ a.tk-row:hover {
   margin: 0;
 }
 
+/* "Rabble is in its early stages" (app.js earlyStageNote). */
+.early-note {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
 .site-footer-columns {
   display: grid;
   grid-template-columns: repeat(3, minmax(120px, auto));

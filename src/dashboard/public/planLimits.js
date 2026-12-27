@@ -68,6 +68,8 @@ export const PLAN_LIMITS = Object.freeze({
   exemptRoles: limit(25, 50, "Automod exempt roles", LimitGroup.MODERATION, 100),
   purgeMessages: limit(100, 200, "Messages per /purge", LimitGroup.MODERATION, 500),
   massBan: limit(50, 100, "Accounts per /massban", LimitGroup.MODERATION, 200),
+  // One every 14 days on the free plan, one every 7 on Pro (AUDIT_WINDOW_DAYS).
+  serverAudits: limit(1, 2, "Server audits every 14 days", LimitGroup.MODERATION),
   musicQueue: limit(500, 1_000, "Music queue (songs)", LimitGroup.MUSIC, 1_000),
   playlists: limit(5, 10, "Playlists per person", LimitGroup.MUSIC, 25),
   playlistSongs: limit(100, 200, "Songs per playlist", LimitGroup.MUSIC, 250),
@@ -77,6 +79,10 @@ export const PLAN_LIMITS = Object.freeze({
 });
 
 export const LIMIT_KEYS = Object.freeze(Object.keys(PLAN_LIMITS));
+
+// The days `serverAudits` counts over. A server waits this many days divided
+// by its limit between two audits (commands/serverAudit.js).
+export const AUDIT_WINDOW_DAYS = 14;
 
 // How many servers one subscription covers (plans/subscriptions.js gives a
 // subscription from before 3.62.0 the three it had).

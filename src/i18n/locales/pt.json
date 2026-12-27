@@ -1483,6 +1483,8 @@
   "guideTopicOptionDescription": "Ir direto para uma parte ou tema",
   "guideTitle": "Guia",
   "guideHomeIntro": "Como usar o bot e cada recurso: quem pode usar o quê, os comandos e como configurar cada um.\n\nEscolha uma parte no menu abaixo ou toque em **Próxima** para ler página por página.",
+  "earlyStageNote": "O Rabble está em seus estágios iniciais. As coisas podem mudar, e alguns recursos ainda podem estar em discussão entre os desenvolvedores.",
+  "earlyStageHelp": "Tem alguma dúvida? [Entre no nosso servidor de suporte]({url}) e teremos o maior prazer em ajudar.",
   "guideContents": "Sumário",
   "guidePickPart": "Escolha uma parte",
   "guidePickTopic": "Escolha um tema",
