@@ -209,6 +209,7 @@ import { LogRoute, routedChannelId } from "../logs/logRoutes.js";
 import { brandingOf, InvalidBranding, planBrandingChange } from "../branding/branding.js";
 import { defaultEmbedColor } from "../community/welcomeEmbeds.js";
 import { botCommandCatalog } from "../permissions/catalog.js";
+import { isModeratorRole } from "../permissions/moderatorPermissions.js";
 import { normalizeCommandRules } from "../permissions/commandRules.js";
 import { CUSTOM, InvalidPreset, planPreset } from "../permissions/presets.js";
 import { pageRenderer, publicRobots, publicSitemap } from "./seo.js";
@@ -4029,7 +4030,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       return null;
     }
     try {
-      return checkTicketAi(body.settings, { isRole: (id) => roles.some((role) => role.id === id), roleName: (id) => roles.find((role) => role.id === id)?.name ?? null }) ?? {};
+      return checkTicketAi(body.settings, { isRole: (id) => roles.some((role) => role.id === id), isActionRole: (id) => roles.some((role) => role.id === id && !role.managed && !isModeratorRole(role)), roleName: (id) => roles.find((role) => role.id === id)?.name ?? null }) ?? {};
     } catch (error) {
       if (error instanceof InvalidTicketAi) {
         reply.code(400).send({ error: "invalid-settings", message: error.message });

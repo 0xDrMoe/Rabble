@@ -206,7 +206,32 @@ export function createTicketLog({ tickets, poster, guildSettings, logger, dashbo
         return undefined;
       }
     },
+
+    // Puts a question from the AI assistant in front of the staff: saved in
+    // the ticket's history and always posted, as a message of its own with
+    // `components` (its buttons) under it, whatever kinds of entry the
+    // server switched off. Returns the posted message, or undefined when
+    // there's no log channel. Never throws.
+    async ask(guild, ticket, { detail, userIds = [], components = [] }) {
+      const at = now();
+      const event = TicketEvent.AI_USED;
+      try {
+        tickets.addEvent(ticket, { event, actorId: null, userIds, detail, createdAt: at });
+      } catch (error) {
+        logger.warn("Couldn't save a ticket event", { guildId: ticket.guildId, ticket: ticket.number, event, error });
+      }
+      if (!poster) {
+        return undefined;
+      }
+      const route = guildSettings.get(guild.id, Setting.TICKET_LOG_CHANNEL) ? ticketRoute(event) : [ticketRoute(event), LogRoute.MOD_ACTIONS];
+      try {
+        return await poster.post(guild, TICKET_LOG_SETTINGS, () => ({ embed: buildTicketEventEmbed({ ticket, event, userIds, detail, at }), components }), { route, alone: true });
+      } catch (error) {
+        logger.warn("Couldn't post a ticket event", { guildId: guild.id, ticket: ticket.number, event, error });
+        return undefined;
+      }
+    },
   };
 }
 
-export const noTicketLog = Object.freeze({ record: async () => undefined });
+export const noTicketLog = Object.freeze({ record: async () => undefined, ask: async () => undefined });

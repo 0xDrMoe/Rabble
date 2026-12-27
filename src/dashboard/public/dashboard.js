@@ -6157,6 +6157,7 @@ const TICKET_AI_DEFAULTS = {
   access: { roleIds: [], cooldownSeconds: 8, messageLimit: 300 },
   memberReplies: { enabled: false, onOpen: true, followUps: true, maxReplies: 3, onlyWhenKnown: true },
   approved: { linkDomains: [], roleIds: [], roleNames: {}, channels: false, member: false, everyone: false },
+  actions: { close: false, roles: false, ban: false, refund: false, roleIds: [], roleNames: {} },
   panels: {},
 };
 
@@ -6296,6 +6297,13 @@ function readTicketAi(form) {
       channels: checked("aiApprovedChannels"),
       member: checked("aiApprovedMember"),
       everyone: checked("aiApprovedEveryone"),
+    },
+    actions: {
+      close: checked("aiActionClose"),
+      roles: checked("aiActionRoles"),
+      ban: checked("aiActionBan"),
+      refund: checked("aiActionRefund"),
+      roleIds: checkedList("aiActionRoleIds")(form) ?? [],
     },
     panels,
   };
@@ -6667,6 +6675,24 @@ export async function showAi(guildId) {
     locked("aiApprovalsLocked"),
   );
 
+  // What it may propose for an admin to approve. Roles a bot owns and staff
+  // roles can't be picked (the server refuses them too).
+  const actionRoleItems = data.roles.filter((role) => !role.managed && role.id !== data.guild.id && (BigInt(role.permissions ?? 0) & AUTOROLE_FORBIDDEN) === 0n).map((role) => roleItem(role, { dot: true }));
+  const actionsCard = card(
+    t("sectionAiActions"),
+    "shieldCheck",
+    "amber",
+    h("p", { class: "help" }, t("aiActionsHelp")),
+    toggle("aiActionClose", "aiActionClose", "aiActionCloseHelp", options.actions?.close === true),
+    toggle("aiActionRoles", "aiActionRoles", "aiActionRolesHelp", options.actions?.roles === true),
+    h("span", { class: "field-label" }, t("aiActionRoleIds")),
+    h("p", { class: "help" }, t("aiActionRoleIdsHelp", { max: AI_LIMITS.approvedRoles })),
+    checkList({ name: "aiActionRoleIds", items: actionRoleItems, checked: options.actions?.roleIds ?? [], filterKey: "filterRoles" }),
+    toggle("aiActionBan", "aiActionBan", "aiActionBanHelp", options.actions?.ban === true),
+    toggle("aiActionRefund", "aiActionRefund", "aiActionRefundHelp", options.actions?.refund === true),
+    locked("aiActionsLocked"),
+  );
+
   const instructionsBox = area("aiInstructions", options.instructions, AI_LIMITS.instructions, 8, t("aiInstructionsPlaceholder"));
   const instructions = card(
     t("sectionAiInstructions"),
@@ -6805,7 +6831,7 @@ export async function showAi(guildId) {
     data,
     pageId: "ai",
     intro: t("aiHelp"),
-    cards: [status, aiCreditsCard(guildId, wallet, data), features, memberAnswers, approvals, personality, replies, instructions, triage, summaries, privacy, access, panelChanges, rules],
+    cards: [status, aiCreditsCard(guildId, wallet, data), features, memberAnswers, approvals, actionsCard, personality, replies, instructions, triage, summaries, privacy, access, panelChanges, rules],
     fields: { ticketAi: readTicketAi },
     after: [aiTryIt(guildId, info, panels), aiPromptPreview(guildId, panels), knowledgeBase(guildId, info), knowledgeSearch(guildId)],
   });

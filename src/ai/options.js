@@ -157,6 +157,9 @@ export const DEFAULT_TICKET_AI = freeze({
   access: freeze({ roleIds: freeze([]), cooldownSeconds: 8, messageLimit: MAX_MESSAGES }),
   memberReplies: freeze({ enabled: false, onOpen: true, followUps: true, maxReplies: 3, onlyWhenKnown: true }),
   approved: freeze({ linkDomains: freeze([]), roleIds: freeze([]), roleNames: freeze({}), channels: false, member: false, everyone: false }),
+  // What the assistant may propose for an admin to approve (ai/actions.js).
+  // It never does any of these itself, and all are off until an admin says so.
+  actions: freeze({ close: false, roles: false, ban: false, refund: false, roleIds: freeze([]), roleNames: freeze({}) }),
   panels: freeze({}),
 });
 
@@ -292,6 +295,21 @@ export function domainOf(value) {
   return DOMAIN.test(host) ? host : null;
 }
 
+function normalizeActions(value) {
+  const saved = objectOr(value);
+  const roleIds = Array.isArray(saved.roleIds) ? [...new Set(saved.roleIds.filter((id) => typeof id === "string" && ROLE_ID.test(id)))].slice(0, MAX_APPROVED_ROLES) : [];
+  return {
+    close: saved.close === true,
+    roles: saved.roles === true,
+    ban: saved.ban === true,
+    refund: saved.refund === true,
+    // The only roles it may propose giving or taking away.
+    roleIds,
+    // Filled in by the server, never by the browser.
+    roleNames: Object.fromEntries(roleIds.map((id) => [id, oneLine(objectOr(saved.roleNames)[id], MAX_ROLE_NAME).replace(/[<>@#`]/g, "")]).filter(([, name]) => name)),
+  };
+}
+
 function normalizeApproved(value) {
   const saved = objectOr(value);
   const domains = Array.isArray(saved.linkDomains) ? saved.linkDomains.map(domainOf).filter(Boolean) : [];
@@ -378,6 +396,7 @@ export function normalizeTicketAi(saved) {
     access: normalizeAccess(value.access),
     memberReplies: normalizeMemberReplies(value.memberReplies),
     approved: normalizeApproved(value.approved),
+    actions: normalizeActions(value.actions),
     panels: normalizePanels(value.panels),
   };
 }
@@ -603,6 +622,25 @@ function checkApproved(value, isRole) {
   checkSwitch(value.everyone, "Pinging everyone");
 }
 
+// `isActionRole(id)`: a role that exists and that the assistant may propose
+// giving or taking away (never @everyone, a bot's role or a staff role).
+function checkActions(value, isActionRole) {
+  if (value === undefined) {
+    return;
+  }
+  checkKeys(value, DEFAULT_TICKET_AI.actions, "actions");
+  checkSwitch(value.close, "Closing tickets");
+  checkSwitch(value.roles, "Roles");
+  checkSwitch(value.ban, "Bans");
+  checkSwitch(value.refund, "Refunds");
+  if (value.roleIds !== undefined && (!Array.isArray(value.roleIds) || value.roleIds.length > MAX_APPROVED_ROLES || !value.roleIds.every((id) => typeof id === "string" && ROLE_ID.test(id) && isActionRole(id)))) {
+    fail(`Pick up to ${MAX_APPROVED_ROLES} roles from this server. Roles with moderator permissions and roles that belong to a bot can't be picked.`);
+  }
+  if (value.roleNames !== undefined && !isObject(value.roleNames)) {
+    fail("Role names are { roleId: name }.");
+  }
+}
+
 function checkPanels(value, isPanel) {
   if (value === undefined) {
     return;
@@ -642,7 +680,7 @@ function isDefault(value, defaults = DEFAULT_TICKET_AI) {
 // Checks dashboard input. `isPanel(id)` says whether a panel exists,
 // `isRole(id)` whether a role does and `roleName(id)` what it's called.
 // Returns what to save, or null when everything is the default.
-export function checkTicketAi(value, { isPanel = () => true, isRole = () => true, roleName = null } = {}) {
+export function checkTicketAi(value, { isPanel = () => true, isRole = () => true, isActionRole = isRole, roleName = null } = {}) {
   checkKeys(value, DEFAULT_TICKET_AI, "AI assistant");
   for (const key of SWITCHES) {
     checkSwitch(value[key], key);
@@ -667,10 +705,15 @@ export function checkTicketAi(value, { isPanel = () => true, isRole = () => true
   checkAccess(value.access, isRole);
   checkMemberReplies(value.memberReplies);
   checkApproved(value.approved, isRole);
+  checkActions(value.actions, isActionRole);
   checkPanels(value.panels, isPanel);
   // The names come from the server itself, whatever was sent.
-  const names = roleName ? Object.fromEntries((Array.isArray(value.approved?.roleIds) ? value.approved.roleIds : []).map((id) => [id, roleName(id) ?? ""])) : value.approved?.roleNames;
-  const clean = normalizeTicketAi(value.approved ? { ...value, approved: { ...value.approved, roleNames: names } } : value);
+  const namesOf = (part) => (roleName ? Object.fromEntries((Array.isArray(part?.roleIds) ? part.roleIds : []).map((id) => [id, roleName(id) ?? ""])) : part?.roleNames);
+  const clean = normalizeTicketAi({
+    ...value,
+    ...(value.approved ? { approved: { ...value.approved, roleNames: namesOf(value.approved) } } : {}),
+    ...(value.actions ? { actions: { ...value.actions, roleNames: namesOf(value.actions) } } : {}),
+  });
   return isDefault(clean) ? null : clean;
 }
 

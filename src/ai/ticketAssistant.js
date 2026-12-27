@@ -33,6 +33,7 @@ import { noPolicyReviews } from "./policyReviews.js";
 import { cleanName, cleanUntrusted, createBreaker, createWindowLimiter, detectInjection, hostsIn, leaksPrompt, OutputFlag, sanitizeOutput } from "./safety.js";
 import { assistantName, normalizeTicketAi, optionsForPanel, panelUsesAi } from "./options.js";
 import { pickContext } from "./retrieval.js";
+import { actionsNote, MAX_ACTION_REASON, noActions, readAction, withActionSchema } from "./actions.js";
 
 export { languageName } from "./guardrails.js";
 
@@ -262,6 +263,8 @@ export function createTicketAssistant({
   flags = noFlagReporter,
   approvals = noApprovals,
   supportUrl = null,
+  // What it proposed doing in a ticket (ai/actions.js), for tickets/ticketAi.js.
+  actions = noActions,
   policies = noPolicyReviews,
   guildSettings,
   logger,
@@ -535,6 +538,7 @@ export function createTicketAssistant({
       avoidBlock(options),
       ticketBlock(ticket, answers, options.privacy),
       tasks.triage(options, { categories: offered, serverLanguage }),
+      actionsNote(options),
       DATA_REMINDER,
     ]
       .filter(Boolean)
@@ -576,6 +580,7 @@ export function createTicketAssistant({
       ticketBlock(ticket, answers, options.privacy),
       conversationBlock(conversation, options.privacy),
       tasks.memberReply(options, { serverLanguage, first }),
+      actionsNote(options),
       DATA_REMINDER,
     ]
       .filter(Boolean)
@@ -614,7 +619,7 @@ export function createTicketAssistant({
     const { system, prompt, context } = triagePrompt(input, options);
     screenGuidance(where, options);
     screen(where, memberTexts({ ticket, answers }));
-    const { json } = await request(guildId, AiFeature.TRIAGE, ticket.panelId, Boolean(input.options), { system, prompt, maxTokens: 2048, schema: TRIAGE_SCHEMA }, where);
+    const { json } = await request(guildId, AiFeature.TRIAGE, ticket.panelId, Boolean(input.options), { system, prompt, maxTokens: 2048, schema: withActionSchema(TRIAGE_SCHEMA, options) }, where);
     // Nothing the model wrote picks anything by itself: every value is
     // checked against what this code offered it.
     const byId = new Map(context.map((document) => [document.id, document]));
@@ -632,7 +637,24 @@ export function createTicketAssistant({
         .map((id) => ({ id, title: byId.get(id).title })),
       needsStaff: json?.needsStaff !== false,
       raisedBy: raised.word,
+      action: proposed(json?.action, where, options),
     };
+  }
+
+  // What the assistant proposes doing, for an admin to approve, or null. The
+  // kind and the role are checked against what the admins switched on
+  // (ai/actions.js), and its reason is cleaned like everything else it
+  // writes. A reason that can't be shown drops the proposal, never the answer.
+  function proposed(json, where, options) {
+    const action = readAction(json, options);
+    if (!action) {
+      return null;
+    }
+    try {
+      return { ...action, reason: finish(action.reason.trim(), where, options, { max: MAX_ACTION_REASON, staffOnly: true }) };
+    } catch {
+      return null;
+    }
   }
 
   // What the ticket is about so far, in `language` (the staff member's).
@@ -708,7 +730,7 @@ export function createTicketAssistant({
         return withhold();
       }
     }
-    const { json } = await request(input.guildId, AiFeature.MEMBER_REPLIES, input.ticket.panelId, tryIt, { system, prompt, maxTokens: 2048, schema: MEMBER_REPLY_SCHEMA }, where);
+    const { json } = await request(input.guildId, AiFeature.MEMBER_REPLIES, input.ticket.panelId, tryIt, { system, prompt, maxTokens: 2048, schema: withActionSchema(MEMBER_REPLY_SCHEMA, options) }, where);
     const reply = String(json?.reply ?? "").trim();
     if (!reply) {
       throw new AiError(AiErrorCode.BAD_OUTPUT, publicMessage(AiErrorCode.BAD_OUTPUT));
@@ -736,6 +758,7 @@ export function createTicketAssistant({
       handoff: json?.handoff === true || urgent,
       urgent,
       articles: context.map((document) => ({ id: document.id, title: document.title })),
+      action: proposed(json?.action, where, options),
     };
   }
 
@@ -770,7 +793,7 @@ export function createTicketAssistant({
     };
   }
 
-  return { available: ai.available, supportUrl, policiesApproved, blocked, status, documents, optionsFor, triage, summarize, suggestReply, closeSummary, memberReply, preview };
+  return { available: ai.available, supportUrl, actions, policiesApproved, blocked, status, documents, optionsFor, triage, summarize, suggestReply, closeSummary, memberReply, preview };
 }
 
 // For tests and bots without the assistant: always off.

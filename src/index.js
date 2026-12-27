@@ -130,6 +130,7 @@ import { AiApprovalStore } from "./ai/approvals.js";
 import { AiPolicyReviews } from "./ai/policyReviews.js";
 import { AiFlagStore, createFlagReporter } from "./ai/flagStore.js";
 import { createTicketAssistant } from "./ai/ticketAssistant.js";
+import { AiActionStore } from "./ai/actions.js";
 import { AiUsageStore } from "./ai/usageStore.js";
 import { closeDatabase, DEFAULT_DATABASE_FILE, openDatabase, optimizeDatabase } from "./storage/database.js";
 import { backupSettings, createBackupScheduler, DEFAULT_BACKUP_DIR, DEFAULT_KEEP_DAYS } from "./storage/backups.js";
@@ -482,6 +483,8 @@ async function start() {
     // What it wanted to link or ping that no admin approved, for the server's admins.
     approvals: new AiApprovalStore(db),
     supportUrl: config.supportInvite,
+    // What it proposed doing in a ticket, and what an admin answered.
+    actions: new AiActionStore(db),
     // Whether the developers approved a server's own Terms and Privacy Policy.
     policies: new AiPolicyReviews(db),
     guildSettings,

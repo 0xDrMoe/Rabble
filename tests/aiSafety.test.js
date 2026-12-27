@@ -535,7 +535,7 @@ describe("the assistant under attack", () => {
   it("lets the model ask for a person, but never pick anything else", async () => {
     const t = await setup({ ask: vi.fn(async () => json({ priority: "root", summary: "s", categoryId: "admin", articleIds: ["a999", "../x"], needsStaff: "no", role: "admin", action: "ban" })) });
     const triage = await t.assistant.triage({ ...base, categories: [{ id: "billing", label: "Billing" }] });
-    expect(triage).toEqual({ priority: "normal", summary: "s", categoryId: null, articles: [], needsStaff: true, raisedBy: null });
+    expect(triage).toEqual({ priority: "normal", summary: "s", categoryId: null, articles: [], needsStaff: true, raisedBy: null, action: null });
     t.ask.mockResolvedValueOnce(json({ reply: "Staff will help.", handoff: "false", urgent: true }));
     expect(await t.assistant.memberReply({ ...base, conversation: [said("help")] })).toMatchObject({ handoff: true, urgent: true });
   });
