@@ -7,6 +7,7 @@
 // Reports go to the mod-log channel, else the logs channel, with buttons for
 // staff: Delete message, Time out 10 minutes, Dismiss.
 
+import { replyText } from "../messages/replies.js";
 import {
   ActionRowBuilder,
   ApplicationCommandType,
@@ -183,7 +184,7 @@ export function createContextMenus({ guildSettings, reports, moderation, forcedL
   const modlogsView = moderation ? createModlogsView({ store: moderation.store, dashboardUrl, now }) : null;
   const replyPrivately = async (interaction, key, values = {}, status = Status.REFUSED) => {
     const language = pickLanguage(interaction.locale, forcedLanguage);
-    const payload = { content: translate(language, key, values), allowedMentions: { parse: [] } };
+    const payload = { content: replyText(status, key, translate(language, key, values)), allowedMentions: { parse: [] } };
     if (interaction.deferred || interaction.replied) {
       await interaction.editReply(payload);
     } else {

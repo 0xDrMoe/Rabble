@@ -37,6 +37,7 @@
 // deleting the thread), goes in its history and the ticket log
 // (tickets/ticketLog.js).
 
+import { replyText } from "../messages/replies.js";
 import {
   ActionRowBuilder,
   AttachmentBuilder,
@@ -475,7 +476,7 @@ export function createTicketsCommand({
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const text = (key, values) => translate(language, key, values);
     const answer = async (status, key, values = {}) => {
-      const payload = { content: text(key, values), allowedMentions: { parse: [] } };
+      const payload = { content: replyText(status, key, text(key, values)), allowedMentions: { parse: [] } };
       if (interaction.deferred || interaction.replied) {
         await interaction.editReply(payload);
       } else {
@@ -962,7 +963,7 @@ export function createTicketsCommand({
     }
     const rated = tickets.rate(ticketId, interaction.user.id, stars);
     if (!rated) {
-      await interaction.reply({ content: translate(language, "ticketRatingAlready"), flags: MessageFlags.Ephemeral });
+      await interaction.reply({ content: replyText(Status.REFUSED, "ticketRatingAlready", translate(language, "ticketRatingAlready")), flags: MessageFlags.Ephemeral });
       return result(Status.REFUSED, "ticketRatingAlready");
     }
     await interaction.update({ content: translate(language, "ticketRatingThanks", { stars: "⭐".repeat(stars) }), components: [] });

@@ -15,6 +15,7 @@
 // posts only items that appear after the feed was added (feeds/feedPoller.js,
 // feeds/livePoller.js). Also on the dashboard's Feeds page.
 
+import { replyText } from "../messages/replies.js";
 import { ChannelType, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
@@ -150,7 +151,8 @@ export function createFeedCommand({ store, live = {}, forcedLanguage, fetchOptio
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const text = (key, values) => translate(language, key, values);
     const answer = async (status, key, values = {}, noteKey) => {
-      const content = noteKey ? `${text(key, values)}\n${text(noteKey, values)}` : text(key, values);
+      const main = replyText(status, key, text(key, values));
+      const content = noteKey ? `${main}\n${text(noteKey, values)}` : main;
       const payload = { content, allowedMentions: { parse: [] } };
       if (interaction.deferred || interaction.replied) {
         await interaction.editReply(payload);

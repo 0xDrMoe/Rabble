@@ -1,4 +1,6 @@
 // Custom commands with limits (roles, channels) and buttons (community/tags.js).
+import { attention, denied, done } from "./helpers/replies.js";
+import { attention } from "./helpers/replies.js";
 import { MessageFlags, PermissionFlagsBits } from "discord.js";
 import { describe, expect, it, vi } from "vitest";
 import { createTagCommands } from "../src/commands/tags.js";
@@ -143,11 +145,11 @@ describe("/tag with limits and buttons", () => {
     const t = setup(tags);
     const noRole = t.interaction({ name: "vip", channelId: HELP });
     expect((await t.tag.execute(noRole)).status).toBe("refused");
-    expect(said(noRole)).toMatchObject({ content: translate("en", "tagNotForYou"), flags: MessageFlags.Ephemeral });
+    expect(said(noRole)).toMatchObject({ content: denied(translate("en", "tagNotForYou")), flags: MessageFlags.Ephemeral });
 
     const wrongChannel = t.interaction({ name: "vip", memberRoles: [VIP] });
     await t.tag.execute(wrongChannel);
-    expect(said(wrongChannel).content).toBe(translate("en", "tagNotHere"));
+    expect(said(wrongChannel).content).toBe(attention(translate("en", "tagNotHere")));
 
     const inThread = t.interaction({ name: "vip", memberRoles: [VIP], channelId: "800000000000000077", parentId: HELP });
     expect((await t.tag.execute(inThread)).status).toBe("success");
@@ -172,12 +174,12 @@ describe("/tag with limits and buttons", () => {
     const first = t.interaction({ customId: `tagbtn:r:${NEWS}` });
     expect((await t.press(first)).status).toBe("success");
     expect(first.member.roles.add).toHaveBeenCalledWith(NEWS, expect.any(String));
-    expect(said(first)).toMatchObject({ content: translate("en", "tagRoleGiven", { role: `<@&${NEWS}>` }), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+    expect(said(first)).toMatchObject({ content: done(translate("en", "tagRoleGiven", { role: `<@&${NEWS}>` })), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
 
     const second = t.interaction({ customId: `tagbtn:r:${NEWS}`, memberRoles: [NEWS] });
     await t.press(second);
     expect(second.member.roles.remove).toHaveBeenCalledWith(NEWS, expect.any(String));
-    expect(said(second).content).toBe(translate("en", "tagRoleRemoved", { role: `<@&${NEWS}>` }));
+    expect(said(second).content).toBe(done(translate("en", "tagRoleRemoved", { role: `<@&${NEWS}>` })));
   });
 
   it("never gives a role that isn't on a command's button, or a dangerous one", async () => {
@@ -186,7 +188,7 @@ describe("/tag with limits and buttons", () => {
     const forged = t.interaction({ customId: `tagbtn:r:${VIP}` });
     expect((await t.press(forged)).status).toBe("refused");
     expect(forged.member.roles.add).not.toHaveBeenCalled();
-    expect(said(forged).content).toBe(translate("en", "tagButtonGone"));
+    expect(said(forged).content).toBe(attention(translate("en", "tagButtonGone")));
     // Saved somehow, or the role gained moderator permissions since: still refused.
     const dangerous = t.interaction({ customId: `tagbtn:r:${MODS}` });
     expect((await t.press(dangerous)).status).toBe("failed");

@@ -8,6 +8,7 @@
 // commands (the dashboard's Permissions page) hold here too: with /ban switched
 // off or kept to some roles, "Ban" is offered to the same people as /ban.
 
+import { replyText } from "../messages/replies.js";
 import {
   ApplicationCommandType,
   CheckboxGroupBuilder,
@@ -113,7 +114,7 @@ export function createModerateMenus({ guildSettings, moderation, forcedLanguage,
 
   const replyPrivately = async (interaction, key, values = {}, status = Status.REFUSED) => {
     const language = pickLanguage(interaction.locale, forcedLanguage);
-    await interaction.reply({ content: translate(language, key, values), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+    await interaction.reply({ content: replyText(status, key, translate(language, key, values)), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
     return result(status, key, values);
   };
 
@@ -245,7 +246,7 @@ export function createModerateMenus({ guildSettings, moderation, forcedLanguage,
     const member = await guild.members.fetch(userId).catch(() => null);
     const user = member?.user ?? (await interaction.client.users.fetch(userId).catch(() => null));
     if (!user) {
-      await interaction.editReply({ content: translate(pickLanguage(interaction.locale, forcedLanguage), "modMemberNotFound", { user: `<@${userId}>` }), allowedMentions: { parse: [] } });
+      await interaction.editReply({ content: replyText(Status.REFUSED, "modMemberNotFound", translate(pickLanguage(interaction.locale, forcedLanguage), "modMemberNotFound", { user: `<@${userId}>` })), allowedMentions: { parse: [] } });
       return result(Status.REFUSED, "modMemberNotFound", { user: `<@${userId}>` });
     }
     const spec = moderationAction(choice.action);

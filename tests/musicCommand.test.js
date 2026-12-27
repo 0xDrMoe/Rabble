@@ -1,3 +1,4 @@
+import { attention, denied, done } from "./helpers/replies.js";
 import { MessageFlags, MessageFlagsBitField, PermissionFlagsBits, PermissionsBitField } from "discord.js";
 import { usePlanStore } from "../src/plans/plans.js";
 import { describe, expect, it, vi } from "vitest";
@@ -126,7 +127,7 @@ describe("/play", () => {
     const { commands } = setup();
     const away = fakeInteraction({ command: "play", options: { query: "song" }, voiceChannelId: null });
     await commands.get("play").execute(away);
-    expect(lastText(away)).toBe("Join a voice channel first.");
+    expect(lastText(away)).toBe(attention("Join a voice channel first."));
     const empty = fakeInteraction({ command: "play" });
     await commands.get("play").execute(empty);
     expect(lastText(empty)).toContain("Type a song name or link");
@@ -156,7 +157,7 @@ describe("/play", () => {
     const { commands } = setup({ active: fakePlayer() });
     const interaction = fakeInteraction({ command: "play", options: { query: "song" }, voiceChannelId: "other" });
     await commands.get("play").execute(interaction);
-    expect(lastText(interaction)).toBe("You need to be in <#vc> with me to do that.");
+    expect(lastText(interaction)).toBe(attention("You need to be in <#vc> with me to do that."));
   });
 });
 
@@ -205,7 +206,7 @@ describe("/music", () => {
     const { commands } = setup({ active: fakePlayer() });
     const interaction = fakeInteraction({ sub: "pause", voiceChannelId: null });
     await commands.get("music").execute(interaction);
-    expect(lastText(interaction)).toBe("You need to be in <#vc> with me to do that.");
+    expect(lastText(interaction)).toBe(attention("You need to be in <#vc> with me to do that."));
   });
 
   it("says when nothing is playing", async () => {
@@ -334,7 +335,7 @@ describe("DJ settings when adding songs", () => {
     const { commands, music } = setup({ settings: { [Setting.MUSIC]: { djRoleId: DJ, djOnly: true } } });
     const member = fakeInteraction({ command: "play", options: { query: "song" } });
     await commands.get("play").execute(member);
-    expect(lastText(member)).toBe(`Only <@&${DJ}> can add songs on this server.`);
+    expect(lastText(member)).toBe(denied(`Only <@&${DJ}> can add songs on this server.`));
     expect(music.resolver.resolve).not.toHaveBeenCalled();
 
     const dj = fakeInteraction({ command: "play", options: { query: "song" }, roles: [DJ] });
@@ -354,7 +355,7 @@ describe("DJ settings when adding songs", () => {
     const only = setup({ settings: { [Setting.MUSIC]: { maxSongMinutes: 10 } }, resolve: vi.fn(async () => ({ tracks: [long], skipped: 0, name: null })) });
     const refused = fakeInteraction({ command: "play", options: { query: "long" } });
     await only.commands.get("play").execute(refused);
-    expect(lastText(refused)).toBe("That's longer than this server allows (10 minutes).");
+    expect(lastText(refused)).toBe(attention("That's longer than this server allows (10 minutes)."));
   });
 });
 
@@ -424,7 +425,7 @@ describe("/playlist", () => {
     };
     expect(await run("list")).toContain("no playlists yet");
     expect(await run("create", { name: "Road  trip" })).toBe("📁 Made **Road trip**. Add songs with /playlist add.");
-    expect(await run("create", { name: "road trip" })).toBe("You already have a playlist called **road trip**.");
+    expect(await run("create", { name: "road trip" })).toBe(attention("You already have a playlist called **road trip**."));
     expect(await run("add", { name: "ROAD TRIP" })).toBe("➕ Saved **Song** to **Road trip**.");
     expect(await run("add", { name: "road trip", queue: true })).toBe("➕ Saved 2 songs to **Road trip**.");
     expect(await run("add", { name: "road trip", query: "new song" })).toBe("➕ Saved **New song** to **Road trip**.");
@@ -437,7 +438,7 @@ describe("/playlist", () => {
     expect(joined.add.mock.calls[0][0].map((track) => track.title)).toEqual(["Song", "Next", "New song"]);
     expect(lastText(play)).toContain("Added 3 songs from **Road trip**");
 
-    expect(await run("rename", { name: "road trip", "new-name": "Drive" })).toBe("Renamed **Road trip** to **Drive**.");
+    expect(await run("rename", { name: "road trip", "new-name": "Drive" })).toBe(done("Renamed **Road trip** to **Drive**."));
     expect(await run("delete", { name: "drive" })).toBe("🗑️ Deleted **Drive**.");
     expect(await run("show", { name: "drive" })).toContain("You have no playlist called **drive**");
   });

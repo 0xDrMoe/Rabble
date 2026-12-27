@@ -7,6 +7,7 @@
 //
 // Everyone can use it. See highlights/highlights.js.
 
+import { replyText } from "../messages/replies.js";
 import { InteractionContextType, MessageFlags, SlashCommandBuilder } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { canReadContent, result, Status } from "../logs/actionLog.js";
@@ -34,7 +35,7 @@ export function createHighlightCommand({ store, highlights, forcedLanguage }) {
     // word can ever match: say so instead of saving words that never fire.
     const warning = canReadContent(interaction) ? "" : `\n\n⚠️ ${translate(language, "highlightNoContent")}`;
     const answer = async (status, key, values = {}, { warn = false } = {}) => {
-      const content = translate(language, key, values) + (warn ? warning : "");
+      const content = replyText(status, key, translate(language, key, values)) + (warn ? warning : "");
       await interaction.reply({ content, allowedMentions: { parse: [] }, flags: MessageFlags.Ephemeral });
       return result(status, key, values);
     };

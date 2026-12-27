@@ -13,6 +13,7 @@
 //
 // Usable by members with Moderate Members or the mod role from /settings.
 
+import { replyText } from "../messages/replies.js";
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -287,7 +288,7 @@ export function createModlogsCommand({ guildSettings, moderation, forcedLanguage
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const text = (key, values) => translate(language, key, values);
     const refuse = async (key, values = {}) => {
-      await interaction.reply({ content: text(key, values), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+      await interaction.reply({ content: replyText(Status.REFUSED, key, text(key, values)), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
       return result(Status.REFUSED, key, values);
     };
     const target = parseModlogsId(interaction.customId);

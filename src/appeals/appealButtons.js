@@ -7,6 +7,7 @@
 // Only people who manage the server, or have a role picked on the dashboard's
 // Ban appeals page, may decide; anyone else is told so privately.
 
+import { replyText } from "../messages/replies.js";
 import { LabelBuilder, MessageFlags, ModalBuilder, TextInputBuilder, TextInputStyle } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
@@ -43,7 +44,7 @@ export const MAX_DECISION_REASON = 512;
 export function createAppealButtons({ appeals, guildSettings, moderation, forcedLanguage, dashboardUrl, logger, dm = sendDm }) {
   const privately = async (interaction, key, values = {}, status = Status.REFUSED) => {
     const language = pickLanguage(interaction.locale, forcedLanguage);
-    const payload = { content: translate(language, key, values), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } };
+    const payload = { content: replyText(status, key, translate(language, key, values)), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } };
     await (interaction.deferred || interaction.replied ? interaction.followUp(payload) : interaction.reply(payload));
     return result(status, key, values);
   };

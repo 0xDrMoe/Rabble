@@ -151,6 +151,7 @@ const FEATURE_PARTS = [
           head: ["", ""],
           rows: [
             ["**Replies**", "The bot's answers to you are private. The mod log is the public record."],
+            ["**Reply marks**", "Every answer starts the same way, in every command: ✅ done, ⚠️ check what you typed and try again, 🔒 you need a permission or a role, ❌ the bot couldn't do it (tell an admin). Lists and statuses have no mark."],
             ["**Logging**", "Every command anyone runs, and every dashboard change, is posted in the logs channel with who did it."],
             ["**Languages**", "The bot answers in your Discord language: English, Spanish, German, French, Portuguese or Italian. Arabic is on the country guide's Translate button. Log entries are always in English. This dashboard has all seven languages in the account menu."],
             ["**Durations**", "`30s`, `10m`, `2h`, `1d`, `2w`, or combined like `1h30m`. A bare number means minutes."],

@@ -7,6 +7,7 @@
 // has a Delete button, so saved copies can be tidied up from the DM. If your
 // DMs are closed, the copy is shown only to you instead.
 
+import { replyText } from "../messages/replies.js";
 import {
   ActionRowBuilder,
   ApplicationCommandType,
@@ -92,17 +93,17 @@ export function createSaveMessageCommands({ forcedLanguage, dm = sendDm } = {}) 
       await dm(interaction.user, copy);
     } catch {
       // Closed DMs: show the copy here, only to them.
-      await interaction.reply({ ...copy, content: translate(language, "saveDmClosed"), components: [jumpRow(message.url, translate(language, "starboardJump"))], flags: MessageFlags.Ephemeral });
+      await interaction.reply({ ...copy, content: replyText(Status.SUCCESS, "saveDmClosed", translate(language, "saveDmClosed")), components: [jumpRow(message.url, translate(language, "starboardJump"))], flags: MessageFlags.Ephemeral });
       return result(Status.SUCCESS, "saveDmClosed");
     }
-    await interaction.reply({ content: translate(language, "saveDone"), flags: MessageFlags.Ephemeral });
+    await interaction.reply({ content: replyText(Status.SUCCESS, "saveDone", translate(language, "saveDone")), flags: MessageFlags.Ephemeral });
     return result(Status.SUCCESS, "saveDone");
   }
 
   // The Delete button on a saved copy in someone's DMs.
   async function deleteSaved(interaction) {
     if (interaction.inGuild?.()) {
-      return interaction.reply({ content: translate(languageOf(interaction), "saveDeleteDmOnly"), flags: MessageFlags.Ephemeral });
+      return interaction.reply({ content: replyText(Status.REFUSED, "saveDeleteDmOnly", translate(languageOf(interaction), "saveDeleteDmOnly")), flags: MessageFlags.Ephemeral });
     }
     await interaction.deferUpdate();
     await interaction.message.delete().catch(() => {});
@@ -113,7 +114,7 @@ export function createSaveMessageCommands({ forcedLanguage, dm = sendDm } = {}) 
     const language = languageOf(interaction);
     const text = (key, values) => translate(language, key, values);
     const refuse = async (key, values) => {
-      await interaction.reply({ content: text(key, values), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+      await interaction.reply({ content: replyText(Status.REFUSED, key, text(key, values)), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
       return result(Status.REFUSED, key, values);
     };
     if (!interaction.inCachedGuild()) {
@@ -135,7 +136,7 @@ export function createSaveMessageCommands({ forcedLanguage, dm = sendDm } = {}) 
       return refuse("firstMessageNone", { channel: mention });
     }
     await interaction.reply({
-      content: text("firstMessageFound", { channel: mention, author: `<@${first.author.id}>`, when: `<t:${Math.floor(first.createdTimestamp / 1000)}:D>` }),
+      content: replyText(Status.SUCCESS, "firstMessageFound", text("firstMessageFound", { channel: mention, author: `<@${first.author.id}>`, when: `<t:${Math.floor(first.createdTimestamp / 1000)}:D>` })),
       components: [jumpRow(first.url, text("starboardJump"))],
       allowedMentions: { parse: [] },
     });

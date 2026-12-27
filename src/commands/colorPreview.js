@@ -17,6 +17,7 @@
 // stays the command that gives color roles in servers with Rabble; this one
 // never touches a role.
 
+import { replyText } from "../messages/replies.js";
 import { AttachmentBuilder, EmbedBuilder, escapeMarkdown, MessageFlags, SlashCommandBuilder } from "discord.js";
 import { hexToInt } from "../colors/colors.js";
 import { describeColor, previewChoices, readability, readPreviewColor, renderColorPreview } from "../colors/previewImage.js";
@@ -51,7 +52,7 @@ export function createColorPreviewCommand({ forcedLanguage, logger, random = Mat
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const text = (key, values) => translate(language, key, values);
     const refuse = async (key, values) => {
-      await interaction.reply({ content: text(key, values), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+      await interaction.reply({ content: replyText(Status.REFUSED, key, text(key, values)), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
       return result(Status.REFUSED, key, values);
     };
     const typed = interaction.options.getString("color", true);

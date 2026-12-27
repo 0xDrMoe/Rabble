@@ -11,6 +11,7 @@
 // anyone without the staff role. Admins can also hide it in Server Settings >
 // Integrations.
 
+import { replyText } from "../messages/replies.js";
 import { InteractionContextType, MessageFlags, SlashCommandBuilder } from "discord.js";
 import { countryList, MAX_NAME_LENGTH } from "../countries/countries.js";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
@@ -80,14 +81,14 @@ export function createCountryStaffCommand(options) {
 
   async function execute(interaction) {
     const language = pickLanguage(interaction.locale, forcedLanguage);
-    const message = (key, values) => ({
-      content: translate(language, key, values),
+    const message = (status, key, values) => ({
+      content: replyText(status, key, translate(language, key, values)),
       // Replies mention the member and the staff role; never ping them.
       allowedMentions: { parse: [] },
     });
     // Answers privately and reports the command as refused.
     const refuse = async (key, values) => {
-      await interaction.reply({ ...message(key, values), flags: MessageFlags.Ephemeral });
+      await interaction.reply({ ...message(Status.REFUSED, key, values), flags: MessageFlags.Ephemeral });
       return result(Status.REFUSED, key, values);
     };
 
@@ -152,7 +153,7 @@ export function createCountryStaffCommand(options) {
         ? change.removed.map((role) => role.name).join(", ")
         : (change.role?.name ?? country?.name ?? "");
     const values = { member: memberMention, country: shownCountry };
-    await interaction.editReply(message(key, values));
+    await interaction.editReply(message(statusForOutcome(change.outcome), key, values));
     return result(statusForOutcome(change.outcome), key, values);
   }
 

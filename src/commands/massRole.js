@@ -14,6 +14,7 @@
 // long as Discord allows (15 minutes); the final count is also posted in the
 // mod-log channel. A restart stops a running job.
 
+import { replyText } from "../messages/replies.js";
 import { LogColor } from "../logs/logTemplate.js";
 import { randomBytes } from "node:crypto";
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
@@ -347,7 +348,7 @@ export function createMassRoleCommand({ guildSettings, modLog = noModLog, forced
     const text = (key, values) => translate(language, key, values);
     // Replaces the question (and its buttons) with the answer.
     const answer = async (status, key, values = {}) => {
-      const payload = { content: text(key, values), components: [], allowedMentions: { parse: [] } };
+      const payload = { content: replyText(status, key, text(key, values)), components: [], allowedMentions: { parse: [] } };
       await (interaction.deferred || interaction.replied ? interaction.editReply(payload) : interaction.update(payload));
       return result(status, key, values);
     };

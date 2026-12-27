@@ -1,3 +1,4 @@
+import { attention, denied, done, failed } from "./helpers/replies.js";
 import { ApplicationCommandOptionType, InteractionContextType, MessageFlags } from "discord.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createCountryStaffCommand } from "../src/commands/countryStaff.js";
@@ -86,7 +87,7 @@ describe("/country-staff", () => {
     await makeCommand().execute(interaction);
 
     expect(interaction.deferReply).toHaveBeenCalledWith({ flags: MessageFlags.Ephemeral });
-    expect(interaction.editReply).toHaveBeenCalledWith({ content: `<@${TARGET_ID}> now has the Canada role.`, ...noPings });
+    expect(interaction.editReply).toHaveBeenCalledWith({ content: done(`<@${TARGET_ID}> now has the Canada role.`), ...noPings });
     const roles = [...server.rolesByUser.get(TARGET_ID)];
     expect(roles).toHaveLength(1);
     expect(server.roles.find((role) => role.id === roles[0]).name).toBe("Canada");
@@ -104,14 +105,14 @@ describe("/country-staff", () => {
     const outcome = await makeCommand().execute(interaction);
     expect(outcome).toMatchObject({ status: Status.SUCCESS, key: "removed" });
 
-    expect(interaction.editReply).toHaveBeenCalledWith({ content: `Removed the Japan role from <@${TARGET_ID}>.`, ...noPings });
+    expect(interaction.editReply).toHaveBeenCalledWith({ content: done(`Removed the Japan role from <@${TARGET_ID}>.`), ...noPings });
     expect(server.rolesByUser.get(TARGET_ID).size).toBe(0);
   });
 
   it("says when there is nothing to remove", async () => {
     const interaction = fakeInteraction("remove");
     await makeCommand().execute(interaction);
-    expect(interaction.editReply).toHaveBeenCalledWith({ content: `<@${TARGET_ID}> doesn't have a country role.`, ...noPings });
+    expect(interaction.editReply).toHaveBeenCalledWith({ content: attention(`<@${TARGET_ID}> doesn't have a country role.`), ...noPings });
   });
 
   it("lets a member with any one of several staff roles in, and names them all when refusing", async () => {
@@ -123,7 +124,7 @@ describe("/country-staff", () => {
 
     const refused = fakeInteraction("set", { country: "Canada", callerRoles: [] });
     await command.execute(refused);
-    expect(refused.reply).toHaveBeenCalledWith(expect.objectContaining({ content: translate("en", "staffOnly", { role: `<@&${STAFF_ROLE_ID}>, <@&${SECOND}>` }) }));
+    expect(refused.reply).toHaveBeenCalledWith(expect.objectContaining({ content: denied(translate("en", "staffOnly", { role: `<@&${STAFF_ROLE_ID}>, <@&${SECOND}>` }))}));
   });
 
   it("refuses members without the staff role, even admins", async () => {
@@ -132,7 +133,7 @@ describe("/country-staff", () => {
     expect(outcome).toMatchObject({ status: Status.REFUSED, key: "staffOnly" });
 
     expect(interaction.reply).toHaveBeenCalledWith({
-      content: translate("en", "staffOnly", { role: `<@&${STAFF_ROLE_ID}>` }),
+      content: denied(translate("en", "staffOnly", { role: `<@&${STAFF_ROLE_ID}>` })),
       flags: MessageFlags.Ephemeral,
       ...noPings,
     });
@@ -145,7 +146,7 @@ describe("/country-staff", () => {
     const interaction = fakeInteraction("remove");
     await makeCommand().execute(interaction);
     expect(interaction.reply).toHaveBeenCalledWith({
-      content: translate("en", "staffRoleNotSet"),
+      content: attention(translate("en", "staffRoleNotSet")),
       flags: MessageFlags.Ephemeral,
       ...noPings,
     });
@@ -155,7 +156,7 @@ describe("/country-staff", () => {
     const interaction = fakeInteraction("remove", { target: null });
     await makeCommand().execute(interaction);
     expect(interaction.reply).toHaveBeenCalledWith({
-      content: translate("en", "staffMemberNotFound"),
+      content: attention(translate("en", "staffMemberNotFound")),
       flags: MessageFlags.Ephemeral,
       ...noPings,
     });
@@ -165,7 +166,7 @@ describe("/country-staff", () => {
     const interaction = fakeInteraction("set", { country: "Atlantis" });
     await makeCommand().execute(interaction);
     expect(interaction.reply).toHaveBeenCalledWith({
-      content: translate("en", "invalidCountry"),
+      content: attention(translate("en", "invalidCountry")),
       flags: MessageFlags.Ephemeral,
       ...noPings,
     });
@@ -177,7 +178,7 @@ describe("/country-staff", () => {
     const interaction = fakeInteraction("set", { country: "Canada" });
     await makeCommand().execute(interaction);
     expect(interaction.editReply).toHaveBeenCalledWith({
-      content: translate("en", "staffHierarchy", { country: "Canada" }),
+      content: failed(translate("en", "staffHierarchy", { country: "Canada" })),
       ...noPings,
     });
   });
@@ -186,7 +187,7 @@ describe("/country-staff", () => {
     const interaction = fakeInteraction("remove", { inCachedGuild: () => false });
     await makeCommand().execute(interaction);
     expect(interaction.reply).toHaveBeenCalledWith({
-      content: translate("en", "guildOnly"),
+      content: attention(translate("en", "guildOnly")),
       flags: MessageFlags.Ephemeral,
       ...noPings,
     });

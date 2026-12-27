@@ -7,6 +7,7 @@
 //
 // Needs Manage Channels. Also on the dashboard's Automod page. See community/mediaOnly.js.
 
+import { replyText } from "../messages/replies.js";
 import { ChannelType, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
@@ -49,7 +50,7 @@ export function createMediaOnlyCommand({ guildSettings, forcedLanguage }) {
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const text = (key, values) => translate(language, key, values);
     const answer = async (status, key, values = {}) => {
-      await interaction.reply({ content: text(key, values), allowedMentions: { parse: [] }, flags: MessageFlags.Ephemeral });
+      await interaction.reply({ content: replyText(status, key, text(key, values)), allowedMentions: { parse: [] }, flags: MessageFlags.Ephemeral });
       return result(status, key, values);
     };
     if (!interaction.inCachedGuild()) {

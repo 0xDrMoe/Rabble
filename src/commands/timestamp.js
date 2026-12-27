@@ -2,6 +2,7 @@
 // timestamps that show in everyone's own time zone, with the code to copy for
 // each style. Anyone can use it; the reply is private. See utils/timestamps.js.
 
+import { replyText } from "../messages/replies.js";
 import { MessageFlags, SlashCommandBuilder } from "discord.js";
 import { isValidTimeZone } from "../birthdays/birthdays.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
@@ -26,7 +27,7 @@ export function createTimestampCommand({ forcedLanguage, timeZones = noTimeZones
   async function execute(interaction) {
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const answer = async (status, key, values = {}, content) => {
-      await interaction.reply({ content: content ?? translate(language, key, values), allowedMentions: { parse: [] }, flags: MessageFlags.Ephemeral });
+      await interaction.reply({ content: content ?? replyText(status, key, translate(language, key, values)), allowedMentions: { parse: [] }, flags: MessageFlags.Ephemeral });
       return result(status, key, values);
     };
     const timeZone = interaction.options.getString("timezone")?.trim() || timeZones.get(interaction.user.id) || "UTC";

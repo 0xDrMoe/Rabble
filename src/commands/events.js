@@ -27,6 +27,7 @@
 // Repeating events, attendee caps (with a waitlist), DM reminders, a matching
 // Discord event, Pro themes and a custom accent are Pro extras.
 
+import { replyText } from "../messages/replies.js";
 import { ChannelType, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { isValidTimeZone } from "../birthdays/birthdays.js";
 import { canManageEvents, DM_PREFIX, isPro, MONTHS_AHEAD, MONTHS_BACK, NAV_PREFIX, PICK_PREFIX, proProblem, RSVP_PREFIX } from "../events/calendars.js";
@@ -155,7 +156,7 @@ export function createEventCommands({ calendars, guildSettings, logger, forcedLa
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const text = (key, values) => translate(language, key, values);
     const answer = async (status, key, values = {}) => {
-      const payload = { content: text(key, values).slice(0, 2000), allowedMentions: { parse: [] } };
+      const payload = { content: replyText(status, key, text(key, values)).slice(0, 2000), allowedMentions: { parse: [] } };
       if (interaction.deferred || interaction.replied) {
         await interaction.editReply(payload);
       } else {

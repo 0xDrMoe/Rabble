@@ -1,3 +1,4 @@
+import { attention, done } from "./helpers/replies.js";
 import { ComponentType, MessageFlags } from "discord.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createCountryCommand } from "../src/commands/country.js";
@@ -104,7 +105,7 @@ describe("Pick my country button", () => {
       const interaction = pickContinent("europe");
       const outcome = await run(interaction);
       expect(interaction.reply).toHaveBeenCalledWith({
-        content: translate("en", "countryLocked", { country: "Japan" }),
+        content: attention(translate("en", "countryLocked", { country: "Japan" })),
         flags: MessageFlags.Ephemeral,
       });
       expect(outcome).toMatchObject({ status: Status.REFUSED, key: "countryLocked" });
@@ -135,7 +136,7 @@ describe("Pick my country button", () => {
 
       expect(interaction.showModal).not.toHaveBeenCalled();
       expect(interaction.reply).toHaveBeenCalledWith({
-        content: translate("en", "countryLocked", { country: "Japan" }),
+        content: attention(translate("en", "countryLocked", { country: "Japan" })),
         flags: MessageFlags.Ephemeral,
       });
       expect(outcome).toMatchObject({ status: Status.REFUSED, key: "countryLocked", action: { label: LOG_LABEL } });
@@ -144,7 +145,7 @@ describe("Pick my country button", () => {
     it("refuses outside a server", async () => {
       const interaction = click({ inCachedGuild: () => false });
       const outcome = await run(interaction);
-      expect(interaction.reply).toHaveBeenCalledWith({ content: translate("en", "guildOnly"), flags: MessageFlags.Ephemeral });
+      expect(interaction.reply).toHaveBeenCalledWith({ content: attention(translate("en", "guildOnly")), flags: MessageFlags.Ephemeral });
       expect(outcome.status).toBe(Status.REFUSED);
     });
   });
@@ -155,7 +156,7 @@ describe("Pick my country button", () => {
       const outcome = await run(interaction);
 
       expect(interaction.deferReply).toHaveBeenCalledWith({ flags: MessageFlags.Ephemeral });
-      expect(lastEdit(interaction)).toEqual({ content: translate("en", "assigned", { country: "United States" }), components: [] });
+      expect(lastEdit(interaction)).toEqual({ content: done(translate("en", "assigned", { country: "United States" })), components: [] });
       expect(server.roles.map((role) => role.name)).toEqual(["United States"]);
       expect(outcome).toEqual({
         status: Status.SUCCESS,
@@ -204,7 +205,7 @@ describe("Pick my country button", () => {
       const outcome = await run(interaction);
 
       const reply = lastEdit(interaction);
-      expect(reply.content).toBe(translate("en", "pickNoMatch"));
+      expect(reply.content).toBe(attention(translate("en", "pickNoMatch")));
       expect(componentsOf(reply)).toEqual([
         expect.objectContaining({ custom_id: PickerId.BUTTON, label: translate("en", "pickTryAgainLabel") }),
       ]);
@@ -222,7 +223,7 @@ describe("Pick my country button", () => {
 
       const outcome = await run(interaction);
 
-      expect(lastEdit(interaction).content).toBe(translate("en", "countryLocked", { country: "Japan" }));
+      expect(lastEdit(interaction).content).toBe(attention(translate("en", "countryLocked", { country: "Japan" })));
       expect(outcome).toMatchObject({ status: Status.REFUSED, key: "countryLocked" });
       expect(server.roles.map((r) => r.name)).toEqual(["Japan"]);
     });
@@ -235,7 +236,7 @@ describe("Pick my country button", () => {
 
       expect(interaction.deferUpdate).toHaveBeenCalled();
       expect(lastEdit(interaction)).toEqual({
-        content: translate("en", "assigned", { country: "Guinea-Bissau" }),
+        content: done(translate("en", "assigned", { country: "Guinea-Bissau" })),
         components: [],
       });
       expect(outcome).toMatchObject({
@@ -247,7 +248,7 @@ describe("Pick my country button", () => {
     it("rejects a value that isn't a country", async () => {
       const interaction = choose("Atlantis");
       const outcome = await run(interaction);
-      expect(lastEdit(interaction)).toEqual({ content: translate("en", "invalidCountry"), components: [] });
+      expect(lastEdit(interaction)).toEqual({ content: attention(translate("en", "invalidCountry")), components: [] });
       expect(outcome.status).toBe(Status.REFUSED);
       expect(server.roles).toEqual([]);
     });
@@ -257,7 +258,7 @@ describe("Pick my country button", () => {
       server.member(USER_ID, [role.id]);
       const interaction = choose("Guinea");
       await run(interaction);
-      expect(lastEdit(interaction).content).toBe(translate("en", "countryLocked", { country: "Japan" }));
+      expect(lastEdit(interaction).content).toBe(attention(translate("en", "countryLocked", { country: "Japan" })));
     });
   });
 });
@@ -297,7 +298,7 @@ describe("country picker confirmations", () => {
 
     const confirm = fakeInteraction(`${PickerId.CONFIRM}GW`);
     const outcome = await run(confirm);
-    expect(lastEdit(confirm)).toEqual({ content: translate("en", "assigned", { country: "Guinea-Bissau" }), components: [] });
+    expect(lastEdit(confirm)).toEqual({ content: done(translate("en", "assigned", { country: "Guinea-Bissau" })), components: [] });
     expect(outcome.status).toBe(Status.SUCCESS);
   });
 

@@ -19,6 +19,7 @@
 //   /color suggest                       a random color to add
 //   /color settings [...]                the list picture, channel, join color, overlap warning
 
+import { replyText } from "../messages/replies.js";
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -156,7 +157,7 @@ export function createColorCommand({ guildSettings, logger, forcedLanguage, serv
     const text = (key, values) => translate(language, key, values);
     // Ephemeral, or the deferred reply's edit.
     const answer = async (status, key, values = {}, extra = {}) => {
-      const payload = { content: text(key, values), allowedMentions: { parse: [] }, ...extra };
+      const payload = { content: replyText(status, key, text(key, values)), allowedMentions: { parse: [] }, ...extra };
       if (interaction.deferred || interaction.replied) {
         await interaction.editReply(payload);
       } else {
@@ -657,7 +658,7 @@ export function createColorCommand({ guildSettings, logger, forcedLanguage, serv
     } catch (error) {
       return refused(error);
     }
-    await interaction.editReply({ content: text("colorSorted", { by: text(`colorSort_${kind}`) }), embeds: [], files: [], attachments: [], components: [] });
+    await interaction.editReply({ content: replyText(Status.SUCCESS, "colorSorted", text("colorSorted", { by: text(`colorSort_${kind}`) })), embeds: [], files: [], attachments: [], components: [] });
     return { status: Status.SUCCESS, note: `Sorted the colors by ${kind}.` };
   }
 
@@ -671,7 +672,7 @@ export function createColorCommand({ guildSettings, logger, forcedLanguage, serv
     try {
       const count = await service.clearColors(interaction.guild);
       await service.refreshPanels(interaction.guild, { force: true });
-      await interaction.editReply({ content: text("colorCleared", { count }) });
+      await interaction.editReply({ content: replyText(Status.SUCCESS, "colorCleared", text("colorCleared", { count })) });
       return { status: Status.SUCCESS, note: `Cleared ${count} colors.` };
     } catch (error) {
       return refused(error);

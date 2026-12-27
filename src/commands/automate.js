@@ -14,6 +14,7 @@
 //
 // Needs Manage Channels.
 
+import { replyText } from "../messages/replies.js";
 import { ChannelType, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import {
   AUTOMATION_LIMITS,
@@ -116,7 +117,7 @@ export function createAutomateCommand({ guildSettings, forcedLanguage, automatio
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const text = (key, values) => translate(language, key, values);
     const answer = async (status, key, values = {}, extra = []) => {
-      const content = [text(key, values), ...extra].join("\n").slice(0, 2000);
+      const content = [replyText(status, key, text(key, values)), ...extra].join("\n").slice(0, 2000);
       await interaction.reply({ content, allowedMentions: { parse: [] }, flags: MessageFlags.Ephemeral });
       return result(status, key, values);
     };

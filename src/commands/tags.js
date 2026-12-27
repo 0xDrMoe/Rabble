@@ -12,6 +12,7 @@
 // (community/tags.js). /tags needs Manage Messages or the mod role, like the
 // moderation commands. The same tags are on the dashboard's Custom commands page.
 
+import { replyText } from "../messages/replies.js";
 import {
   AttachmentBuilder,
   InteractionContextType,
@@ -111,7 +112,7 @@ export function createTagCommands({ guildSettings, forcedLanguage, now = Date.no
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const text = (key, values) => translate(language, key, values);
     const answer = async (status, key, values = {}) => {
-      await interaction.reply({ content: text(key, values), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+      await interaction.reply({ content: replyText(status, key, text(key, values)), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
       return result(status, key, values);
     };
     return { language, text, answer };

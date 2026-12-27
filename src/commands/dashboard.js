@@ -2,6 +2,7 @@
 // the web dashboard. The dashboard itself decides what the person may see
 // (Manage Server or a dashboard role), so anyone can ask for the link.
 
+import { replyText } from "../messages/replies.js";
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -40,7 +41,7 @@ export function createDashboardCommand({ dashboardUrl, forcedLanguage } = {}) {
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const text = (key, values) => translate(language, key, values);
     const reply = async (status, key, values = {}, components = []) => {
-      await interaction.reply({ content: text(key, values), components, allowedMentions: { parse: [] }, flags: MessageFlags.Ephemeral });
+      await interaction.reply({ content: replyText(status, key, text(key, values)), components, allowedMentions: { parse: [] }, flags: MessageFlags.Ephemeral });
       return result(status, key, values);
     };
 

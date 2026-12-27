@@ -11,6 +11,7 @@
 // in the channel unless `private` is True. Nothing is saved, and mentions in
 // the cards never ping.
 
+import { replyText } from "../messages/replies.js";
 import { formatVoiceTime, voiceTimeOn } from "../voice/voiceTime.js";
 import { botOwnerId } from "../members/botOwner.js";
 import { createRoleCounts } from "../members/roleCounts.js";
@@ -337,7 +338,7 @@ export function createInfoCommands({ guildSettings, forcedLanguage, memberLoader
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const flags = interaction.options.getBoolean("private") ? MessageFlags.Ephemeral : undefined;
     const refuse = async () => {
-      await interaction.reply({ content: translate(language, "guildOnly"), flags: MessageFlags.Ephemeral });
+      await interaction.reply({ content: replyText(Status.REFUSED, "guildOnly", translate(language, "guildOnly")), flags: MessageFlags.Ephemeral });
       return result(Status.REFUSED, "guildOnly");
     };
     return { language, flags, refuse, ok: interaction.inCachedGuild() };

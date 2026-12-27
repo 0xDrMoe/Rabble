@@ -1,6 +1,7 @@
 // The start every moderation-style command shares: pick the reply language,
 // refuse outside servers and refuse members who may not use it.
 
+import { replyText } from "../messages/replies.js";
 import { MessageFlags } from "discord.js";
 import { findVariableProblems, token, VARIABLE_CONTEXTS } from "../dashboard/public/variables.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
@@ -15,7 +16,7 @@ export function beginModerationCommand(interaction, { permission, permissionKey,
   const language = pickLanguage(interaction.locale, forcedLanguage);
   const text = (key, values) => translate(language, key, values);
   const answer = async (status, key, values = {}) => {
-    const payload = { content: text(key, values), allowedMentions: { parse: [] } };
+    const payload = { content: replyText(status, key, text(key, values)), allowedMentions: { parse: [] } };
     if (interaction.deferred || interaction.replied) {
       await interaction.editReply(payload);
     } else {

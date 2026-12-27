@@ -8,6 +8,7 @@
 // Answers are random with crypto.randomInt, so they're fair. Nothing is saved,
 // and nothing the member typed can ping anyone.
 
+import { replyText } from "../messages/replies.js";
 import { randomInt as cryptoRandomInt } from "node:crypto";
 import { escapeMarkdown, MessageFlags, SlashCommandBuilder } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
@@ -96,7 +97,7 @@ export function createFunCommands({ forcedLanguage, randomInt = cryptoRandomInt 
       return result(Status.SUCCESS);
     };
     const refuse = async (key, values) => {
-      await interaction.reply({ content: text(key, values), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+      await interaction.reply({ content: replyText(Status.REFUSED, key, text(key, values)), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
       return result(Status.REFUSED, key, values);
     };
     return { language, text, post, refuse };

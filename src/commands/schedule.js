@@ -8,6 +8,7 @@
 // scheduled it has Mention Everyone. Also on the dashboard's Scheduled page.
 // Posted by scheduled/scheduler.js.
 
+import { replyText } from "../messages/replies.js";
 import {
   ChannelType,
   InteractionContextType,
@@ -88,7 +89,7 @@ export function createScheduleCommand({ store, forcedLanguage, now = Date.now })
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const text = (key, values) => translate(language, key, values);
     const answer = async (status, key, values = {}) => {
-      await interaction.reply({ content: text(key, values), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+      await interaction.reply({ content: replyText(status, key, text(key, values)), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
       return result(status, key, values);
     };
     return { language, text, answer };

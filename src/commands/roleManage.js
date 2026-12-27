@@ -26,6 +26,7 @@
 // - Deleting a role counts toward the anti-nuke limit of whoever asked.
 // Every change is posted in the mod-log channel with who did it.
 
+import { replyText } from "../messages/replies.js";
 import { LogColor } from "../logs/logTemplate.js";
 import { randomBytes } from "node:crypto";
 import { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, escapeMarkdown, MessageFlags, PermissionFlagsBits } from "discord.js";
@@ -366,7 +367,7 @@ export function createRoleManager({ modLog = noModLog, forcedLanguage, memberLoa
     const language = pickLanguage(interaction.locale, forcedLanguage);
     // Replaces the question (and its buttons) with the answer.
     const answer = async (status, key, values = {}) => {
-      const payload = { content: translate(language, key, values), components: [], allowedMentions: { parse: [] } };
+      const payload = { content: replyText(status, key, translate(language, key, values)), components: [], allowedMentions: { parse: [] } };
       await (interaction.deferred || interaction.replied ? interaction.editReply(payload) : interaction.update(payload));
       return result(status, key, values);
     };
@@ -660,7 +661,7 @@ export function createRoleManager({ modLog = noModLog, forcedLanguage, memberLoa
     const membersOf = (role) => (counts ? (counts.get(role.id) ?? 0) : (role.members?.size ?? 0));
     const roles = [...guild.roles.cache.values()].filter((role) => role.id !== guild.id).sort((a, b) => b.position - a.position || (BigInt(a.id) < BigInt(b.id) ? -1 : 1));
     if (roles.length === 0) {
-      await interaction.editReply({ content: text("roleListEmpty") });
+      await interaction.editReply({ content: replyText(Status.SUCCESS, "roleListEmpty", text("roleListEmpty")) });
       return result(Status.SUCCESS, "roleListEmpty");
     }
     const number = new Intl.NumberFormat(language);

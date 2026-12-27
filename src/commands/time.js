@@ -8,6 +8,7 @@
 // One time zone per person, for every server. /remind set at, /timestamp and
 // /userinfo use it too. A privacy request deletes it (members/privacyRequests.js).
 
+import { replyText } from "../messages/replies.js";
 import { MessageFlags, SlashCommandBuilder } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
@@ -35,7 +36,7 @@ export function createTimeCommand({ timeZones = noTimeZones, forcedLanguage, now
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const text = (key, values) => translate(language, key, values);
     const answer = async (status, key, values = {}, { visible = false } = {}) => {
-      await interaction.reply({ content: text(key, values), allowedMentions: { parse: [] }, ...(visible ? {} : { flags: MessageFlags.Ephemeral }) });
+      await interaction.reply({ content: replyText(status, key, text(key, values)), allowedMentions: { parse: [] }, ...(visible ? {} : { flags: MessageFlags.Ephemeral }) });
       return result(status, key, values);
     };
     const userId = interaction.user.id;

@@ -23,6 +23,7 @@
 // transcript of what was deleted. Needs Manage Messages (or the staff role),
 // and the bot needs Manage Messages and Read Message History in the channel.
 
+import { replyText } from "../messages/replies.js";
 import {
   AttachmentBuilder,
   InteractionContextType,
@@ -326,7 +327,7 @@ export function createPurgeCommand({ guildSettings, modLog = noModLog, botDeleti
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const text = (key, values) => translate(language, key, values);
     const answer = async (status, key, values) => {
-      const content = text(key, values);
+      const content = replyText(status, key, text(key, values));
       if (interaction.deferred) {
         await interaction.editReply({ content });
       } else {

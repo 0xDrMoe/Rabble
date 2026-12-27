@@ -14,6 +14,7 @@
 //
 // Only members with the Manage Server permission can see or use it.
 
+import { replyText } from "../messages/replies.js";
 import { ChannelType, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { MAX_TEAM_ROLES, staffRoleIds, teamRoleList } from "../moderation/checks.js";
 import { normalizeAutomod } from "../automod/config.js";
@@ -144,7 +145,7 @@ export function createSettingsCommand({ guildSettings, forcedLanguage, dashboard
     const guildId = interaction.guildId;
     // Answers privately and reports how the command ended.
     const reply = async (status, key, values) => {
-      await interaction.reply({ content: text(key, values), flags: MessageFlags.Ephemeral });
+      await interaction.reply({ content: replyText(status, key, text(key, values)), flags: MessageFlags.Ephemeral });
       return result(status, key, values);
     };
     // Saves a channel setting, warning the admin (in the same reply) when the
