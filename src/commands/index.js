@@ -106,7 +106,7 @@ import { createServerAuditCommand } from "./serverAudit.js";
 // runs /voicetime and the time in voice on /userinfo.
 // `growth` (members/growthStore.js) with `inviteTracker` (logs/inviteTracker.js)
 // runs /invites, `dehoist` (moderation/dehoist.js) /dehoist run, and
-// `personalData` (members/personalData.js) /mydata. `colors`
+// `legalContact` (LEGAL_CONTACT) is where /mydata sends people. `colors`
 // (colors/colorService.js) is shared with the join color (made by /color when left out).
 // `quotes` (quotes/quotes.js) runs /quote and the Make it a quote app.
 // `appeals` (appeals/appealStore.js) runs the Accept and Deny buttons under
@@ -161,7 +161,7 @@ export function createCommands({
   growth,
   inviteTracker,
   dehoist,
-  personalData,
+  legalContact,
   // members/accountPrefs.js: /mydata's Rabble news button.
   accountPrefs = null,
   timeZones = noTimeZones,
@@ -247,7 +247,7 @@ export function createCommands({
     createDehoistCommand({ guildSettings, logger, dehoist, forcedLanguage }),
     createTimestampCommand({ forcedLanguage, timeZones }),
     createTimeCommand({ timeZones, forcedLanguage }),
-    createMyDataCommand({ personalData, forcedLanguage, privacyUrl: dashboardUrl ? `${dashboardUrl}/privacy` : undefined, accountPrefs }),
+    createMyDataCommand({ contact: legalContact, forcedLanguage, privacyUrl: dashboardUrl ? `${dashboardUrl}/privacy` : undefined, accountPrefs }),
     createBirthdayCommand({ guildSettings, store: birthdays, forcedLanguage }),
     ...createLevelCommands({ levels, leveling, guildSettings, forcedLanguage, logger }),
     ...createMusicCommands({ guildSettings, forcedLanguage, logger, music, playlists: musicPlaylists }),

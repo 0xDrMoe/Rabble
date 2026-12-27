@@ -6,7 +6,7 @@
 // only way to read invite counts. The invite is worked out by
 // logs/inviteTracker.js, the same lookup the server log's join entries use.
 // Joins through the vanity link, Discovery or a bot are saved with no inviter.
-// Records live in data/bot.db (table invite_joins); /mydata deletes a
+// Records live in data/bot.db (table invite_joins); a privacy request deletes a
 // member's own.
 
 import { PermissionFlagsBits } from "discord.js";

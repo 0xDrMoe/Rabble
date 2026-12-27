@@ -3576,7 +3576,6 @@ export const COMMAND_PARTS = [
         tips: [
           "`/remind set at:18:30` and `/timestamp` read times in your zone, and `/userinfo` shows your local time.",
           "Daylight saving is handled for you: save the city's zone, not a fixed offset.",
-          "`/mydata` lists and deletes it.",
         ],
       },
       {
@@ -3639,13 +3638,14 @@ export const COMMAND_PARTS = [
         icon: "key",
         tone: "purple",
         related: "mydata",
-        summary: "Shows what the bot keeps about you, in every server, and lets you delete it.",
+        summary: "Tells you how to get a copy of what the bot keeps about you, or have it deleted, by email.",
         who: "Everyone. Only you see it.",
-        usages: [{ usage: "/mydata", what: "Lists your data with a **Delete all of it** button, which asks once more first.", options: [] }],
+        usages: [{ usage: "/mydata", what: "Shows where to email, with your Discord user ID ready to paste. It doesn't show or delete any data itself.", options: [] }],
         example: ["/mydata"],
         tips: [
-          "Moderation cases, tickets, XP and logs belong to the server and aren't deleted here.",
-          "The second button turns **Rabble news** by DM on or off for you. It is off unless you turn it on.",
+          "We answer within 30 days. A deletion is held for 14 days, then it is permanent.",
+          "Moderation cases, tickets and payment records can stay after a deletion; the **Privacy Policy** says which and why.",
+          "The button turns **Rabble news** by DM on or off for you. It is off unless you turn it on.",
         ],
       },
     ],

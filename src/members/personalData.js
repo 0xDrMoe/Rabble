@@ -1,14 +1,16 @@
-// A member's own data, for /mydata: what the bot keeps about them that they
-// chose to give it (reminders, highlight words, AFK, birthdays, event answers, poll votes, playlists, time zone, Rabble news by DM,
-// role pick preferences, quotes of them, time in voice) or that's about them personally (who invited them,
+// A member's own data: what the bot keeps about them that they chose to give
+// it (reminders, highlight words, AFK, birthdays, event answers, poll votes,
+// playlists, time zone, Rabble news by DM, role pick preferences, quotes of
+// them, time in voice) or that's about them personally (who invited them,
 // being the last to count), in every server, and deleting all of it.
 //
-// Server records (moderation cases, tickets, XP, logs) belong to the server's
-// staff and aren't listed here; the Privacy Policy explains how to ask for those.
+// Nothing a member can reach uses this: a deletion is asked for by email and
+// done by members/privacyRequests.js after its hold, which calls deleteAll()
+// here and then deletes more (XP, join history and the rest).
 
 import { inTransaction, openDatabase } from "../storage/database.js";
 
-// The order /mydata lists them in. Each key has a "myData_<key>" translation.
+// One entry per kind of data, with how to count and delete it.
 export const PERSONAL_DATA = [
   {
     key: "reminders",

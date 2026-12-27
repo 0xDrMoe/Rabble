@@ -52,7 +52,7 @@ export class AutomationStore {
     this.#statements.clearBump.run(guildId);
   }
 
-  // Forgets who counted last, for /mydata delete.
+  // Forgets who counted last, for a privacy request.
   forgetUser(userId) {
     return Number(this.#statements.forgetUser.run(userId).changes);
   }
