@@ -74,6 +74,7 @@ describe("command list", () => {
       "colorpreview",
       "sticky",
       "apply",
+      "coins",
       "highlight",
       "mediaonly",
       "automate",

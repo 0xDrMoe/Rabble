@@ -1693,6 +1693,38 @@ const MIGRATIONS = [
   CREATE INDEX IF NOT EXISTS applications_by_guild ON applications (guild_id, created_at);
   CREATE INDEX IF NOT EXISTS applications_by_user ON applications (guild_id, form_id, user_id, created_at);
   `,
+  // 100: the server economy (economy/). Coins are play money: they can't be
+  // bought, sold or cashed out. A server's settings, each member's balance and
+  // daily streak, and the shop's items (a role for coins).
+  `
+  CREATE TABLE IF NOT EXISTS economy_settings (
+    guild_id   TEXT PRIMARY KEY,
+    config     TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS economy_balances (
+    guild_id   TEXT NOT NULL,
+    user_id    TEXT NOT NULL,
+    balance    INTEGER NOT NULL DEFAULT 0,
+    earned     INTEGER NOT NULL DEFAULT 0,
+    daily_day  INTEGER,
+    streak     INTEGER NOT NULL DEFAULT 0,
+    message_at INTEGER,
+    PRIMARY KEY (guild_id, user_id)
+  );
+  CREATE INDEX IF NOT EXISTS economy_balances_top ON economy_balances (guild_id, balance DESC);
+  CREATE TABLE IF NOT EXISTS economy_items (
+    guild_id    TEXT NOT NULL,
+    id          INTEGER NOT NULL,
+    name        TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    price       INTEGER NOT NULL,
+    role_id     TEXT NOT NULL,
+    stock       INTEGER,
+    sold        INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (guild_id, id)
+  );
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

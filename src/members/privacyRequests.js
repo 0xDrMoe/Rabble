@@ -77,6 +77,7 @@ export const USER_TABLES = {
     ],
   },
   application_forms: { columns: ["created_by"], keep: STAFF },
+  economy_balances: { columns: ["user_id"], erase: ["DELETE FROM economy_balances WHERE user_id = ?"] },
   board_archives: { columns: ["user_id"], erase: ["DELETE FROM board_archives WHERE user_id = ?"] },
   bot_votes: { columns: ["user_id"], erase: ["DELETE FROM bot_votes WHERE user_id = ?"] },
   dashboard_layouts: { columns: ["user_id"], erase: ["DELETE FROM dashboard_layouts WHERE user_id = ?"] },
