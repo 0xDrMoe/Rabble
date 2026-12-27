@@ -1652,6 +1652,47 @@ const MIGRATIONS = [
   CREATE INDEX IF NOT EXISTS ai_action_requests_by_ticket ON ai_action_requests (ticket_id);
   CREATE INDEX IF NOT EXISTS ai_action_requests_by_time ON ai_action_requests (created_at);
   `,
+  // 99: staff applications (applications/). A form is what members fill in
+  // (up to 5 questions, Discord's limit for one form); an application is one
+  // member's answers, the reviewers' votes and the decision.
+  `
+  CREATE TABLE IF NOT EXISTS application_forms (
+    guild_id          TEXT    NOT NULL,
+    id                INTEGER NOT NULL,
+    name              TEXT    NOT NULL,
+    description       TEXT    NOT NULL DEFAULT '',
+    questions         TEXT    NOT NULL DEFAULT '[]',
+    review_channel_id TEXT,
+    reviewer_role_ids TEXT    NOT NULL DEFAULT '[]',
+    accept_role_id    TEXT,
+    open              INTEGER NOT NULL DEFAULT 1,
+    cooldown_days     INTEGER NOT NULL DEFAULT 14,
+    panel_channel_id  TEXT,
+    panel_message_id  TEXT,
+    created_by        TEXT,
+    updated_at        INTEGER NOT NULL,
+    PRIMARY KEY (guild_id, id)
+  );
+  CREATE TABLE IF NOT EXISTS applications (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id          TEXT    NOT NULL,
+    form_id           INTEGER NOT NULL,
+    form_name         TEXT    NOT NULL,
+    user_id           TEXT    NOT NULL,
+    user_tag          TEXT,
+    answers           TEXT    NOT NULL DEFAULT '[]',
+    status            TEXT    NOT NULL DEFAULT 'pending',
+    votes             TEXT    NOT NULL DEFAULT '{}',
+    decided_by        TEXT,
+    decided_at        INTEGER,
+    reason            TEXT,
+    review_channel_id TEXT,
+    review_message_id TEXT,
+    created_at        INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS applications_by_guild ON applications (guild_id, created_at);
+  CREATE INDEX IF NOT EXISTS applications_by_user ON applications (guild_id, form_id, user_id, created_at);
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

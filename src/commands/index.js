@@ -39,6 +39,7 @@ import { createFeedCommand } from "./feed.js";
 import { createStatsCommand } from "./stats.js";
 import { createAfkCommand } from "./afk.js";
 import { createStickyCommand } from "./sticky.js";
+import { createApplyCommand } from "./apply.js";
 import { createHighlightCommand } from "./highlight.js";
 import { createMediaOnlyCommand } from "./mediaOnly.js";
 import { createBirthdayCommand } from "./birthday.js";
@@ -152,6 +153,8 @@ export function createCommands({
   afk,
   stickyStore,
   stickies,
+  // applications/applicationStore.js: /apply.
+  applicationStore,
   highlightStore,
   highlights,
   sentMessages,
@@ -242,6 +245,7 @@ export function createCommands({
     ...createFunCommands({ forcedLanguage }),
     createColorPreviewCommand({ forcedLanguage, logger }),
     createStickyCommand({ store: stickyStore, stickies, forcedLanguage }),
+    createApplyCommand({ store: applicationStore, forcedLanguage, logger }),
     createHighlightCommand({ store: highlightStore, highlights, forcedLanguage }),
     createMediaOnlyCommand({ guildSettings, forcedLanguage }),
     createAutomateCommand({ guildSettings, forcedLanguage, automation }),

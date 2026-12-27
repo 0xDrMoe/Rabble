@@ -2846,6 +2846,25 @@ export const COMMAND_PARTS = [
         ],
       },
       {
+        id: "cmdapply",
+        command: "/apply",
+        title: "/apply",
+        icon: "file",
+        tone: "purple",
+        page: "applications",
+        related: "applications",
+        summary: "Opens one of the server's application forms, for a role or a staff position.",
+        who: "Everyone.",
+        usages: [
+          {
+            usage: "/apply [form]",
+            what: "Opens the form to fill in. Your answers go to the server's reviewers, and you get the result by DM.",
+            options: [["form", "Which application. Leave it out when the server has one open form."]],
+          },
+        ],
+        example: ["/apply", "/apply form:Moderator application"],
+      },
+      {
         id: "cmdsticky",
         command: "/sticky",
         title: "/sticky",

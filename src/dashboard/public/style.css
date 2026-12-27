@@ -16300,6 +16300,58 @@ dialog.quick-setup {
   padding: 4px 0;
 }
 
+/* Applications page: each application folds open to show its answers. */
+.application-row {
+  border-bottom: 1px solid var(--border);
+  padding: 10px 0;
+}
+
+.application-row:last-child {
+  border-bottom: 0;
+}
+
+.application-summary {
+  cursor: pointer;
+}
+
+.application-summary .ticket-main {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  vertical-align: top;
+  max-width: calc(100% - 24px);
+}
+
+.application-editor .question-grid {
+  grid-template-columns: minmax(0, 1fr) minmax(120px, 180px);
+}
+
+.application-answers {
+  margin: 10px 0 0;
+  display: grid;
+  gap: 4px;
+}
+
+.application-answers dt {
+  font-weight: 600;
+}
+
+.application-answers dd {
+  margin: 0 0 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.application-editor {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.application-editor-title {
+  margin: 0 0 12px;
+}
+
 /* --- Every screen size ------------------------------------------------------------
    Rules for how the site is held and pointed at, not for one page.
 
