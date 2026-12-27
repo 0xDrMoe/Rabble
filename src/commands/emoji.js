@@ -2,10 +2,15 @@
 //
 //   Apps > Add emoji           on a message: its custom emoji and stickers
 //   /emoji add emojis [name]   custom emoji pasted into the command
+//   /emoji url link [name]     a picture from a link (PNG, JPEG, GIF, WebP, AVIF)
 //
 // One emoji is added at once; with more, a menu asks which ones (up to 25).
 // Needs Create Expressions (or Manage Expressions), and the bot needs Create
 // Expressions too. Discord's own built-in emoji and stickers can't be added.
+//
+// A link's picture is downloaded by the bot itself (utils/fetchImage.js: public
+// addresses only, size cap, type read from the file), never handed to
+// discord.js as a URL, which would fetch it with no such checks.
 
 import {
   ActionRowBuilder,
@@ -20,6 +25,7 @@ import {
 } from "discord.js";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
+import { fetchImage, ImageFetchError } from "../utils/fetchImage.js";
 import { withDescription } from "./moderation.js";
 
 export const ADD_EMOJI_COMMAND = "Add emoji";
@@ -31,6 +37,16 @@ const EXPRESSION_PERMISSIONS = [PermissionFlagsBits.CreateGuildExpressions, Perm
 // Discord's errors for a full emoji or sticker list, and a file it refused.
 const FULL_ERRORS = new Set([30008, 30039]);
 const BAD_FILE_ERRORS = new Set([50045, 50046, 50138, 50035]);
+// Discord's size limit for one emoji file.
+export const MAX_EMOJI_BYTES = 256 * 1024;
+// Why a link's picture couldn't be fetched → the reply.
+const FETCH_ERROR_KEYS = Object.freeze({
+  "bad-link": "emojiUrlBadLink",
+  blocked: "emojiUrlBlocked",
+  unreachable: "emojiUrlUnreachable",
+  "not-image": "emojiUrlNotImage",
+  "too-big": "emojiUrlTooBig",
+});
 
 // Custom emoji in some text, each once: [{ kind: "emoji", id, name, animated }].
 export function findCustomEmoji(text) {
@@ -70,6 +86,18 @@ export function cleanEmojiName(name, fallback = "emoji") {
   return cleaned.length >= 2 ? cleaned : fallback;
 }
 
+// An emoji name from a link's file name ("…/Party-Cat.png?x=1" → "Party_Cat").
+export function emojiNameFromUrl(url, fallback = "emoji") {
+  let file = "";
+  try {
+    file = decodeURIComponent(new URL(url).pathname.split("/").filter(Boolean).pop() ?? "");
+  } catch {
+    // A file name that isn't valid percent-encoding: use the fallback.
+  }
+  const base = file.replace(/\.[A-Za-z0-9]{1,5}$/, "").replace(/[^\w]/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "").slice(0, 32);
+  return base.length >= 2 ? base : fallback;
+}
+
 const emojiUrl = (item) => `https://cdn.discordapp.com/emojis/${item.id}.${item.animated ? "gif" : "png"}?size=128&quality=lossless`;
 
 export function buildEmojiCommandData() {
@@ -82,6 +110,11 @@ export function buildEmojiCommandData() {
       withDescription(sub.setName("add"), "emojiAddDescription")
         .addStringOption((option) => withDescription(option.setName("emojis"), "emojiEmojisOptionDescription").setRequired(true).setMaxLength(1000))
         .addStringOption((option) => withDescription(option.setName("name"), "emojiNameOptionDescription").setMinLength(2).setMaxLength(32)),
+    )
+    .addSubcommand((sub) =>
+      withDescription(sub.setName("url"), "emojiUrlDescription")
+        .addStringOption((option) => withDescription(option.setName("link"), "emojiUrlLinkOptionDescription").setRequired(true).setMaxLength(1000))
+        .addStringOption((option) => withDescription(option.setName("name"), "emojiUrlNameOptionDescription").setMinLength(2).setMaxLength(32)),
     )
     .toJSON();
 }
@@ -96,8 +129,8 @@ function buildMenuData() {
     .toJSON();
 }
 
-// Options: forcedLanguage, logger
-export function createEmojiCommands({ forcedLanguage, logger }) {
+// Options: forcedLanguage, logger; fetchImageImpl is for tests
+export function createEmojiCommands({ forcedLanguage, logger, fetchImageImpl = fetchImage }) {
   const languageOf = (interaction) => pickLanguage(interaction.locale, forcedLanguage);
 
   async function answer(interaction, status, key, values = {}) {
@@ -220,10 +253,48 @@ export function createEmojiCommands({ forcedLanguage, logger }) {
     return offer(interaction, addableFrom(interaction.targetMessage));
   }
 
+  // /emoji url: downloads the picture, then uploads it as one emoji.
+  async function fromUrl(interaction) {
+    const link = interaction.options.getString("link", true).trim().replace(/^<|>$/g, "");
+    const rename = interaction.options.getString("name") ?? undefined;
+    // Downloading can take longer than Discord's 3 seconds to answer.
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    let image;
+    try {
+      image = await fetchImageImpl(link, { maxBytes: MAX_EMOJI_BYTES });
+    } catch (error) {
+      if (error instanceof ImageFetchError) {
+        return answer(interaction, Status.FAILED, FETCH_ERROR_KEYS[error.reason] ?? "emojiUrlUnreachable");
+      }
+      throw error;
+    }
+    const name = cleanEmojiName(rename ?? emojiNameFromUrl(link));
+    try {
+      const emoji = await interaction.guild.emojis.create({
+        // A data: link keeps the real file type (a bare Buffer is sent as JPEG).
+        attachment: `data:${image.mime};base64,${image.data.toString("base64")}`,
+        name,
+        reason: `Added by ${interaction.user.tag ?? interaction.user.id}`,
+      });
+      return answer(interaction, Status.SUCCESS, "emojiAdded", { list: emoji.toString() });
+    } catch (error) {
+      if (FULL_ERRORS.has(error?.code)) {
+        return answer(interaction, Status.FAILED, "emojiFull");
+      }
+      if (!BAD_FILE_ERRORS.has(error?.code)) {
+        logger?.warn("Couldn't add an emoji from a link", { guildId: interaction.guild.id, error });
+      }
+      return answer(interaction, Status.FAILED, "emojiUrlRefused");
+    }
+  }
+
   async function fromCommand(interaction) {
     const refuse = refusal(interaction);
     if (refuse) {
       return refuse();
+    }
+    if (interaction.options.getSubcommand?.(false) === "url") {
+      return fromUrl(interaction);
     }
     const items = findCustomEmoji(interaction.options.getString("emojis", true)).slice(0, MAX_CHOICES);
     const rename = interaction.options.getString("name") ?? undefined;

@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "3.75.0",
+    date: "2026-12-27",
+    changes: [
+      {
+        title: "Added",
+        items: ["**Emoji from a link**: `/emoji url` adds a picture from a link as a server emoji, animated ones included."],
+      },
+    ],
+  },
+  {
     version: "3.74.0",
     date: "2026-12-27",
     changes: [

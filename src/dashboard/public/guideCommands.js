@@ -3605,7 +3605,7 @@ export const COMMAND_PARTS = [
         icon: "smile",
         tone: "amber",
         related: "apps",
-        summary: "Adds custom emoji to this server from a paste, so nobody has to download and upload them by hand.",
+        summary: "Adds custom emoji to this server from a paste or a picture link, so nobody has to download and upload them by hand.",
         who: "**Create Expressions** or **Manage Expressions**. The bot needs Create Expressions.",
         usages: [
           {
@@ -3616,9 +3616,18 @@ export const COMMAND_PARTS = [
               ["name", "A new name, 2 to 32 letters, numbers or `_`, when you add just one."],
             ],
           },
+          {
+            usage: "/emoji url link [name]",
+            what: "Downloads the picture at a link and adds it as an emoji. PNG, JPEG, GIF, WebP and AVIF work, up to 256 KB (Discord's limit). An animated picture becomes an animated emoji.",
+            options: [
+              ["link", "The picture's own address, starting with `https://`."],
+              ["name", "The emoji's name, 2 to 32 letters, numbers or `_`. Left out, the file's name is used."],
+            ],
+          },
         ],
-        example: ["/emoji add emojis::gg: :pog:", "/emoji add emojis::gg: name:goodgame"],
+        example: ["/emoji add emojis::gg: :pog:", "/emoji add emojis::gg: name:goodgame", "/emoji url link:https://example.com/party-cat.png name:partycat"],
         tips: [
+          "A link has to lead straight to the picture file. A link to a page that shows a picture (a search result, a GIF site's page) won't work: open the picture itself and copy that address.",
           "To add emoji or stickers someone posted, right-click the message and pick **Apps** > **Add emoji**.",
           "When the server has no free slots, boost it or remove some first. Animated emoji have their own slots.",
         ],
