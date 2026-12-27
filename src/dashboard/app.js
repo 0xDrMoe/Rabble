@@ -162,6 +162,7 @@ import { tagsOf } from "../community/tags.js";
 import { AiErrorCode, createAiClient, DEFAULT_AI_MODEL, publicMessage } from "../ai/client.js";
 import { AiCreditStore } from "../ai/credits.js";
 import { AiApprovalStore, ApprovalKind } from "../ai/approvals.js";
+import { AiPolicyReviews } from "../ai/policyReviews.js";
 import { AiFlagStore, createFlagReporter } from "../ai/flagStore.js";
 import { createTicketAssistant, DEFAULT_BOT_MONTHLY_LIMIT } from "../ai/ticketAssistant.js";
 import { QuoteStore } from "../quotes/quoteStore.js";
@@ -208,6 +209,7 @@ import { LogRoute, routedChannelId } from "../logs/logRoutes.js";
 import { brandingOf, InvalidBranding, planBrandingChange } from "../branding/branding.js";
 import { defaultEmbedColor } from "../community/welcomeEmbeds.js";
 import { botCommandCatalog } from "../permissions/catalog.js";
+import { isModeratorRole } from "../permissions/moderatorPermissions.js";
 import { normalizeCommandRules } from "../permissions/commandRules.js";
 import { CUSTOM, InvalidPreset, planPreset } from "../permissions/presets.js";
 import { pageRenderer, publicRobots, publicSitemap } from "./seo.js";
@@ -568,6 +570,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   // Each time one of the AI assistant's safeguards steps in (ai/safety.js),
   // for the Developer page. Nobody on a server sees these.
   const aiFlags = new AiFlagStore(db);
+  const aiPolicies = new AiPolicyReviews(db);
   const aiFlagReporter = createFlagReporter({ store: aiFlags, alert: alertDevelopers, logger });
   const cardBackgrounds = new CardBackgroundStore(db);
   useCardBackgrounds(cardBackgrounds);
@@ -1459,7 +1462,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   // The Developer section's routes (developer.js): bot developers only.
   // Incidents: the public list, the developers' controls and the outage watcher (routes/incidents.js).
   registerIncidentRoutes(app, { incidents, botStats, developers, devActions, requireSession, logger });
-  registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, serverGrowth, feeds, devActions, incidents, plans, applications: proApplications, news, accountPrefs, aiFlags, logger });
+  registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, serverGrowth, feeds, devActions, incidents, plans, applications: proApplications, news, accountPrefs, aiFlags, aiPolicies, logger });
 
   app.get("/api/guilds/:id", async (request, reply) => {
     const access = await requireGuild(request, reply);
@@ -4015,7 +4018,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   // toward the server's month like any other request.
   const ai = aiClient ?? createAiClient({ apiKey: config.ai?.apiKey, model: config.ai?.model });
   const aiApprovals = new AiApprovalStore(db);
-  const assistant = createTicketAssistant({ ai, knowledge, usage: aiUsage, credits: aiCredits, flags: aiFlagReporter, approvals: aiApprovals, guildSettings, logger, botMonthlyLimit: botAiLimit });
+  const assistant = createTicketAssistant({ ai, knowledge, usage: aiUsage, credits: aiCredits, flags: aiFlagReporter, approvals: aiApprovals, policies: aiPolicies, supportUrl: config.supportInvite, guildSettings, logger, botMonthlyLimit: botAiLimit });
   const aiTryLimit = { config: { rateLimit: { max: 6, timeWindow: "1 minute" } } };
   const TRY_KINDS = ["triage", "reply", "member", "summary", "close"];
   const MAX_SAMPLE = 2000;
@@ -4027,7 +4030,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       return null;
     }
     try {
-      return checkTicketAi(body.settings, { isRole: (id) => roles.some((role) => role.id === id), roleName: (id) => roles.find((role) => role.id === id)?.name ?? null }) ?? {};
+      return checkTicketAi(body.settings, { isRole: (id) => roles.some((role) => role.id === id), isActionRole: (id) => roles.some((role) => role.id === id && !role.managed && !isModeratorRole(role)), roleName: (id) => roles.find((role) => role.id === id)?.name ?? null }) ?? {};
     } catch (error) {
       if (error instanceof InvalidTicketAi) {
         reply.code(400).send({ error: "invalid-settings", message: error.message });
@@ -4111,11 +4114,13 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       return { kind, text: await assistant.closeSummary({ ...base, conversation }), status: assistant.status(access.guildId) };
     } catch (error) {
       // The browser gets one of a few fixed sentences: never the provider's
-      // words, and nothing about which safeguard stepped in.
+      // words. When a safeguard or a cap stepped in it's told a limit was
+      // reached and where Rabble support is, never which one.
       const known = Object.values(AiErrorCode).includes(error?.code) ? error.code : AiErrorCode.FAILED;
-      const code = known === AiErrorCode.BLOCKED || known === AiErrorCode.REFUSED || known === AiErrorCode.BAD_OUTPUT ? AiErrorCode.FAILED : known;
-      const status = code === AiErrorCode.OFF ? 409 : code === AiErrorCode.LIMIT || code === AiErrorCode.RATE_LIMITED ? 429 : 502;
-      return reply.code(status).send({ error: "ai-failed", code, message: publicMessage(code) });
+      const code = known === AiErrorCode.REFUSED ? AiErrorCode.BLOCKED : known === AiErrorCode.BAD_OUTPUT ? AiErrorCode.FAILED : known;
+      const status = code === AiErrorCode.OFF ? 409 : code === AiErrorCode.LIMIT || code === AiErrorCode.RATE_LIMITED || code === AiErrorCode.BLOCKED ? 429 : 502;
+      const support = code === AiErrorCode.BLOCKED && config.supportInvite ? ` ${config.url}/discord` : "";
+      return reply.code(status).send({ error: "ai-failed", code, message: `${publicMessage(code)}${support}` });
     }
   });
 
@@ -4173,6 +4178,56 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     aiApprovals.settle(guildId, kind, value);
     await logAction(guildId, session, `**AI assistant: ${kind === ApprovalKind.ROLE ? "role ping" : "link"} approved** (${shown})`, []);
     return { requests: aiApprovals.list(guildId), approved: normalizeTicketAi(saved).approved };
+  });
+
+  // The server's own Terms and Privacy Policy, sent to Rabble's developers
+  // to read (ai/policyReviews.js). Until they're approved the assistant
+  // keeps personal details out and pings no person, whatever is switched on.
+  const policyJson = (guildId) => {
+    const review = aiPolicies.get(guildId);
+    return { status: aiPolicies.status(guildId), termsUrl: review?.termsUrl ?? "", privacyUrl: review?.privacyUrl ?? "", submittedAt: review?.submittedAt ?? null, reviewedAt: review?.reviewedAt ?? null, note: review?.note ?? "" };
+  };
+  app.get("/api/guilds/:id/ai/policies", aiLimit, async (request, reply) => {
+    if (aiComingSoon(reply)) {
+      return reply;
+    }
+    const access = await requireGuild(request, reply, { manage: true });
+    return access ? policyJson(access.guildId) : reply;
+  });
+
+  app.post("/api/guilds/:id/ai/policies", aiLimit, async (request, reply) => {
+    if (aiComingSoon(reply)) {
+      return reply;
+    }
+    const access = await requireGuild(request, reply, { manage: true });
+    if (!access) {
+      return reply;
+    }
+    const { guildId, session } = access;
+    const before = aiPolicies.get(guildId);
+    const review = aiPolicies.submit(guildId, { termsUrl: request.body?.termsUrl, privacyUrl: request.body?.privacyUrl }, session.userId ?? null);
+    if (!review) {
+      return reply.code(400).send({ error: "invalid-policies", ...apiMessage("aiPoliciesInvalid") });
+    }
+    if (review.status === "pending" && (before?.status !== "pending" || before.termsUrl !== review.termsUrl || before.privacyUrl !== review.privacyUrl)) {
+      await logAction(guildId, session, "**AI assistant: Terms and Privacy Policy sent to Rabble for review**", [review.termsUrl, review.privacyUrl]);
+      Promise.resolve(alertDevelopers?.(`A server sent its Terms and Privacy Policy for review (AI assistant). Server ${guildId}. See Developer, AI safety.`)).catch(() => undefined);
+    }
+    return policyJson(guildId);
+  });
+
+  app.delete("/api/guilds/:id/ai/policies", aiLimit, async (request, reply) => {
+    if (aiComingSoon(reply)) {
+      return reply;
+    }
+    const access = await requireGuild(request, reply, { manage: true });
+    if (!access) {
+      return reply;
+    }
+    if (aiPolicies.withdraw(access.guildId)) {
+      await logAction(access.guildId, access.session, "**AI assistant: Terms and Privacy Policy withdrawn**", []);
+    }
+    return policyJson(access.guildId);
   });
 
   registerQuoteRoutes(app, { quotes, guildSettings, discord, logger, requireGuild, logAction });

@@ -179,7 +179,17 @@
           that a server's admins approved. When it wanted to use one they hadn't, Rabble keeps the site's name or
           the role's ID, how often and when, so the admins can approve it or turn it down on the dashboard; no
           ticket text is kept with it. These go 90 days after they were last wanted, or when the bot is removed
-          from the server. AI credits and payments are covered under
+          from the server. Emails, phone numbers and IP addresses are always removed from what is sent to the
+          assistant, and it pings no person, unless the server has its own Terms of Service and Privacy Policy
+          and our developers have read and approved them. For that review Rabble keeps the two links the server
+          sent, the user IDs of who sent and who reviewed them, when, and the result. Where a server's admins
+          switch it on, the assistant can propose closing a ticket, a role change, a ban or a refund for the
+          member the ticket belongs to. Nothing happens unless an admin approves. For each proposal Rabble keeps
+          the ticket, the kind of action, the role if there is one, the member's user ID, a short reason, the
+          answer, and the user ID of the admin who answered and when. The proposal and the answer also appear in
+          the server's ticket log. These records are deleted after 90 days. When one of these checks or
+          limits stops the assistant, people are told that a limit was reached and where to reach Rabble support.
+          AI credits and payments are covered under
           <em>The dashboard</em> below.
         </p>
         <h3>Community features</h3>
@@ -511,6 +521,7 @@
               <tr><td>Dashboard activity</td><td>The newest 500 changes per server</td></tr>
               <tr><td>Developer actions</td><td>90 days</td></tr>
               <tr><td>AI safety records</td><td>90 days (at most the newest 5,000), also after the bot is removed from the server</td></tr>
+              <tr><td>A server’s own Terms and Privacy Policy links sent for review (AI assistant)</td><td>Until the server takes them back or the bot is removed from the server</td></tr>
               <tr><td>Links and role pings the AI assistant is waiting to have approved</td><td>90 days after it last wanted them, or until the bot is removed from the server</td></tr>
               <tr><td>Replies the AI suggests to staff</td><td>Up to 30 minutes, in memory only</td></tr>
               <tr><td>The bot’s server list</td><td>Until the bot leaves the server</td></tr>

@@ -2358,9 +2358,9 @@ describe("the AI answering members in their ticket", () => {
     const [thread] = t.threads;
     expect(ai.memberCalls()).toHaveLength(0);
     expect(aiPosts(thread)).toHaveLength(0);
-    // The member reads the same words as for any other handoff.
+    // The member is told a limit was reached, not which one.
     const texts = thread.send.mock.calls.map(([message]) => message.content).filter(Boolean);
-    expect(texts).toContain("Pip has answered as much as it can here. A staff member will take it from here.");
+    expect(texts).toContain("Pip reached a limit and can't answer here. A staff member will take it from here.");
     expect(texts.join(" ")).not.toMatch(/safe|block|inject|rule|flag|policy/i);
     expect(t.tickets.byNumber(GUILD_ID, 1)).toMatchObject({ aiReplies: 0, aiStopped: "handoff" });
   });

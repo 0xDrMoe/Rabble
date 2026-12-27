@@ -428,8 +428,20 @@ export function createTicketsCommand({
   memberReplyDelayMs,
   fetchFile = fetch,
   automod = null,
+  moderation = null,
 }) {
-  const ticketAi = createTicketAi({ tickets, assistant: ticketAssistant, ticketLog, guildSettings, logger, forcedLanguage, now, memberReplyDelayMs });
+  const ticketAi = createTicketAi({
+    tickets,
+    assistant: ticketAssistant,
+    ticketLog,
+    guildSettings,
+    logger,
+    forcedLanguage,
+    now,
+    memberReplyDelayMs,
+    moderation,
+    closeTicket: (guild, ticket, by) => closeApproved(guild, ticket, by),
+  });
   // "<thread id>:<user id>" -> when a change made by a command stops being expected.
   const expectedChanges = new Map();
   const replyPinger = createReplyPinger({ logger });
@@ -694,6 +706,40 @@ export function createTicketsCommand({
     await finishClosed(guild, place, closed, saved, { reason: `Ticket #${ticket.number} closed by ${interaction.user.id}` });
     await askForRating(interaction.guild, closed);
     return result(Status.SUCCESS, "ticketClosedLog", { number: ticket.number });
+  }
+
+  // Closes a ticket an admin approved closing from the ticket log (the AI
+  // assistant proposed it): the same as the Close button, said in the ticket
+  // itself. Returns the closed ticket, or undefined when it was closed already.
+  async function closeApproved(guild, ticket, { closedBy, reason = null }) {
+    const closed = tickets.close(ticket.id, { closedBy, reason, closedAt: now() });
+    if (!closed) {
+      return undefined;
+    }
+    const place = guild.channels.cache.get(ticket.threadId) ?? (await guild.channels.fetch(ticket.threadId).catch(() => null));
+    const language = serverLanguage(guild, forcedLanguage);
+    const values = { user: `<@${closedBy}>`, number: ticket.number, reason, seconds: CLOSE_DELETE_DELAY_MS / 1000 };
+    const deleting = (findPanel(guildSettings, guild.id, ticket.panelId)?.look ?? normalizeLook(null)).onClose === "delete";
+    const content = [translate(language, reason ? "ticketClosedReason" : "ticketClosedMessage", values), deleting ? translate(language, "ticketDeletingSoon", values) : null]
+      .filter(Boolean)
+      .join("\n");
+    if (place) {
+      await postNotice(place, content);
+    }
+    const saved = place ? await saveTranscript(place, closed, guild) : undefined;
+    await ticketLog.record(guild, closed, {
+      event: TicketEvent.CLOSED,
+      actorId: closedBy,
+      detail: reason,
+      transcript: saved?.transcript,
+      transcriptData: saved?.data,
+      messageCount: saved?.messageCount,
+      aiSummary: await ticketAi.summarizeClosed(guild, closed, saved?.messages),
+    });
+    logger.info("Ticket closed", { guildId: ticket.guildId, ticket: ticket.number });
+    await finishClosed(guild, place, closed, saved, { reason: `Ticket #${ticket.number} closed by ${closedBy}` });
+    await askForRating(guild, closed);
+    return closed;
   }
 
   // Claims the ticket for whoever asked, or lets go of it if they had it.

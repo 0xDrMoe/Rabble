@@ -14,6 +14,12 @@
 //     "This solved it", the AI hands off, or it has answered maxReplies
 //     times. Every answer says it's from an AI, and has both buttons.
 //
+//   - on servers that turn it on (actions), the AI can propose closing the
+//     ticket, a role, a ban or a refund for the ticket's member. The
+//     proposal goes to the ticket log with Approve and Decline, and nothing
+//     happens unless an admin (Manage Server, plus the permission the action
+//     itself needs) approves it.
+//
 // Apart from those answers, nothing the AI writes reaches a member unless a
 // staff member sends it. Every use is in the ticket's history and the ticket
 // log (TicketEvent.AI_USED).
@@ -32,12 +38,15 @@ import {
   TextInputBuilder,
   TextInputStyle
 } from "discord.js";
+import { ActionType, allowedActions } from "../ai/actions.js";
 import { AiErrorCode } from "../ai/client.js";
-import { approvedPings } from "../ai/safety.js";
+import { mentionsIn } from "../ai/safety.js";
 import { AiFeature, conversationFromMessages, MAX_REPLY_LENGTH, noTicketAssistant } from "../ai/ticketAssistant.js";
 import { accentColor } from "../branding/branding.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
+import { isModeratorRole } from "../permissions/moderatorPermissions.js";
+import { hierarchyProblem } from "../moderation/checks.js";
 import { findCategory } from "./categories.js";
 import { findPanel } from "./panels.js";
 import { priorityLabel, TicketEvent } from "./ticketLog.js";
@@ -53,6 +62,8 @@ const SEND = `${AI_PREFIX}send:`;
 const MODAL = `${AI_PREFIX}m:`;
 const SOLVED = `${AI_PREFIX}ok:`;
 const PERSON = `${AI_PREFIX}person:`;
+const ACT_YES = `${AI_PREFIX}act:y:`;
+const ACT_NO = `${AI_PREFIX}act:n:`;
 const REPLY_INPUT = "reply";
 
 // The newest messages the AI reads for Summarize and Suggest reply (a
@@ -75,14 +86,39 @@ const AI_COLOR = MessageColor.assistant;
 const ERROR_KEYS = {
   [AiErrorCode.OFF]: "ticketAiErrorOff",
   [AiErrorCode.LIMIT]: "ticketAiErrorLimit",
-  // Whether the model declined or a safeguard stepped in, people are told
-  // the same thing as for any other failure.
-  [AiErrorCode.REFUSED]: "ticketAiErrorFailed",
-  [AiErrorCode.BLOCKED]: "ticketAiErrorFailed",
+  // Whether the model declined, a safeguard stepped in or a cap was hit,
+  // people are told a limit was reached and where Rabble support is, never
+  // which one.
+  [AiErrorCode.REFUSED]: "ticketAiErrorSafety",
+  [AiErrorCode.BLOCKED]: "ticketAiErrorSafety",
   [AiErrorCode.RATE_LIMITED]: "ticketAiErrorBusy",
   [AiErrorCode.BAD_OUTPUT]: "ticketAiErrorFailed",
   [AiErrorCode.FAILED]: "ticketAiErrorFailed",
 };
+// Who a posted answer really pings: only what the server's admins approved
+// (`options` are already held to what its policies allow).
+const mentionsFor = (text, options, guildId, ticket) =>
+  mentionsIn(text, {
+    roleIds: options.approved?.roleIds ?? [],
+    userIds: options.approved?.member && /^\d{17,20}$/.test(String(ticket?.userId ?? "")) ? [String(ticket.userId)] : [],
+    everyone: options.approved?.everyone === true,
+    guildId,
+  });
+// What a proposal says in the ticket log (logs are in English).
+const ACTION_WORDS = {
+  [ActionType.CLOSE]: () => "close this ticket",
+  [ActionType.ADD_ROLE]: (action) => `give <@${action.targetId}> the <@&${action.roleId}> role`,
+  [ActionType.REMOVE_ROLE]: (action) => `take the <@&${action.roleId}> role away from <@${action.targetId}>`,
+  [ActionType.BAN]: (action) => `ban <@${action.targetId}>`,
+  [ActionType.REFUND]: (action) => `refund <@${action.targetId}>`,
+};
+// What the admin who approves must be allowed to do themselves, on top of Manage Server.
+const ACTION_PERMISSION = {
+  [ActionType.ADD_ROLE]: ["ManageRoles", "Manage Roles"],
+  [ActionType.REMOVE_ROLE]: ["ManageRoles", "Manage Roles"],
+  [ActionType.BAN]: ["BanMembers", "Ban Members"],
+};
+const describeAction = (action) => ACTION_WORDS[action.type]?.(action) ?? action.type;
 const errorKey = (error) => ERROR_KEYS[error?.code] ?? "ticketAiErrorFailed";
 
 // The ✨ Staff assist button for a ticket's first message.
@@ -142,7 +178,15 @@ export function createTicketAi({
   forcedLanguage,
   now = Date.now,
   memberReplyDelayMs = MEMBER_REPLY_DELAY_MS,
+  // Closes a ticket an admin approved closing: (guild, ticket, { closedBy, reason }).
+  closeTicket = null,
+  // moderation/moderationService.js, for an approved ban.
+  moderation = null,
 }) {
+  // What the assistant proposed and what an admin answered (ai/actions.js).
+  const actions = assistant.actions ?? null;
+  // Where Rabble's own support is (SUPPORT_INVITE_URL), named when a limit stops the assistant.
+  const support = assistant.supportUrl ? ` <${assistant.supportUrl}>` : "";
   // draft id -> { guildId, ticketId, channelId, userId, text, expires }
   const drafts = new Map();
   // staff member -> when they last asked the AI something
@@ -217,6 +261,7 @@ export function createTicketAi({
       const saved = tickets.setTriage(ticket.id, triage) ?? ticket;
       const better = triage.categoryId ? findCategory(panel?.categories ?? [], triage.categoryId) : null;
       await ticketLog.record(guild, saved, { event: TicketEvent.AI_TRIAGED, triage: { ...triage, categoryLabel: better?.label ?? null }, detail: `${triage.priority}: ${triage.summary}` });
+      await proposeAction(guild, saved, triage.action);
       return triage;
     } catch (error) {
       logger.debug("Couldn't triage a ticket with AI", { guildId: guild.id, ticket: ticket.number, code: error?.code });
@@ -304,10 +349,10 @@ export function createTicketAi({
         return undefined;
       }
       // The assistant stays out of this one: staff take it from here. The
-      // member is told only that, in the words used for any other handoff.
+      // member is told a limit was reached, never which one.
       if (answer.withheld || !answer.text) {
-        if (await stopAnswering(guild, latest, AiStop.HANDOFF, { detail: "AI handed the ticket to staff" })) {
-          await postNotice(channel, translate(language, "ticketAiMemberLimit", { name }));
+        if (await stopAnswering(guild, latest, AiStop.HANDOFF, { detail: "AI handed the ticket to staff: it reached a limit" })) {
+          await postNotice(channel, translate(language, answer.withheld ? "ticketAiMemberSafety" : "ticketAiMemberLimit", { name }));
         }
         return undefined;
       }
@@ -318,12 +363,12 @@ export function createTicketAi({
         .setFooter({ text: memberFooter(language, name) });
       // A mention inside a card notifies nobody, so the roles an admin
       // approved (and only those) are also named above it.
-      const pings = approvedPings(answer.text, options.approved?.roleIds, guild.id);
+      const pings = mentionsFor(answer.text, options, guild.id, latest);
       await channel.send({
-        ...(pings.length ? { content: pings.map((id) => `<@&${id}>`).join(" ") } : {}),
+        ...(pings.content ? { content: pings.content } : {}),
         embeds: [embed],
         components: answer.handoff ? [] : [memberButtons(language, ticketId)],
-        allowedMentions: pings.length ? { parse: [], roles: pings } : { parse: [] },
+        allowedMentions: pings.allowedMentions,
       });
       const counted = tickets.countAiReply(ticketId) ?? latest;
       if (lastAnswered.size > 1000) {
@@ -332,6 +377,7 @@ export function createTicketAi({
       lastAnswered.set(ticketId, now());
       const articles = answer.articles.length ? ` (from: ${answer.articles.map((article) => article.title).join(", ")})` : "";
       await ticketLog.record(guild, counted, { event: TicketEvent.AI_USED, detail: `AI answered the member${articles}` });
+      await proposeAction(guild, counted, answer.action);
       if (answer.handoff) {
         await stopAnswering(guild, counted, AiStop.HANDOFF, {
           detail: answer.urgent ? "URGENT: the member may be in danger. The AI handed the ticket to staff" : "AI handed the ticket to staff",
@@ -344,6 +390,170 @@ export function createTicketAi({
     } finally {
       answering.delete(ticketId);
     }
+  }
+
+  // Puts what the assistant proposed in front of the staff: saved, and posted
+  // in the ticket log with Approve and Decline. Nothing is done here. Never throws.
+  async function proposeAction(guild, ticket, proposal) {
+    if (!proposal || !actions || typeof ticketLog.ask !== "function") {
+      return undefined;
+    }
+    try {
+      const action = actions.propose(ticket, proposal);
+      if (!action) {
+        return undefined;
+      }
+      const language = serverLanguage(guild, forcedLanguage);
+      const row = new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId(`${ACT_YES}${action.id}`).setStyle(ButtonStyle.Success).setLabel(translate(language, "ticketAiActionApprove")),
+        new ButtonBuilder().setCustomId(`${ACT_NO}${action.id}`).setStyle(ButtonStyle.Secondary).setLabel(translate(language, "ticketAiActionDecline")),
+      );
+      const detail = [
+        `The AI assistant proposes to ${describeAction(action)}.`,
+        action.reason ? `Why: ${action.reason}` : null,
+        "Nothing happens unless an admin approves it.",
+      ]
+        .filter(Boolean)
+        .join("\n");
+      const posted = await ticketLog.ask(guild, ticket, { detail, userIds: [action.targetId], components: [row] });
+      if (!posted) {
+        logger.debug("An AI proposal had no ticket log to go to", { guildId: guild.id, ticket: ticket.number, type: action.type });
+      }
+      return action;
+    } catch (error) {
+      logger.warn("Couldn't post an AI proposal", { guildId: guild.id, ticket: ticket.number, error });
+      return undefined;
+    }
+  }
+
+  // Does what an admin approved. Returns { ok, detail } for the log; `key`
+  // is what the admin is told. Everything is checked again here, as it is
+  // now: what the server allows, the roles, and who stands above whom.
+  async function carryOut(interaction, action, ticket) {
+    const guild = interaction.guild;
+    const by = `approved by ${interaction.user.id}, proposed by the AI assistant in ticket #${action.ticketNumber}`;
+    if (action.type === ActionType.CLOSE) {
+      if (!closeTicket || !ticket || ticket.closedAt !== null) {
+        return { ok: false, key: "ticketAlreadyClosed" };
+      }
+      const closed = await closeTicket(guild, ticket, { closedBy: interaction.user.id, reason: action.reason || null });
+      return closed ? { ok: true, key: "ticketAiActionDone" } : { ok: false, key: "ticketAlreadyClosed" };
+    }
+    if (action.type === ActionType.REFUND) {
+      // Rabble can't move a server's money: the approval is a record for
+      // the staff member who sends it.
+      return { ok: true, key: "ticketAiActionRefund", detail: "Rabble doesn't send money: a staff member still has to send the refund." };
+    }
+    const member = guild.members.cache.get(action.targetId) ?? (await guild.members.fetch(action.targetId).catch(() => null));
+    const me = guild.members.me;
+    if (action.type === ActionType.BAN) {
+      if (!moderation) {
+        return { ok: false, key: "ticketAiActionFailed" };
+      }
+      const user = member?.user ?? (await interaction.client.users.fetch(action.targetId).catch(() => null));
+      if (!user || !me?.permissions?.has(PermissionFlagsBits.BanMembers)) {
+        return { ok: false, key: "ticketAiActionFailed" };
+      }
+      if (member && hierarchyProblem({ moderator: interaction.member, target: member, bot: me, botId: me.id, ownerId: guild.ownerId })) {
+        return { ok: false, key: "ticketAiActionFailed" };
+      }
+      await moderation.ban({ guild, user, member: member ?? undefined, moderator: interaction.user, reason: `${action.reason || "No reason given"} (${by})`.slice(0, 512) });
+      return { ok: true, key: "ticketAiActionDone" };
+    }
+    // A role: only one the admins listed, never a bot's or a staff role, and
+    // only below both the bot and the admin who approves.
+    const role = guild.roles.cache.get(action.roleId);
+    const above = (who) => who && who.roles.highest.comparePositionTo(role) > 0;
+    if (!member || !role || role.id === guild.id || role.managed || isModeratorRole(role) || !me?.permissions?.has(PermissionFlagsBits.ManageRoles) || !above(me)) {
+      return { ok: false, key: "ticketAiActionFailed" };
+    }
+    if (interaction.user.id !== guild.ownerId && !above(interaction.member)) {
+      return { ok: false, key: "ticketAiActionFailed" };
+    }
+    if (action.type === ActionType.ADD_ROLE) {
+      await member.roles.add(role, by);
+    } else {
+      await member.roles.remove(role, by);
+    }
+    return { ok: true, key: "ticketAiActionDone" };
+  }
+
+  // Approve or Decline under a proposal in the ticket log.
+  async function handleAction(interaction, approve) {
+    const language = pickLanguage(interaction.locale, forcedLanguage);
+    const refuse = async (key, values) => {
+      const content = replyText(Status.REFUSED, key, translate(language, key, values));
+      await (interaction.deferred || interaction.replied
+        ? interaction.followUp({ content, flags: MessageFlags.Ephemeral })
+        : interaction.reply({ content, flags: MessageFlags.Ephemeral }));
+      return result(Status.REFUSED, key);
+    };
+    const id = Number(interaction.customId.slice((approve ? ACT_YES : ACT_NO).length));
+    const action = actions?.get(id) ?? null;
+    if (!interaction.inCachedGuild() || !action || action.guildId !== interaction.guildId) {
+      return refuse("ticketAiActionAnswered");
+    }
+    // Only an admin answers, and to approve they must be allowed to do it themselves.
+    if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
+      return refuse("ticketAiActionAdminOnly");
+    }
+    const needs = ACTION_PERMISSION[action.type];
+    if (approve && needs && !interaction.memberPermissions.has(PermissionFlagsBits[needs[0]])) {
+      return refuse("ticketAiActionNeeds", { permission: needs[1] });
+    }
+    const clear = () => interaction.message?.edit?.({ components: [] }).catch(() => undefined);
+    if (action.status !== "open") {
+      await clear();
+      return refuse("ticketAiActionAnswered");
+    }
+    const ticket = tickets.get(action.ticketId);
+    if (approve) {
+      if (actions.expired(action)) {
+        await clear();
+        return refuse("ticketAiActionExpired");
+      }
+      // The server may have switched it off, or dropped the role, since.
+      const options = assistant.optionsFor(interaction.guildId, ticket?.panelId);
+      if (!allowedActions(options).includes(action.type) || (action.roleId && !options.actions.roleIds.includes(action.roleId))) {
+        return refuse("ticketAiActionOff");
+      }
+    }
+    // Only the first press counts.
+    const settled = actions.settle(id, approve, interaction.user.id);
+    if (!settled) {
+      await clear();
+      return refuse("ticketAiActionAnswered");
+    }
+    // Doing it can take longer than Discord waits for an answer.
+    await interaction.deferUpdate().catch(() => undefined);
+    await interaction.editReply({ components: [] }).catch(clear);
+    const record = (detail) =>
+      ticket
+        ? ticketLog.record(interaction.guild, tickets.get(action.ticketId) ?? ticket, { event: TicketEvent.AI_USED, actorId: interaction.user.id, userIds: [action.targetId], detail })
+        : undefined;
+    const tell = (status, key) =>
+      interaction.followUp({ content: replyText(status, key, translate(language, key)), flags: MessageFlags.Ephemeral }).catch(() => undefined);
+    if (!approve) {
+      await record(`Declined the AI assistant's proposal to ${describeAction(action)}. Nothing was done.`);
+      await tell(Status.SUCCESS, "ticketAiActionDeclined");
+      return result(Status.SUCCESS, "ticketAiActionDeclinedLog", { number: action.ticketNumber });
+    }
+    let outcome;
+    try {
+      outcome = await carryOut(interaction, settled, ticket);
+    } catch (error) {
+      logger.warn("Couldn't carry out an approved AI proposal", { guildId: interaction.guildId, type: action.type, error });
+      outcome = { ok: false, key: "ticketAiActionFailed" };
+    }
+    if (!outcome.ok) {
+      actions.failed(id);
+      await record(`Approved the AI assistant's proposal to ${describeAction(action)}, but it couldn't be done.`);
+      await tell(Status.FAILED, outcome.key);
+      return result(Status.FAILED, "ticketAiActionFailedLog", { number: action.ticketNumber });
+    }
+    await record(`Approved the AI assistant's proposal to ${describeAction(action)}.${outcome.detail ? ` ${outcome.detail}` : ""}`);
+    await tell(Status.SUCCESS, outcome.key);
+    return result(Status.SUCCESS, "ticketAiActionApprovedLog", { number: action.ticketNumber });
   }
 
   // A new ticket: the AI's first answer, when the server wants one on open.
@@ -511,7 +721,7 @@ export function createTicketAi({
       await ticketLog.record(interaction.guild, ticket, { event: TicketEvent.AI_USED, actorId: interaction.user.id, detail: name });
       return result(Status.SUCCESS, "ticketAiUsedLog", { number: ticket.number, helper: name });
     } catch (error) {
-      await interaction.editReply({ content: translate(language, errorKey(error)), embeds: [], components: [] });
+      await interaction.editReply({ content: translate(language, errorKey(error), { support }), embeds: [], components: [], allowedMentions: { parse: [] } });
       return result(Status.FAILED, errorKey(error));
     }
   }
@@ -615,9 +825,9 @@ export function createTicketAi({
       .setFooter({ text: replyFooter(serverLang, options) });
     const channel = interaction.channel ?? (await interaction.guild.channels.fetch(interaction.channelId).catch(() => null));
     // Only roles an admin approved are pinged, whatever the reply says.
-    const pings = approvedPings(text, options.approved?.roleIds, interaction.guildId);
+    const pings = mentionsFor(text, options, interaction.guildId, ticket);
     try {
-      await channel.send({ ...(pings.length ? { content: pings.map((id) => `<@&${id}>`).join(" ") } : {}), embeds: [embed], allowedMentions: pings.length ? { parse: [], roles: pings } : { parse: [] } });
+      await channel.send({ ...(pings.content ? { content: pings.content } : {}), embeds: [embed], allowedMentions: pings.allowedMentions });
     } catch (error) {
       logger.warn("Couldn't post an AI-suggested ticket reply", { guildId: interaction.guildId, ticket: ticket.number, error });
       await interaction.reply({ content: replyText(Status.FAILED, "ticketAiSendFailed", translate(language, "ticketAiSendFailed")), flags: MessageFlags.Ephemeral });
@@ -681,6 +891,12 @@ export function createTicketAi({
     }
     if (id.startsWith(PERSON)) {
       return handleMemberButton(interaction, false);
+    }
+    if (id.startsWith(ACT_YES)) {
+      return handleAction(interaction, true);
+    }
+    if (id.startsWith(ACT_NO)) {
+      return handleAction(interaction, false);
     }
     return undefined;
   }

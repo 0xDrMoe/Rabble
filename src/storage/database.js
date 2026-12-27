@@ -1614,6 +1614,44 @@ const MIGRATIONS = [
   (db) => {
     addColumns(db, "feeds", { live_mode: "TEXT NOT NULL DEFAULT 'card'" });
   },
+  // 97: a server's own Terms and Privacy Policy, sent in for the bot's
+  // developers to read (ai/policyReviews.js). Until they're approved the AI
+  // assistant keeps personal details out and pings no person.
+  `
+  CREATE TABLE IF NOT EXISTS ai_policy_reviews (
+    guild_id     TEXT    PRIMARY KEY,
+    terms_url    TEXT    NOT NULL,
+    privacy_url  TEXT    NOT NULL,
+    status       TEXT    NOT NULL DEFAULT 'pending',
+    submitted_by TEXT,
+    submitted_at INTEGER NOT NULL,
+    reviewed_by  TEXT,
+    reviewed_at  INTEGER,
+    note         TEXT    NOT NULL DEFAULT ''
+  ) WITHOUT ROWID;
+  CREATE INDEX IF NOT EXISTS ai_policy_reviews_by_status ON ai_policy_reviews (status, submitted_at);
+  `,
+  // 98: what the AI assistant proposed doing in a ticket (close it, a role, a
+  // ban, a refund) and what an admin answered. Nothing is done without that
+  // answer. `target_id` is always the member the ticket belongs to.
+  `
+  CREATE TABLE IF NOT EXISTS ai_action_requests (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id      TEXT    NOT NULL,
+    ticket_id     INTEGER NOT NULL,
+    ticket_number INTEGER NOT NULL DEFAULT 0,
+    type          TEXT    NOT NULL,
+    role_id       TEXT,
+    target_id     TEXT    NOT NULL,
+    reason        TEXT    NOT NULL DEFAULT '',
+    status        TEXT    NOT NULL DEFAULT 'open',
+    created_at    INTEGER NOT NULL,
+    decided_by    TEXT,
+    decided_at    INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS ai_action_requests_by_ticket ON ai_action_requests (ticket_id);
+  CREATE INDEX IF NOT EXISTS ai_action_requests_by_time ON ai_action_requests (created_at);
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

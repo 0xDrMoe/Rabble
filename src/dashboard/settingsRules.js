@@ -552,7 +552,12 @@ function checkValue(setting, value, { guildId, channels, roles, colors = [], pla
       }
     case "ticketAi":
       try {
-        return checkTicketAi(value, { isRole: roleOk, roleName: (id) => roles.find((role) => role.id === id)?.name ?? null });
+        return checkTicketAi(value, {
+          isRole: roleOk,
+          // A role the assistant may propose giving: never a bot's or a staff role.
+          isActionRole: (id) => roleOk(id) && !roles.find((role) => role.id === id).managed && !isModeratorRole(roles.find((role) => role.id === id)),
+          roleName: (id) => roles.find((role) => role.id === id)?.name ?? null,
+        });
       } catch (error) {
         if (error instanceof InvalidTicketAi) {
           throw new InvalidSetting(setting, error.message);
