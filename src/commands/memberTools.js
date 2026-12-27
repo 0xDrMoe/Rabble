@@ -17,6 +17,7 @@
 // or an administrator, so the mod role or a role allowed on the Permissions
 // page can't promote anyone. Each change is posted in the mod-log channel.
 
+import { LogColor } from "../logs/logTemplate.js";
 import { InteractionContextType, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { discordLocalizations, translate } from "../i18n/i18n.js";
 import { Status } from "../logs/actionLog.js";
@@ -203,7 +204,7 @@ export function createMemberToolCommands({ guildSettings, modLog = noModLog, for
           ...(removes ? [`Removed: <@&${removeRole.id}>`] : []),
           ...(reason ? [`Reason: ${reason}`] : []),
         ],
-        color: 0x9b59b6,
+        color: LogColor.changed,
       }),
     }), { route: LogRoute.ROLE_CHANGE });
     return answer(Status.SUCCESS, adds && removes ? "roleChanged" : adds ? "roleChangedOnlyAdded" : "roleChangedOnlyRemoved", values);
@@ -280,7 +281,7 @@ export function createMemberToolCommands({ guildSettings, modLog = noModLog, for
         moderator: interaction.user,
         summary: `**Role ${adding ? "added" : "removed"}** · <@&${chosenRole.id}> ${adding ? "to" : "from"} <@${member.id}>`,
         lines: reason ? [`Reason: ${reason}`] : [],
-        color: 0x9b59b6,
+        color: LogColor.changed,
       }),
     }), { route: LogRoute.ROLE_CHANGE });
     return answer(Status.SUCCESS, adding ? "roleAdded" : "roleRemoved", values);
@@ -341,7 +342,7 @@ export function createMemberToolCommands({ guildSettings, modLog = noModLog, for
         moderator: interaction.user,
         summary: `**Nickname changed** · <@${member.id}>`,
         lines: [`${shown(before)} → ${shown(nickname)}`],
-        color: 0x9b59b6,
+        color: LogColor.changed,
       }),
     }), { route: LogRoute.NICKNAME_CHANGE });
     return nickname

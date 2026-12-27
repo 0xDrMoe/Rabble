@@ -2,6 +2,7 @@
 // 30 seconds; roles that ended while it was offline are taken as soon as it's
 // back. Members who left, and roles that were deleted, are just forgotten.
 
+import { LogColor } from "../logs/logTemplate.js";
 import { buildActionLogEmbed, noModLog } from "../moderation/modLog.js";
 import { LogRoute } from "../logs/logRoutes.js";
 import { markLoggedMemberChange } from "../logs/recentIds.js";
@@ -34,7 +35,7 @@ export function createTempRoleScheduler({ client, store, modLog = noModLog, logg
         moderator: client.user ?? { id: "0", tag: "Temporary roles" },
         summary: `⏱️ **Temporary role ended** · <@&${role.id}> taken from <@${member.id}>`,
         lines: entry.reason ? [`Reason given: ${entry.reason}`] : [],
-        color: 0x95a5a6,
+        color: LogColor.neutral,
       }),
     }), { route: LogRoute.TEMP_ROLE });
   }

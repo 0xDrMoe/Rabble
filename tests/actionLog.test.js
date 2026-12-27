@@ -125,14 +125,15 @@ describe("buildCommandLogEmbed", () => {
       result(Status.REFUSED, "staffOnly", { role: "<@&700000000000000001>" }),
     ).toJSON();
     expect(embed.author).toEqual({ name: "member", icon_url: "https://cdn.example/avatar.png" });
+    expect(embed.title).toBe("Refused · /country-staff set");
     expect(embed.description).toBe(
       [
-        `**Refused** · \`/country-staff set\` in <#${CHANNEL_ID}>`,
+        `In <#${CHANNEL_ID}>`,
         `member: <@${TARGET_ID}> · country: \`Canada\``,
         "> Only members with one of these roles can use this command: <@&700000000000000001>",
       ].join("\n"),
     );
-    expect(embed.footer.text).toBe(`User ID ${USER_ID}`);
+    expect(embed.footer.text).toBe(`Commands · User ID ${USER_ID}`);
     expect(embed.fields).toBeUndefined();
   });
 
@@ -142,9 +143,10 @@ describe("buildCommandLogEmbed", () => {
       action: { label: "Pick my country button", fields: { typed: "deutsch`land", country: "Germany" } },
     };
     const embed = buildCommandLogEmbed(fakeInteraction(), outcome).toJSON();
+    expect(embed.title).toBe("Success · Pick my country button");
     expect(embed.description).toBe(
       [
-        `**Success** · \`Pick my country button\` in <#${CHANNEL_ID}>`,
+        `In <#${CHANNEL_ID}>`,
         "typed: `deutsch'land` · country: `Germany`",
         "> Your country role has been set to Germany.",
       ].join("\n"),
@@ -155,10 +157,11 @@ describe("buildCommandLogEmbed", () => {
 describe("buildDeletedMessageLogEmbed", () => {
   it("shows the text exactly as typed, in a code block that can't be closed early", () => {
     const embed = buildDeletedMessageLogEmbed(fakeMessage({ content: "hi ```@everyone```" }), result(Status.SUCCESS)).toJSON();
+    expect(embed.title).toBe("Message deleted");
     expect(embed.description).toBe(
-      `**Message deleted** in <#${CHANNEL_ID}>\n\`\`\`\nhi \`\u200b\`\`@everyone\`\u200b\`\`\n\`\`\``,
+      `In <#${CHANNEL_ID}>\n\`\`\`\nhi \`\u200b\`\`@everyone\`\u200b\`\`\n\`\`\``,
     );
-    expect(embed.footer.text).toBe(`User ID ${USER_ID} · Message ID 500000000000000001`);
+    expect(embed.footer.text).toBe(`Channel cleanup · User ID ${USER_ID} · Message ID 500000000000000001`);
   });
 
   it("cuts very long text and says how much was left out", () => {

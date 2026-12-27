@@ -9,8 +9,9 @@
 //     feature failing silently.
 
 import { readFileSync } from "node:fs";
-import { EmbedBuilder, PermissionFlagsBits, PermissionsBitField } from "discord.js";
+import { PermissionFlagsBits, PermissionsBitField } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
+import { buildLog, LogColor, LogSource } from "../logs/logEntry.js";
 import { Setting } from "../settings/guildSettings.js";
 import { evaluateNeeds, featureNeeds, givenRoles } from "./featureNeeds.js";
 
@@ -197,11 +198,13 @@ export function reportMissingPermissions(guild, { feature, permissions, channel 
     if (sink) {
       const language = pickLanguage(guild.preferredLocale, sinkLanguage);
       const line = problemLines(language, guild, { features: [{ feature, channelId: channel?.id ?? null, missing: names, optional: false }], rolesTooHigh: [] })[0];
-      const embed = new EmbedBuilder()
-        .setColor(0xf59e0b)
-        .setTitle(translate(language, "permissionReportTitle"))
-        .setDescription(`${line}\n\n${translate(language, "permissionReportHelp")}`)
-        .setTimestamp(now);
+      const embed = buildLog({
+        source: LogSource.NOTICE,
+        color: LogColor.notice,
+        title: translate(language, "permissionReportTitle"),
+        lines: [line, "", translate(language, "permissionReportHelp")],
+        timestamp: now,
+      });
       Promise.resolve(sink(guild, embed)).catch((error) => logger?.debug?.("Couldn't post a missing-permission warning", { guildId: guild.id, error }));
     }
     return true;

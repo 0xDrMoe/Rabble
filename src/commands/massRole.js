@@ -14,6 +14,7 @@
 // long as Discord allows (15 minutes); the final count is also posted in the
 // mod-log channel. A restart stops a running job.
 
+import { LogColor } from "../logs/logTemplate.js";
 import { randomBytes } from "node:crypto";
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { createMemberLoader } from "../guilds/memberCache.js";
@@ -220,7 +221,7 @@ export function createMassRoleCommand({ guildSettings, modLog = noModLog, forced
             `Changed ${counts.done} of ${counts.total}${counts.skipped ? `, ${counts.skipped} left the server` : ""}${counts.failed ? `, ${counts.failed} failed` : ""}`,
             ...(counts.stopped ? [`Stopped: ${counts.stopped}`] : []),
           ],
-          color: 0x9b59b6,
+          color: LogColor.changed,
         }),
       }), { route: LogRoute.MASS_ROLE });
       const status = counts.stopped && counts.stopped !== "cancelled" ? Status.FAILED : Status.SUCCESS;

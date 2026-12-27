@@ -56,7 +56,8 @@ describe("server log", () => {
   it("logs a deleted message with its text", async () => {
     await serverLog.messageDeleted(fakeMessage({ guild }));
     const [embed] = posted();
-    expect(embed.description).toContain(`**Message deleted** in <#${CHANNEL_ID}>`);
+    expect(embed.title).toBe("Message deleted");
+    expect(embed.description).toContain(`In <#${CHANNEL_ID}>`);
     expect(embed.description).toContain("hello");
   });
 
@@ -132,7 +133,7 @@ describe("server log", () => {
     ]);
     await serverLog.messagesBulkDeleted(others, channel);
     const payload = logChannel.send.mock.calls[0][0];
-    expect(payload.embeds[0].toJSON().description).toContain("2 messages bulk-deleted");
+    expect(payload.embeds[0].toJSON().title).toBe("2 messages bulk-deleted");
     expect(payload.files).toHaveLength(1);
   });
 

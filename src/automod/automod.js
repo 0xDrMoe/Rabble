@@ -19,6 +19,7 @@
 // Reading what messages say needs the Message Content intent; without it only
 // the spam rule, mention counts and the flagged media rule work.
 
+import { LogColor, LogSource } from "../logs/logTemplate.js";
 import { PermissionFlagsBits, RESTJSONErrorCodes } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { codeBlock } from "../logs/actionLog.js";
@@ -417,7 +418,8 @@ export function createAutomod({
           moderator: message.client.user,
           summary: `**Automod (log only): ${RULE_LABELS[rule]}** · ${sentBy(member, repost)} in <#${message.channelId}> was left up${link}`,
           lines: [`**Matched:** ${violation.detail}`, ...(content ? [codeBlock(content.slice(0, 1500))] : [])],
-          color: 0x95a5a6,
+          color: LogColor.neutral,
+          source: LogSource.AUTOMOD,
         }),
       }), { route: LogRoute.AUTOMOD });
     } catch (error) {
@@ -475,7 +477,8 @@ export function createAutomod({
             moderator,
             summary: `**Automod: ${RULE_LABELS[rule]}** · ${sentBy(member, repost)} deleted in <#${message.channelId}>`,
             lines: [`**Matched:** ${violation.detail}`, ...(content ? [codeBlock(content.slice(0, 1500))] : [])],
-            color: 0xe67e22,
+            color: LogColor.caution,
+            source: LogSource.AUTOMOD,
           }),
         }), { route: LogRoute.AUTOMOD });
       }

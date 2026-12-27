@@ -435,8 +435,8 @@ describe("tickets", () => {
     expect(transcript.indexOf("message 1")).toBeLessThan(transcript.indexOf("message 3"));
 
     const post = t.logPosts.at(-1);
-    expect(post.title).toBe("🎫 Ticket #1 closed");
-    expect(post.fields).toContainEqual({ name: "Reason", value: "Fixed", inline: false });
+    expect(post.title).toBe("Ticket #1 closed");
+    expect(post.fields).toContainEqual({ name: "Reason", value: "Fixed" });
     expect(post.fields).toContainEqual({ name: "Messages", value: "3", inline: true });
     expect(post.files[0].name).toBe("ticket-0001.html");
     const page = post.files[0].attachment.toString("utf8");
@@ -463,7 +463,7 @@ describe("tickets", () => {
     expect(t.tickets.byNumber(GUILD_ID, 1)).toMatchObject({ hasTranscript: false });
     expect(thread.edit).toHaveBeenCalledWith(expect.objectContaining({ locked: true, archived: true }));
     // Still logged, just without a transcript.
-    expect(t.logPosts.at(-1)).toMatchObject({ title: "🎫 Ticket #1 closed", files: [] });
+    expect(t.logPosts.at(-1)).toMatchObject({ title: "Ticket #1 closed", files: [] });
   });
 
   it("closes with a reason from the command, for staff", async () => {
@@ -823,15 +823,15 @@ describe("ticket log", () => {
       { event: TicketEvent.CLOSED, actorId: ADMIN_ID, userIds: [], detail: "Sorted" },
     ]);
     expect(t.logPosts.map((post) => post.title)).toEqual([
-      "🎫 Ticket #1 opened",
-      "🎫 Ticket #1 people added",
-      "🎫 Ticket #1 people removed",
-      "🎫 Ticket #1 closed",
+      "Ticket #1 opened",
+      "Ticket #1 people added",
+      "Ticket #1 people removed",
+      "Ticket #1 closed",
     ]);
     const opened = t.logPosts[0];
     expect(opened.description).toBe(`<#${thread.id}>`);
-    expect(opened.fields).toContainEqual({ name: "Subject", value: "My game crashes on start", inline: false });
-    expect(t.logPosts[1].fields).toContainEqual({ name: "People", value: `<@${STRANGER_ID}>`, inline: false });
+    expect(opened.fields).toContainEqual({ name: "Subject", value: "My game crashes on start" });
+    expect(t.logPosts[1].fields).toContainEqual({ name: "People", value: `<@${STRANGER_ID}>` });
 
   });
 
@@ -860,7 +860,7 @@ describe("ticket log", () => {
     await t.command.execute(t.interaction({ subcommand: "log-event", manageGuild: true, options: { event: TicketEvent.CLOSED, enabled: true } }));
     expect(t.guildSettings.get(GUILD_ID, Setting.DISABLED_TICKET_LOG_EVENTS)).toBeUndefined();
     await t.openTicket();
-    expect(t.logPosts.at(-1)).toMatchObject({ title: "🎫 Ticket #2 opened", route: LogRoute.TICKET_OPENED });
+    expect(t.logPosts.at(-1)).toMatchObject({ title: "Ticket #2 opened", route: LogRoute.TICKET_OPENED });
 
     expect((await t.command.execute(t.interaction({ subcommand: "log", manageGuild: true }))).key).toBe("ticketLogCleared");
     expect(t.guildSettings.get(GUILD_ID, Setting.TICKET_LOG_CHANNEL)).toBeUndefined();
@@ -948,7 +948,7 @@ describe("ticket log", () => {
     withAuditLog(t, [{ targetId: t.threads[0].id, executorId: ADMIN_ID, createdTimestamp: 1_000_000 }]);
     await t.command.threadDeleted({ id: t.threads[0].id, guild: t.guild });
     expect(history(t).at(-1)).toMatchObject({ event: TicketEvent.DELETED, actorId: ADMIN_ID });
-    expect(t.logPosts.at(-1)).toMatchObject({ title: "🎫 Ticket #1 thread deleted" });
+    expect(t.logPosts.at(-1)).toMatchObject({ title: "Ticket #1 thread deleted" });
     expect(t.logPosts.at(-1).description).toBeUndefined();
   });
 });
@@ -1473,7 +1473,7 @@ describe("ticket claiming, auto-close and ratings", () => {
     expect(note.content).toContain("Reason: Billing question");
     expect(note.allowedMentions).toEqual({ users: [OTHER_STAFF_ID] });
     const entry = t.logPosts.at(-1);
-    expect(entry.title).toBe("🎫 Ticket #1 transferred");
+    expect(entry.title).toBe("Ticket #1 transferred");
     expect(entry.route).toEqual(["ticketTransferred", "modActions"]);
     expect(entry.fields.find((field) => field.name === "To").value).toBe(`<@${OTHER_STAFF_ID}>`);
     expect(entry.fields.find((field) => field.name === "Note").value).toBe("Wasn't claimed before\nReason: Billing question");
@@ -1568,7 +1568,7 @@ describe("ticket claiming, auto-close and ratings", () => {
     expect(add.reply.mock.calls[0][0].content).toContain(`<@${CLAIMER_ID}> added <@${HELPER_ID}> as a sub representative on ticket #1`);
     expect(thread.members.add).toHaveBeenCalledWith(HELPER_ID);
     expect(ticket().subReps).toEqual([HELPER_ID]);
-    expect(t.logPosts.at(-1).title).toBe("🎫 Ticket #1 sub representative added");
+    expect(t.logPosts.at(-1).title).toBe("Ticket #1 sub representative added");
     expect(t.logPosts.at(-1).fields.find((field) => field.name === "People").value).toBe(`<@${HELPER_ID}>`);
     expect((await t.command.execute(subrep("subrep-add", CLAIMER_ID, HELPER_ID))).key).toBe("ticketSubRepAlready");
     expect((await write(HELPER_ID)).delete).not.toHaveBeenCalled();
@@ -1577,7 +1577,7 @@ describe("ticket claiming, auto-close and ratings", () => {
     // An admin can take one off again.
     expect((await t.command.execute(subrep("subrep-remove", ADMIN_ID, HELPER_ID, { manageGuild: true }))).status).toBe(Status.SUCCESS);
     expect(ticket().subReps).toEqual([]);
-    expect(t.logPosts.at(-1).title).toBe("🎫 Ticket #1 sub representative removed");
+    expect(t.logPosts.at(-1).title).toBe("Ticket #1 sub representative removed");
     expect((await write(HELPER_ID)).delete).toHaveBeenCalledTimes(1);
 
     // Transferring keeps the sub representatives, minus the new claimer; the old claimer is locked out.
@@ -1614,7 +1614,7 @@ describe("ticket claiming, auto-close and ratings", () => {
     expect((await t.command.components[CLAIM_BUTTON].handle(staff)).status).toBe(Status.SUCCESS);
     expect(staff.reply.mock.calls[0][0].content).toContain(`<@${STRANGER_ID}> has claimed ticket #1`);
     expect(t.tickets.byThread(thread.id).claimedBy).toBe(STRANGER_ID);
-    expect(t.logPosts.at(-1).title).toBe("🎫 Ticket #1 claimed");
+    expect(t.logPosts.at(-1).title).toBe("Ticket #1 claimed");
 
     const otherStaff = t.interaction({ subcommand: "claim", userId: "300000000000000004", roleIds: [STAFF_ROLE_ID], channelId: thread.id });
     expect((await t.command.execute(otherStaff)).status).toBe(Status.REFUSED);
@@ -1627,7 +1627,7 @@ describe("ticket claiming, auto-close and ratings", () => {
 
     await t.command.execute(t.interaction({ subcommand: "claim", userId: ADMIN_ID, manageGuild: true, channelId: thread.id }));
     expect(t.tickets.byThread(thread.id).claimedBy).toBeNull();
-    expect(t.logPosts.at(-1).title).toBe("🎫 Ticket #1 unclaimed");
+    expect(t.logPosts.at(-1).title).toBe("Ticket #1 unclaimed");
   });
 
   it("pings the other side of a ticket when the panel has reply pings on", async () => {
@@ -1746,7 +1746,7 @@ describe("ticket claiming, auto-close and ratings", () => {
     expect(t.tickets.byNumber(GUILD_ID, 1).rating).toBe(4);
     expect((await t.command.componentPrefixes[RATE_PREFIX].handle(rate(MEMBER_ID, 5))).status).toBe(Status.REFUSED);
     expect(t.tickets.stats(GUILD_ID, 0)).toMatchObject({ closed: 1, averageRating: 4, ratings: 1 });
-    expect(t.logPosts.at(-1).title).toBe("🎫 Ticket #1 rated");
+    expect(t.logPosts.at(-1).title).toBe("Ticket #1 rated");
   });
 
   it("forgets the warning when someone writes", () => {
@@ -2095,9 +2095,9 @@ describe("tickets with the AI assistant", () => {
     expect(prompt.match(/<\/ticket>/g)).toHaveLength(1);
     expect(prompt).toContain("Verify the game files");
     expect(t.tickets.byNumber(GUILD_ID, 1).aiTriage).toMatchObject({ priority: "high", summary: "Game crashes on start.", articles: [{ id: "a1", title: crash.title }] });
-    const post = t.logPosts.find((entry) => entry.title === "🎫 Ticket #1 triaged by AI");
+    const post = t.logPosts.find((entry) => entry.title === "Ticket #1 triaged by AI");
     expect(post.fields).toContainEqual({ name: "Priority", value: "🟠 High", inline: true });
-    expect(post.fields).toContainEqual({ name: "Articles that may answer it", value: `• ${crash.title}`, inline: false });
+    expect(post.fields).toContainEqual({ name: "Articles that may answer it", value: `• ${crash.title}` });
     expect(ai.usage.get(GUILD_ID, 0).requests).toBe(1);
   });
 
@@ -2146,7 +2146,7 @@ describe("tickets with the AI assistant", () => {
     expect(t.tickets.byNumber(GUILD_ID, 1).firstResponseAt).not.toBeNull();
     // Each draft is sent once.
     expect((await handle(staff(sendId))).key).toBe("ticketAiDraftGone");
-    expect(t.logPosts.filter((entry) => entry.title === "🎫 Ticket #1 AI helper used").map((entry) => entry.fields.find((f) => f.name === "Note").value)).toEqual([
+    expect(t.logPosts.filter((entry) => entry.title === "Ticket #1 AI helper used").map((entry) => entry.fields.find((f) => f.name === "Note").value)).toEqual([
       "Suggest reply",
       "Suggested reply sent after editing",
     ]);
@@ -2170,8 +2170,8 @@ describe("tickets with the AI assistant", () => {
 
     const close = t.interaction({ subcommand: "close", userId: STRANGER_ID, roleIds: [STAFF_ROLE_ID], channelId: thread.id, options: { reason: "Fixed" } });
     await t.command.execute(close);
-    const post = t.logPosts.find((entry) => entry.title === "🎫 Ticket #1 closed");
-    expect(post.fields).toContainEqual({ name: "AI summary", value: "- Member's game crashes\n- Staff asked for logs", inline: false });
+    const post = t.logPosts.find((entry) => entry.title === "Ticket #1 closed");
+    expect(post.fields).toContainEqual({ name: "AI summary", value: "- Member's game crashes\n- Staff asked for logs" });
     expect(t.tickets.byNumber(GUILD_ID, 1).aiSummary).toContain("Member's game crashes");
     expect(ai.usage.get(GUILD_ID, 0).requests).toBe(2);
   });
@@ -2214,7 +2214,7 @@ describe("tickets with the AI assistant", () => {
     const [, sendId] = draft.components[0].toJSON().components.map((button) => button.custom_id);
     expect((await handle(lead(sendId))).key).toBe("ticketAiSentLog");
     expect(thread.send.mock.calls.at(-1)[0].embeds[0].toJSON().footer.text).toBe("Pip · written with AI assistance");
-    expect(t.logPosts.find((entry) => entry.title === "🎫 Ticket #1 triaged by AI").fields).toContainEqual({ name: "Priority", value: '🔴 Urgent (raised by the word "hacked")', inline: true });
+    expect(t.logPosts.find((entry) => entry.title === "Ticket #1 triaged by AI").fields).toContainEqual({ name: "Priority", value: '🔴 Urgent (raised by the word "hacked")', inline: true });
   });
 
   it("follows a panel's own changes", async () => {
@@ -2271,7 +2271,7 @@ describe("tickets with the AI assistant", () => {
     expect((await t.command.componentPrefixes[AI_PREFIX].handle(summarize)).key).toBe("ticketAiErrorFailed");
     const close = t.interaction({ customId: CLOSE_BUTTON, userId: MEMBER_ID, channelId: thread.id });
     expect((await t.command.components[CLOSE_BUTTON].handle(close)).key).toBe("ticketClosedLog");
-    expect(t.logPosts.find((entry) => entry.title === "🎫 Ticket #1 closed").fields.some((field) => field.name === "AI summary")).toBe(false);
+    expect(t.logPosts.find((entry) => entry.title === "Ticket #1 closed").fields.some((field) => field.name === "AI summary")).toBe(false);
   });
 });
 

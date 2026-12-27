@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "3.76.0",
+    date: "2026-12-27",
+    changes: [
+      {
+        title: "Changed",
+        items: ["**Logs**: every log entry now follows one layout: what happened as the title, who and where below it, and which log it belongs to at the bottom."],
+      },
+    ],
+  },
+  {
     version: "3.75.0",
     date: "2026-12-27",
     changes: [
