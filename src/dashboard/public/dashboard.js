@@ -973,6 +973,9 @@ function devAttention(data, maintenance) {
   if (data.pendingRequests > 0) {
     add("blue", "inbox", t("devAttnRequests", { count: formatNumber(data.pendingRequests) }), { section: "team" });
   }
+  if (data.aiPolicies > 0) {
+    add("blue", "inbox", t("devAttnAiPolicies", { count: formatNumber(data.aiPolicies) }), { href: "/dev/ai", action: t("devTabAi") });
+  }
   if (data.aiFlags > 0) {
     add("amber", "shield", t("devAttnAiFlags", { count: formatNumber(data.aiFlags) }), { href: "/dev/ai", action: t("devTabAi") });
   }
@@ -1712,9 +1715,56 @@ export async function showDevAi() {
         setBusy(all, false);
       }
     });
+    // Servers' own Terms and Privacy Policies, waiting to be read.
+    const policyList = h("ol", { class: "dev-list dev-log" });
+    const drawPolicies = (data) => {
+      if (data.reviews.length === 0) {
+        policyList.replaceChildren(h("li", { class: "muted empty" }, t("devAiPoliciesEmpty")));
+        return;
+      }
+      policyList.replaceChildren(
+        ...data.reviews.map((review) => {
+          const decide = (approve) => {
+            const button = h("button", { class: approve ? "primary small" : "ghost small", type: "button" }, t(approve ? "devAiPolicyApprove" : "devAiPolicyDecline"));
+            button.addEventListener("click", async () => {
+              setBusy(button, true);
+              try {
+                await api(`/api/dev/ai-policies/${review.guildId}/review`, { method: "POST", body: { approve, note: note.value } });
+                await loadPolicies();
+              } catch (error) {
+                failed(error);
+                setBusy(button, false);
+              }
+            });
+            return button;
+          };
+          const note = h("input", { type: "text", maxLength: 300, placeholder: t("devAiPolicyNote"), value: review.note ?? "" });
+          const link = (url) => h("a", { href: url, target: "_blank", rel: "noopener noreferrer nofollow" }, url);
+          return h(
+            "li",
+            {},
+            h(
+              "div",
+              { class: "grow" },
+              h("strong", {}, review.guildName ?? review.guildId),
+              h("span", { class: `badge ${review.status === "approved" ? "badge-green" : review.status === "declined" ? "badge-amber" : ""}` }, t(`devAiPolicy_${review.status}`)),
+              h("div", { class: "muted" }, [review.guildId, formatDate(review.submittedAt)].join(" · ")),
+              h("div", {}, link(review.termsUrl)),
+              h("div", {}, link(review.privacyUrl)),
+              note,
+            ),
+            h("div", { class: "toolbar" }, decide(true), decide(false)),
+          );
+        }),
+      );
+    };
+    const loadPolicies = async () => drawPolicies(await api("/api/dev/ai-policies"));
     body.removeAttribute("aria-busy");
-    body.replaceChildren(h("section", { class: "card" }, h("p", { class: "help" }, t("devAiHelp")), h("div", { class: "toolbar" }, summary, all), list));
-    await load();
+    body.replaceChildren(
+      h("section", { class: "card" }, h("p", { class: "help" }, t("devAiHelp")), h("div", { class: "toolbar" }, summary, all), list),
+      h("section", { class: "card" }, h("h2", {}, t("devAiPolicies")), h("p", { class: "help" }, t("devAiPoliciesHelp")), policyList),
+    );
+    await Promise.all([load(), loadPolicies()]);
   });
 }
 
@@ -6106,7 +6156,8 @@ const TICKET_AI_DEFAULTS = {
   privacy: { redactEmails: true, redactPhones: true, redactIps: true, fileNames: true },
   access: { roleIds: [], cooldownSeconds: 8, messageLimit: 300 },
   memberReplies: { enabled: false, onOpen: true, followUps: true, maxReplies: 3, onlyWhenKnown: true },
-  approved: { linkDomains: [], roleIds: [], roleNames: {}, channels: false },
+  approved: { linkDomains: [], roleIds: [], roleNames: {}, channels: false, member: false, everyone: false },
+  actions: { close: false, roles: false, ban: false, refund: false, roleIds: [], roleNames: {} },
   panels: {},
 };
 
@@ -6244,6 +6295,15 @@ function readTicketAi(form) {
       linkDomains: aiTopicList(value("aiApprovedLinks"), AI_LIMITS.approvedLinks, 100),
       roleIds: checkedList("aiApprovedRoles")(form) ?? [],
       channels: checked("aiApprovedChannels"),
+      member: checked("aiApprovedMember"),
+      everyone: checked("aiApprovedEveryone"),
+    },
+    actions: {
+      close: checked("aiActionClose"),
+      roles: checked("aiActionRoles"),
+      ban: checked("aiActionBan"),
+      refund: checked("aiActionRefund"),
+      roleIds: checkedList("aiActionRoleIds")(form) ?? [],
     },
     panels,
   };
@@ -6512,6 +6572,52 @@ export async function showAi(guildId) {
     locked("aiMemberLocked"),
   );
 
+  // The server's own Terms and Privacy Policy, sent to Rabble's developers
+  // to read. Until they're approved, personal details are always taken out
+  // and the assistant pings no person, whatever the switches say.
+  const policyStatus = h("p", { class: "tip" });
+  const policyNotes = [];
+  const policyNote = () => {
+    const note = h("p", { class: "tip" }, icon("lock"), h("span", {}, t("aiPolicyNeeded")));
+    policyNotes.push(note);
+    return note;
+  };
+  const termsBox = h("input", { type: "url", maxLength: 300, placeholder: "https://example.com/terms", "aria-label": t("aiPolicyTerms") });
+  const privacyBox = h("input", { type: "url", maxLength: 300, placeholder: "https://example.com/privacy", "aria-label": t("aiPolicyPrivacy") });
+  const sendPolicies = h("button", { type: "button", class: "button primary small" }, t("aiPolicySend"));
+  const showPolicies = (review) => {
+    termsBox.value = review.termsUrl ?? "";
+    privacyBox.value = review.privacyUrl ?? "";
+    const words = t(`aiPolicyStatus_${review.status}`);
+    policyStatus.replaceChildren(icon(review.status === "approved" ? "check" : "lock"), h("span", {}, review.note && review.status === "declined" ? `${words} ${review.note}` : words));
+    policyNotes.forEach((note) => (note.hidden = review.status === "approved"));
+  };
+  showPolicies({ status: "none" });
+  api(`/api/guilds/${guildId}/ai/policies`)
+    .then(showPolicies)
+    .catch(() => undefined);
+  sendPolicies.addEventListener("click", async () => {
+    setBusy(sendPolicies, true);
+    try {
+      showPolicies(await api(`/api/guilds/${guildId}/ai/policies`, { method: "POST", body: { termsUrl: termsBox.value, privacyUrl: privacyBox.value } }));
+      toast(t("aiPolicySent"));
+    } catch (error) {
+      failed(error);
+    } finally {
+      setBusy(sendPolicies, false);
+    }
+  });
+  const policies = h(
+    "div",
+    { class: "rule-body" },
+    h("span", { class: "field-label" }, t("aiPolicyTitle")),
+    h("p", { class: "help" }, t("aiPolicyHelp")),
+    h("label", { class: "field" }, h("span", { class: "field-label" }, t("aiPolicyTerms")), termsBox),
+    h("label", { class: "field" }, h("span", { class: "field-label" }, t("aiPolicyPrivacy")), privacyBox),
+    h("div", { class: "toolbar" }, sendPolicies),
+    policyStatus,
+  );
+
   // What the assistant may use on members, each approved by an admin: sites
   // to link to, roles to ping, channel mentions. What it wanted and didn't
   // have approval for waits at the top for a yes or a no.
@@ -6563,7 +6669,28 @@ export async function showAi(guildId) {
     h("p", { class: "help" }, t("aiApprovedRolesHelp", { max: AI_LIMITS.approvedRoles })),
     checkList({ name: "aiApprovedRoles", items: roleItems, checked: options.approved.roleIds, filterKey: "filterRoles" }),
     toggle("aiApprovedChannels", "aiApprovedChannels", "aiApprovedChannelsHelp", options.approved.channels === true),
+    toggle("aiApprovedMember", "aiApprovedMember", "aiApprovedMemberHelp", options.approved.member === true),
+    toggle("aiApprovedEveryone", "aiApprovedEveryone", "aiApprovedEveryoneHelp", options.approved.everyone === true),
+    policyNote(),
     locked("aiApprovalsLocked"),
+  );
+
+  // What it may propose for an admin to approve. Roles a bot owns and staff
+  // roles can't be picked (the server refuses them too).
+  const actionRoleItems = data.roles.filter((role) => !role.managed && role.id !== data.guild.id && (BigInt(role.permissions ?? 0) & AUTOROLE_FORBIDDEN) === 0n).map((role) => roleItem(role, { dot: true }));
+  const actionsCard = card(
+    t("sectionAiActions"),
+    "shieldCheck",
+    "amber",
+    h("p", { class: "help" }, t("aiActionsHelp")),
+    toggle("aiActionClose", "aiActionClose", "aiActionCloseHelp", options.actions?.close === true),
+    toggle("aiActionRoles", "aiActionRoles", "aiActionRolesHelp", options.actions?.roles === true),
+    h("span", { class: "field-label" }, t("aiActionRoleIds")),
+    h("p", { class: "help" }, t("aiActionRoleIdsHelp", { max: AI_LIMITS.approvedRoles })),
+    checkList({ name: "aiActionRoleIds", items: actionRoleItems, checked: options.actions?.roleIds ?? [], filterKey: "filterRoles" }),
+    toggle("aiActionBan", "aiActionBan", "aiActionBanHelp", options.actions?.ban === true),
+    toggle("aiActionRefund", "aiActionRefund", "aiActionRefundHelp", options.actions?.refund === true),
+    locked("aiActionsLocked"),
   );
 
   const instructionsBox = area("aiInstructions", options.instructions, AI_LIMITS.instructions, 8, t("aiInstructionsPlaceholder"));
@@ -6628,6 +6755,8 @@ export async function showAi(guildId) {
     toggle("aiRedactPhones", "aiRedactPhones", "aiRedactPhonesHelp", options.privacy.redactPhones !== false),
     toggle("aiRedactIps", "aiRedactIps", "aiRedactIpsHelp", options.privacy.redactIps !== false),
     toggle("aiFileNames", "aiFileNames", "aiFileNamesHelp", options.privacy.fileNames !== false),
+    policyNote(),
+    policies,
     locked("aiRedactLocked"),
   );
 
@@ -6702,7 +6831,7 @@ export async function showAi(guildId) {
     data,
     pageId: "ai",
     intro: t("aiHelp"),
-    cards: [status, aiCreditsCard(guildId, wallet, data), features, memberAnswers, approvals, personality, replies, instructions, triage, summaries, privacy, access, panelChanges, rules],
+    cards: [status, aiCreditsCard(guildId, wallet, data), features, memberAnswers, approvals, actionsCard, personality, replies, instructions, triage, summaries, privacy, access, panelChanges, rules],
     fields: { ticketAi: readTicketAi },
     after: [aiTryIt(guildId, info, panels), aiPromptPreview(guildId, panels), knowledgeBase(guildId, info), knowledgeSearch(guildId)],
   });
@@ -15259,6 +15388,20 @@ function feedMessageField(data, { id, kind, value, label = null }) {
   };
 }
 
+// How a live alert looks (Twitch, Kick, YouTube live): a card that says when
+// the stream ended, a card that's deleted with the alert when it ends, or
+// plain text. The same values as feeds/liveCard.js LiveMode.
+const LIVE_FEED_KINDS = ["twitch", "kick", "youtube_live"];
+const LIVE_MODES = ["card", "delete", "plain"];
+function liveModeField(id, value = "card") {
+  const select = h(
+    "select",
+    { id },
+    LIVE_MODES.map((mode) => h("option", { value: mode, selected: mode === value }, t(`feedsLiveMode_${mode}`))),
+  );
+  return { select, element: field("feedsLiveMode", "feedsLiveModeHelp", select) };
+}
+
 // One followed feed. Edit opens a form under it for where it posts, who it
 // pings and its message; what it follows stays (that's a new feed).
 function feedRow(guildId, feed, data, roles, onChanged) {
@@ -15284,6 +15427,7 @@ function feedRow(guildId, feed, data, roles, onChanged) {
     const ping = pingRolesField({ labelKey: "feedsRole", helpKey: "feedsRoleHelp", roles, value: pingRolesOf(feed), emptyKey: "feedsNoRole" });
     const message = feedMessageField(data, { id: `feedMessage-${feed.id}`, kind: feed.kind, value: feed.message });
     const messageInput = message.box;
+    const liveMode = LIVE_FEED_KINDS.includes(feed.kind) ? liveModeField(`feedLiveMode-${feed.id}`, feed.liveMode) : null;
     const save = h("button", { class: "primary small", type: "submit" }, t("feedsSave"));
     const form = h(
       "form",
@@ -15294,7 +15438,7 @@ function feedRow(guildId, feed, data, roles, onChanged) {
           try {
             await api(`/api/guilds/${guildId}/feeds/${feed.id}`, {
               method: "PATCH",
-              body: { channelId: channelPicker.value, roleIds: readRoleChooser(ping.chooser), message: messageInput.value.trim() || null },
+              body: { channelId: channelPicker.value, roleIds: readRoleChooser(ping.chooser), message: messageInput.value.trim() || null, ...(liveMode ? { liveMode: liveMode.select.value } : {}) },
             });
             toast(t("feedsEdited", { name: feed.name }));
             onChanged();
@@ -15311,6 +15455,7 @@ function feedRow(guildId, feed, data, roles, onChanged) {
         ping.element,
       ),
       message.element,
+      liveMode?.element ?? null,
       h("div", { class: "toolbar" }, h("span", { class: "grow" }), h("button", { class: "ghost small", type: "button", onclick: closeEditor }, t("cancel")), save),
     );
     editor.replaceChildren(form);
@@ -15438,6 +15583,8 @@ function youtubeGroupRow(guildId, group, data, roles, onChanged) {
         label: t("feedsYoutubeMessageFor", { type: t(`feedsYoutubeType_${YOUTUBE_TYPES.find(([, kind]) => kind === feed.kind)[0]}`) }),
       }),
     }));
+    const liveFeed = group.find((feed) => LIVE_FEED_KINDS.includes(feed.kind));
+    const liveMode = liveFeed ? liveModeField(`feedLiveMode-${liveFeed.id}`, liveFeed.liveMode) : null;
     const save = h("button", { class: "primary small", type: "submit" }, t("feedsSave"));
     const form = h(
       "form",
@@ -15449,7 +15596,7 @@ function youtubeGroupRow(guildId, group, data, roles, onChanged) {
             for (const { feed, field: message } of messages) {
               await api(`/api/guilds/${guildId}/feeds/${feed.id}`, {
                 method: "PATCH",
-                body: { channelId: channelPicker.value, roleIds: readRoleChooser(ping.chooser), message: message.box.value.trim() || null },
+                body: { channelId: channelPicker.value, roleIds: readRoleChooser(ping.chooser), message: message.box.value.trim() || null, ...(liveMode && feed === liveFeed ? { liveMode: liveMode.select.value } : {}) },
               });
             }
             toast(t("feedsEdited", { name: first.name }));
@@ -15464,6 +15611,7 @@ function youtubeGroupRow(guildId, group, data, roles, onChanged) {
       },
       h("div", { class: "embed-grid" }, field("feedsChannel", null, channelPicker), ping.element),
       ...messages.map(({ field: message }) => message.element),
+      liveMode?.element ?? null,
       h("div", { class: "toolbar" }, h("span", { class: "grow" }), h("button", { class: "ghost small", type: "button", onclick: closeEditor }, t("cancel")), save),
     );
     editor.replaceChildren(form);
@@ -15565,6 +15713,8 @@ export async function showFeeds(guildId) {
     const youtube = kind === "youtube";
     youtubeBox.hidden = !youtube;
     message.element.hidden = youtube;
+    // Only live alerts have a look to pick: Twitch, Kick, or YouTube with live ticked.
+    newLiveMode.element.hidden = !(LIVE_FEED_KINDS.includes(kind) || (youtube && youtubeTypes.some((item) => item.type === "live" && item.input.checked)));
     add.disabled = full && !youtube;
   };
   // @everyone is the role with the server's ID; listed first.
@@ -15573,12 +15723,14 @@ export async function showFeeds(guildId) {
   const add = h("button", { class: "primary", type: "submit" }, icon("plus", "icon small"), t("feedsAdd"));
   const message = feedMessageField(data, { id: "feedMessage", kind, value: null });
   const messageInput = message.box;
+  const newLiveMode = liveModeField("feedLiveMode");
   // YouTube: a switch per type, each with its own message box while it's on.
   const youtubeTypes = YOUTUBE_TYPES.map(([type, typeKind]) => {
     const input = h("input", { type: "checkbox", name: "youtubeType", value: type, checked: true });
     const typeMessage = feedMessageField(data, { id: `feedMessage-${type}`, kind: typeKind, value: null, label: t("feedsYoutubeMessageFor", { type: t(`feedsYoutubeType_${type}`) }) });
     input.addEventListener("change", () => {
       typeMessage.element.hidden = !input.checked;
+      showKind();
     });
     return { type, input, message: typeMessage, check: h("label", { class: "check" }, input, h("span", {}, t(`feedsYoutubeType_${type}`))) };
   });
@@ -15624,6 +15776,7 @@ export async function showFeeds(guildId) {
           channelId: form.querySelector("#feedChannel").value || null,
           roleIds: readRoleChooser(newPing.chooser),
           message: messageInput.value.trim() || null,
+          ...(newLiveMode.element.hidden ? {} : { liveMode: newLiveMode.select.value }),
         };
         try {
           const result = await api(`/api/guilds/${guildId}/feeds`, {
@@ -15676,6 +15829,7 @@ export async function showFeeds(guildId) {
     ),
     youtubeBox,
     message.element,
+    newLiveMode.element,
     h("div", { class: "toolbar" }, h("span", { class: "grow" }), add),
   );
   form.querySelector("#feedChannel").required = true;

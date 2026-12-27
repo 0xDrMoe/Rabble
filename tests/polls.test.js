@@ -389,7 +389,7 @@ describe("/poll end, reopen, delete, results and list", () => {
     await create({ question: "Second?" });
     const [first, second] = polls.running(GUILD_ID);
     await run("end", { poll: second.id });
-    const listed = (await run("list")).interaction.reply.mock.calls[0][0].embeds[0].description;
+    const listed = (await run("list")).interaction.reply.mock.calls[0][0].embeds[0].data.description;
     expect(listed).toContain(`#${first.id}`);
     expect(listed).toContain("Ended lately");
     expect(listed).toContain("Second?");

@@ -146,11 +146,13 @@ const trimLink = (link) => link.replace(/[.,;:!?'"*_~]+$/, "");
 // Options:
 //   allowedHosts  hosts it may link to (hostsIn, plus the approved sites)
 //   allowedRoles  ids of the roles it may ping (a Set)
+//   allowedUsers  ids of the people it may ping (a Set)
+//   allowEveryone whether @everyone and @here stay
 //   allowChannels whether <#channel> mentions stay
 //   otherLinks    what happens to any other link: "remove" (for anything a
 //                 member will read) or "plain" (kept, but not clickable, for
 //                 notes only staff read)
-export function sanitizeOutput(text, { allowedHosts = new Set(), allowedRoles = new Set(), allowChannels = false, otherLinks = "remove" } = {}) {
+export function sanitizeOutput(text, { allowedHosts = new Set(), allowedRoles = new Set(), allowedUsers = new Set(), allowEveryone = false, allowChannels = false, otherLinks = "remove" } = {}) {
   const flags = new Set();
   const wantedHosts = new Set();
   const wantedRoles = new Set();
@@ -209,6 +211,13 @@ export function sanitizeOutput(text, { allowedHosts = new Set(), allowedRoles = 
     if (allowChannels && match.startsWith("<#")) {
       return match;
     }
+    const user = /^<@!?(\d+)>$/.exec(match)?.[1];
+    if (user && allowedUsers.has(user)) {
+      return `<@${user}>`;
+    }
+    if (everyone && allowEveryone) {
+      return match;
+    }
     flags.add(OutputFlag.MENTION);
     if (role) {
       wantedRoles.add(role);
@@ -221,14 +230,27 @@ export function sanitizeOutput(text, { allowedHosts = new Set(), allowedRoles = 
   return { text: clean.trim(), flags: [...flags], wanted: { hosts: [...wantedHosts], roles: [...wantedRoles] }, pings: [...pings] };
 }
 
-// The roles in `text` that will really be pinged: the ones the server's
-// admins approved (`roleIds`), never the @everyone role (whose id is the
-// server's), and at most `max`. For allowedMentions when the text is posted.
-export function approvedPings(text, roleIds = [], guildId = null, max = 3) {
-  const allowed = new Set(roleIds.filter((id) => id !== guildId));
-  const found = [...String(text ?? "").matchAll(/<@&(\d+)>/g)].map((match) => match[1]).filter((id) => allowed.has(id));
-  return [...new Set(found)].slice(0, max);
+// Who `text` will really ping when it's posted: only what the server's
+// admins approved, never the @everyone role by its id (the server's), and
+// at most `max` roles. Returns { roles, users, everyone, content,
+// allowedMentions }: `content` names them above a card (a mention inside a
+// card notifies nobody), "" when there's nobody.
+//   roleIds   approved roles       userIds  people who may be pinged
+//   everyone  whether @everyone and @here may ping
+export function mentionsIn(text, { roleIds = [], userIds = [], everyone = false, guildId = null, max = 3 } = {}) {
+  const said = String(text ?? "");
+  const allowedRoles = new Set(roleIds.filter((id) => id !== guildId));
+  const allowedUsers = new Set(userIds);
+  const roles = [...new Set([...said.matchAll(/<@&(\d+)>/g)].map((match) => match[1]).filter((id) => allowedRoles.has(id)))].slice(0, max);
+  const users = [...new Set([...said.matchAll(/<@!?(\d+)>/g)].map((match) => match[1]).filter((id) => allowedUsers.has(id)))].slice(0, max);
+  const all = everyone ? (/@everyone/.test(said) ? "@everyone" : /@here/.test(said) ? "@here" : null) : null;
+  const content = [all, ...roles.map((id) => `<@&${id}>`), ...users.map((id) => `<@${id}>`)].filter(Boolean).join(" ");
+  const allowedMentions = content ? { parse: all ? ["everyone"] : [], roles, users } : { parse: [] };
+  return { roles, users, everyone: all !== null, content, allowedMentions };
 }
+
+// The approved roles in `text` (mentionsIn, roles only).
+export const approvedPings = (text, roleIds = [], guildId = null, max = 3) => mentionsIn(text, { roleIds, guildId, max }).roles;
 
 const squash = (text) => String(text ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 const LEAK_WINDOW = 60;

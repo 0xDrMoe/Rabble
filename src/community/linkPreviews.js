@@ -10,7 +10,8 @@
 // bots and to other servers are ignored. At most 2 previews per message and
 // a few per channel every 10 seconds, so links can't be used to flood.
 
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, PermissionFlagsBits } from "discord.js";
+import { messageEmbed, MessageColor } from "../messages/embeds.js";
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionFlagsBits } from "discord.js";
 import { accentColor } from "../branding/branding.js";
 import { BRAND_COLOR } from "../guilds/guildJoin.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
@@ -88,8 +89,8 @@ export function buildPreview(message, { language = "en", color } = {}) {
   if (!description && files.length > 0) {
     description = text("linkPreviewFiles", { files: files.join(", ") });
   }
-  const embed = new EmbedBuilder()
-    .setColor(color ?? 0x5865f2)
+  const embed = messageEmbed()
+    .setColor(color ?? MessageColor.info)
     .setAuthor({ name: author, iconURL: message.author?.displayAvatarURL?.() ?? undefined })
     .setDescription(description.slice(0, 4096) || text("linkPreviewEmpty"))
     .setFooter({ text: `#${message.channel?.name ?? "?"}` })

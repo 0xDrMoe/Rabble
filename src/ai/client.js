@@ -27,13 +27,16 @@ export const AiErrorCode = Object.freeze({
 
 // What a person may be told for each code. Fixed words: nothing the provider
 // said, and nothing about which safeguard stepped in, ever reaches them.
+// When a safeguard or a cap stepped in they're told a limit was reached and
+// pointed to Rabble support (LIMIT_REACHED), never which one.
+export const LIMIT_REACHED = "The AI assistant reached a limit and couldn't help with this one. If this keeps happening, contact Rabble support.";
 const MESSAGES = Object.freeze({
   off: "The AI assistant is off here.",
   limit: "This server is out of AI credits, or reached its own limit for the month.",
-  refused: "The AI couldn't answer. Try again in a moment.",
+  refused: LIMIT_REACHED,
   rateLimited: "The AI is busy right now. Try again in a minute.",
   badOutput: "The AI couldn't answer. Try again in a moment.",
-  blocked: "The AI couldn't answer. Try again in a moment.",
+  blocked: LIMIT_REACHED,
   failed: "The AI couldn't answer. Try again in a moment.",
 });
 export const publicMessage = (code) => MESSAGES[code] ?? MESSAGES.failed;

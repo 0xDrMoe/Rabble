@@ -17,7 +17,7 @@
 
 export const CHANGELOG = [
   {
-    version: "3.82.0",
+    version: "3.85.0",
     date: "2026-12-27",
     changes: [
       {
@@ -34,6 +34,52 @@ export const CHANGELOG = [
         items: [
           "Fixed the home page sliding sideways on some tablets and small laptops.",
           "Fixed the server name on the Overview page being hard to read.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "3.84.0",
+    date: "2026-12-27",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "**AI assistant**: admins can let the assistant propose closing a ticket, giving or taking away a role, banning the ticket's member, or a refund. Each proposal goes to the ticket log with Approve and Decline, and nothing happens unless an admin approves it. Everything is off until an admin turns it on.",
+          "**AI assistant**: servers can send their own Terms of Service and Privacy Policy for review. Once approved, admins can let the assistant see personal details and ping the ticket's member or everyone.",
+        ],
+      },
+      {
+        title: "Changed",
+        items: [
+          "**AI assistant**: when a limit is reached, it now says so and points to Rabble support.",
+          "**Terms and Privacy Policy**: cover proposed actions, the policy review and the limit messages.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "3.83.0",
+    date: "2026-12-27",
+    changes: [
+      {
+        title: "Changed",
+        items: [
+          "**Embeds, cards and notices**: every embed, card and notice the bot posts is now built from one shared template each, with one set of colours, so they look and read the same in every feature.",
+          "**Notices**: messages the bot posts by itself in a channel or sends by DM only ever ping the person they are for.",
+          "**Long text**: an embed with too much text is shortened to fit instead of not being sent.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "3.82.0",
+    date: "2026-12-27",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "**Live alert look**: each Twitch, Kick and YouTube live feed can now pick how its alert looks on the Feeds page: a card marked as ended, a card deleted when the stream ends, or plain text.",
         ],
       },
     ],

@@ -9,6 +9,7 @@
 // `misses` counts checks in a row that didn't find the stream: one could be the
 // platform hiccuping, so the card only ends after ENDS_AFTER_MISSES.
 
+import { MessageColor } from "../messages/embeds.js";
 import { ButtonStyle, ComponentType, RESTJSONErrorCodes } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { formatDuration } from "../utils/duration.js";
@@ -16,13 +17,21 @@ import { formatDuration } from "../utils/duration.js";
 export const LIVE_KINDS = Object.freeze(["twitch", "kick", "youtube_live"]);
 export const isLiveKind = (kind) => LIVE_KINDS.includes(kind);
 
+// How a feed's live alert looks, picked per feed on the dashboard:
+//   card    a card under the message, which says when the stream ended
+//   delete  the same card, and the whole alert is deleted when the stream ends
+//   plain   the message alone, with its link, and nothing happens to it later
+export const LiveMode = Object.freeze({ CARD: "card", DELETE: "delete", PLAIN: "plain" });
+export const LIVE_MODES = Object.freeze(Object.values(LiveMode));
+export const normalizeLiveMode = (value) => (LIVE_MODES.includes(value) ? value : LiveMode.CARD);
+
 // A live card is refreshed when its title or game changes, and this often
 // anyway (viewers, picture).
 export const REFRESH_EVERY_MS = 10 * 60 * 1000;
 export const ENDS_AFTER_MISSES = 2;
 
-const COLORS = { twitch: 0x9146ff, kick: 0x53fc18, youtube_live: 0xff0000 };
-const ENDED_COLOR = 0x747f8d;
+const COLORS = { twitch: MessageColor.twitch, kick: MessageColor.kick, youtube_live: MessageColor.youtube };
+const ENDED_COLOR = MessageColor.streamEnded;
 const PLATFORMS = { twitch: "Twitch", kick: "Kick", youtube_live: "YouTube" };
 // Discord's limits for an embed's title, author name and field value.
 const TITLE_MAX = 256;
@@ -160,13 +169,29 @@ export function createLiveCards({ client, store, logger, forcedLanguage, now = D
     }
   }
 
+  // Deletes the alert (LiveMode.DELETE). Already gone is fine.
+  async function remove(feed, post) {
+    const channel = client.guilds.cache.get(feed.guildId)?.channels.cache.get(post.channelId);
+    if (!channel?.messages?.delete) {
+      return;
+    }
+    try {
+      await channel.messages.delete(post.messageId);
+    } catch (error) {
+      if (!GONE.has(error?.code)) {
+        throw error;
+      }
+    }
+  }
+
   const languageOf = (feed) => pickLanguage(client.guilds.cache.get(feed.guildId)?.preferredLocale, forcedLanguage);
 
   return {
     // After a live alert went out: remembers its card. `message` is what
     // channel.send answered (nothing to remember without an ID).
     posted(feed, item, message) {
-      if (message?.id && isLiveKind(feed.kind)) {
+      // A plain alert is left as it was posted.
+      if (message?.id && isLiveKind(feed.kind) && normalizeLiveMode(feed.liveMode) !== LiveMode.PLAIN) {
         store.setLivePost(feed.id, livePostOf(item, message, now()));
       }
     },
@@ -179,7 +204,13 @@ export function createLiveCards({ client, store, logger, forcedLanguage, now = D
       if (!post) {
         return;
       }
+      const mode = normalizeLiveMode(feed.liveMode);
       try {
+        // Switched to plain while a card was up: the card is left as it is.
+        if (mode === LiveMode.PLAIN) {
+          store.setLivePost(feed.id, null);
+          return;
+        }
         if (stream && stream.id === post.streamId) {
           const changed = cut(stream.title, TITLE_MAX) !== post.title || cut(stream.game, FIELD_MAX) !== post.game;
           if (!changed && now() - post.refreshedAt < REFRESH_EVERY_MS) {
@@ -200,7 +231,11 @@ export function createLiveCards({ client, store, logger, forcedLanguage, now = D
           return;
         }
         store.setLivePost(feed.id, null);
-        await edit(feed, post, endedCard(feed, post, languageOf(feed), now()));
+        if (mode === LiveMode.DELETE) {
+          await remove(feed, post);
+        } else {
+          await edit(feed, post, endedCard(feed, post, languageOf(feed), now()));
+        }
       } catch (error) {
         logger.warn("Couldn't update a live card", { guildId: feed.guildId, feedId: feed.id, error });
       }

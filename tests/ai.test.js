@@ -195,7 +195,7 @@ describe("ticket assistant", () => {
     await t.guildSettings.set(GUILD_ID, Setting.TICKET_AI, { enabled: true });
     t.knowledge.add(GUILD_ID, { title: "Refunds", body: "Refunds take five days." }, { by: "1" });
     const triage = await t.assistant.triage({ guildId: GUILD_ID, guildName: "G", ticket, answers: [{ question: "What happened?", answer: "I want a refund" }], categories: [{ id: "c1", label: "Billing" }] });
-    expect(triage).toEqual({ priority: "normal", summary: "Needs a refund @user", categoryId: null, articles: [{ id: "a1", title: "Refunds" }], needsStaff: false, raisedBy: null });
+    expect(triage).toEqual({ priority: "normal", summary: "Needs a refund @user", categoryId: null, articles: [{ id: "a1", title: "Refunds" }], needsStaff: false, raisedBy: null, action: null });
     expect(t.usage.get(GUILD_ID, 0).requests).toBe(1);
   });
 

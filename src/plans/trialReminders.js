@@ -12,7 +12,8 @@
 // Only the main bot runs this: a DM is about the person's account with
 // Rabble, not about one server's custom bot.
 
-import { ButtonBuilder, ButtonStyle, ActionRowBuilder, EmbedBuilder } from "discord.js";
+import { messageEmbed } from "../messages/embeds.js";
+import { ButtonBuilder, ButtonStyle, ActionRowBuilder } from "discord.js";
 import { BRAND_COLOR } from "../guilds/guildJoin.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { sendDm } from "../utils/dms.js";
@@ -24,7 +25,7 @@ export const TRIAL_REMINDER_EVERY_MS = 30 * 60 * 1000;
 export function trialReminderMessage({ kind, guildName, guildId, expiresAt, language, dashboardUrl }) {
   const ended = kind === TrialNotice.ENDED;
   const values = { server: guildName, date: `<t:${Math.floor(expiresAt / 1000)}:F>` };
-  const embed = new EmbedBuilder()
+  const embed = messageEmbed()
     .setColor(BRAND_COLOR)
     .setTitle(translate(language, ended ? "trialEndedTitle" : "trialSoonTitle", values))
     .setDescription(translate(language, ended ? "trialEndedText" : "trialSoonText", values));

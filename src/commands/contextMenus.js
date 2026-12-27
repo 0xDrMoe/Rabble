@@ -7,6 +7,7 @@
 // Reports go to the mod-log channel, else the logs channel, with buttons for
 // staff: Delete message, Time out 10 minutes, Dismiss.
 
+import { messageEmbed, MessageColor } from "../messages/embeds.js";
 import { replyText } from "../messages/replies.js";
 import {
   ActionRowBuilder,
@@ -15,7 +16,6 @@ import {
   ButtonBuilder,
   ButtonStyle,
   ContextMenuCommandBuilder,
-  EmbedBuilder,
   FileUploadBuilder,
   InteractionContextType,
   LabelBuilder,
@@ -25,7 +25,7 @@ import {
   RadioGroupBuilder,
   StringSelectMenuBuilder,
   TextInputBuilder,
-  TextInputStyle,
+  TextInputStyle
 } from "discord.js";
 import { accentColor } from "../branding/branding.js";
 import { BRAND_COLOR } from "../guilds/guildJoin.js";
@@ -64,7 +64,7 @@ export const REPORT_CATEGORIES = Object.freeze([
 const MAX_FORM_LABEL = 45;
 const MAX_FORM_TEXT = 100;
 const REPORT_TIMEOUT_MS = 10 * 60 * 1000;
-const REPORT_COLOR = 0xf0b232;
+const REPORT_COLOR = MessageColor.report;
 // Report channels, most specific first.
 const REPORT_CHANNELS = [Setting.MOD_LOG_CHANNEL, Setting.LOGS_CHANNEL];
 
@@ -117,8 +117,8 @@ export function reportForm({ customId, language, plain = false }) {
 // them; `canAttach` is whether the report channel takes files.
 export function buildReportMessage({ report, message, reporter, timesReported, handled = null, days = limitOf(report.guildId, "reportDays"), screenshots = [], canAttach = true }) {
   const content = message?.content ? message.content.slice(0, 1024) : null;
-  const embed = new EmbedBuilder()
-    .setColor(handled ? 0x99aab5 : REPORT_COLOR)
+  const embed = messageEmbed()
+    .setColor(handled ? MessageColor.neutral : REPORT_COLOR)
     .setTitle(`🚩 Message reported (#${report.id})`)
     .setDescription(`[Jump to the message](https://discord.com/channels/${report.guildId}/${report.channelId}/${report.messageId}) in <#${report.channelId}>`)
     .addFields(

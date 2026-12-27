@@ -4,6 +4,7 @@
 // for comments. Community servers can use Discord's own media channels
 // instead; this is for normal text channels.
 
+import { notice } from "../messages/notices.js";
 import { PermissionFlagsBits } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { derivedSetting, Setting } from "../settings/guildSettings.js";
@@ -92,7 +93,7 @@ export function createMediaOnly({ guildSettings, logger, forcedLanguage, botDele
         const language = pickLanguage(message.guild?.preferredLocale, forcedLanguage);
         const key = config.allowLinks ? "mediaOnlyNote" : "mediaOnlyNoteNoLinks";
         await message.channel
-          .send({ content: translate(language, key, { user: `<@${message.author.id}>` }), allowedMentions: { users: [message.author.id] } })
+          .send(notice(translate(language, key, { user: `<@${message.author.id}>` }), { users: [message.author.id] }))
           .then((note) => {
             const timer = setTimer(() => note.delete().catch(() => {}), NOTE_LIFETIME_MS);
             timer?.unref?.();

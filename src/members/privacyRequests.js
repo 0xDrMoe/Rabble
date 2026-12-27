@@ -94,6 +94,8 @@ export const USER_TABLES = {
   tickets: { columns: ["user_id", "closed_by", "claimed_by"], keep: `${SAFETY} (support tickets; its staff can delete them)`, omit: ["transcript", "ai_triage", "ai_summary"] },
   ticket_events: { columns: ["actor_id"], keep: SAFETY },
   temp_roles: { columns: ["user_id", "moderator_id"], keep: `${SAFETY}; it ends when the role is taken back` },
+  ai_policy_reviews: { columns: ["submitted_by", "reviewed_by"], keep: AUDIT },
+  ai_action_requests: { columns: ["target_id", "decided_by"], keep: "What the AI assistant proposed in a ticket and what an admin answered, deleted after 90 days" },
   ai_flags: { columns: ["user_id", "reviewed_by"], keep: "An AI safety record, deleted after 90 days", omit: ["signals", "excerpt"] },
 
   // Kept: payments and plans.

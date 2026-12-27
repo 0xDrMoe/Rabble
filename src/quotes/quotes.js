@@ -16,8 +16,9 @@
 // only shown in channels @everyone can't see either (or only to you), and one
 // from an age-restricted channel only in age-restricted channels.
 
+import { messageEmbed } from "../messages/embeds.js";
 import { replyText } from "../messages/replies.js";
-import { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, PermissionFlagsBits, StringSelectMenuBuilder } from "discord.js";
+import { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, MessageFlags, PermissionFlagsBits, StringSelectMenuBuilder } from "discord.js";
 import { accentColor, withBrandFooter } from "../branding/branding.js";
 import { BRAND_COLOR } from "../guilds/guildJoin.js";
 import { canFeature, emojiMatches } from "../community/starboard.js";
@@ -157,7 +158,7 @@ function cardLine(quote, language) {
 
 // The quote as an embed, for when the picture can't be drawn.
 function fallbackEmbed(quote, guild, settingsSource) {
-  const embed = new EmbedBuilder()
+  const embed = messageEmbed()
     .setColor(accentColor(settingsSource, guild.id, BRAND_COLOR))
     .setAuthor({ name: `${quote.authorName} (@${quote.authorUsername})`.slice(0, 256), iconURL: quote.authorAvatar ?? undefined })
     .setDescription(quote.content.slice(0, 4096))
@@ -576,7 +577,7 @@ export function createQuotes({ guildSettings, store, logger, forcedLanguage, now
       const link = messageLink(quote);
       return `**#${quote.number}** ${short}\n-# <@${quote.authorId}>${link ? ` · ${link}` : ""}`;
     });
-    const embed = new EmbedBuilder()
+    const embed = messageEmbed()
       .setColor(accentColor(guildSettings, interaction.guildId, BRAND_COLOR))
       .setTitle(translate(language, text ? "quoteSearchTitle" : "quoteListTitle", { text: text ?? "", count: found.total }).slice(0, 256))
       .setDescription(lines.join("\n\n").slice(0, 4096))
@@ -596,7 +597,7 @@ export function createQuotes({ guildSettings, store, logger, forcedLanguage, now
     if (top.length === 0) {
       return answer(interaction, Status.SUCCESS, "quoteNone");
     }
-    const embed = new EmbedBuilder()
+    const embed = messageEmbed()
       .setColor(accentColor(guildSettings, interaction.guildId, BRAND_COLOR))
       .setTitle(translate(language, "quoteTopTitle"))
       .setDescription(top.map((entry, index) => `**${index + 1}.** <@${entry.authorId}> · ${translate(language, "quoteTopCount", { count: entry.total })}`).join("\n"));

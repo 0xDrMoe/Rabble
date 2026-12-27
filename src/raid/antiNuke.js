@@ -9,6 +9,7 @@
 // counted too, against the moderator who ran them. The server owner and the
 // trusted users the owner picks are never counted.
 
+import { notice } from "../messages/notices.js";
 import { LogColor } from "../logs/logTemplate.js";
 import { AuditLogEvent, PermissionFlagsBits } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
@@ -191,7 +192,7 @@ export function createAntiNuke({ guildSettings, moderation, quarantine, modLog =
     try {
       const owner = await guild.fetchOwner();
       const language = pickLanguage(guild.preferredLocale, forcedLanguage);
-      await sendDm(owner, { content: translate(language, "antinukeOwnerDm", values(language)), allowedMentions: { parse: [] } });
+      await sendDm(owner, notice(translate(language, "antinukeOwnerDm", values(language))));
     } catch {
       // Closed DMs; the mod log still has it.
     }

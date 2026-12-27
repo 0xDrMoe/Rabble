@@ -13,12 +13,12 @@
 //
 // Usable by members with Moderate Members or the mod role from /settings.
 
+import { messageEmbed, MessageColor } from "../messages/embeds.js";
 import { replyText } from "../messages/replies.js";
 import {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
-  EmbedBuilder,
   escapeMarkdown,
   InteractionContextType,
   MessageFlags,
@@ -26,7 +26,7 @@ import {
   SlashCommandBuilder,
   StringSelectMenuBuilder,
   time,
-  TimestampStyles,
+  TimestampStyles
 } from "discord.js";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
@@ -110,8 +110,8 @@ export function buildModlogsEmbed(user, cases, total, language, { page = 0, page
     return `**#${moderationCase.number}** ${actionName(language, moderationCase)} · ${when} · ${escapeMarkdown(reason)}`;
   });
   const footer = [text("modlogsPage", { page: page + 1, pages, total }), text("caseFooter", { id: user.id })];
-  return new EmbedBuilder()
-    .setColor(0x5865f2)
+  return messageEmbed()
+    .setColor(MessageColor.info)
     .setTitle(text("modlogsTitle", { user: user.tag ?? user.username ?? user.id }))
     .setDescription(lines.join("\n"))
     .setFooter({ text: footer.join(" · ") });

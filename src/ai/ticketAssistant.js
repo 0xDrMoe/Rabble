@@ -29,9 +29,11 @@ import { AiError, AiErrorCode, noAiClient, publicMessage } from "./client.js";
 import { FlagKind, noFlagReporter } from "./flagStore.js";
 import { avoidBlock, DATA_REMINDER, escapeData, frameReply, languageName, LOCKED_RULES, MEMBER_RULES, raisePriority, redact, replyRules, systemPrompt } from "./guardrails.js";
 import { ApprovalKind, noApprovals } from "./approvals.js";
+import { noPolicyReviews } from "./policyReviews.js";
 import { cleanName, cleanUntrusted, createBreaker, createWindowLimiter, detectInjection, hostsIn, leaksPrompt, OutputFlag, sanitizeOutput } from "./safety.js";
 import { assistantName, normalizeTicketAi, optionsForPanel, panelUsesAi } from "./options.js";
 import { pickContext } from "./retrieval.js";
+import { actionsNote, MAX_ACTION_REASON, noActions, readAction, withActionSchema } from "./actions.js";
 
 export { languageName } from "./guardrails.js";
 
@@ -235,6 +237,8 @@ const tasks = {
   },
 };
 
+const DEVELOPER_FLAGS = new Set([OutputFlag.MASKED_LINK, OutputFlag.SECRET, OutputFlag.HIDDEN, OutputFlag.PROMPT_LEAK]);
+
 // Options:
 //   ai               the AI client (ai/client.js)
 //   knowledge        the KnowledgeStore
@@ -246,6 +250,9 @@ const tasks = {
 // (the dashboard's Try it), which then work while the assistant is off.
 //   flags            records each time a safeguard steps in, for the bot's
 //                    developers (ai/flagStore.js createFlagReporter)
+//   policies         whether the developers approved a server's own Terms and
+//                    Privacy Policy (ai/policyReviews.js)
+//   supportUrl       where Rabble's own support is (SUPPORT_INVITE_URL)
 //   approvals        keeps what the assistant wanted to link or ping that no
 //                    admin approved, for the server's admins (ai/approvals.js)
 export function createTicketAssistant({
@@ -255,6 +262,10 @@ export function createTicketAssistant({
   credits = null,
   flags = noFlagReporter,
   approvals = noApprovals,
+  supportUrl = null,
+  // What it proposed doing in a ticket (ai/actions.js), for tickets/ticketAi.js.
+  actions = noActions,
+  policies = noPolicyReviews,
   guildSettings,
   logger,
   botMonthlyLimit = DEFAULT_BOT_MONTHLY_LIMIT,
@@ -360,6 +371,8 @@ export function createTicketAssistant({
       allowedHosts,
       // Never the @everyone role, whose id is the server's.
       allowedRoles: new Set((approved.roleIds ?? []).filter((id) => id !== where.guildId)),
+      allowedUsers: new Set(approved.member === true && where.memberId ? [where.memberId] : []),
+      allowEveryone: approved.everyone === true,
       allowChannels: approved.channels === true,
       otherLinks: staffOnly ? "plain" : "remove",
     });
@@ -377,15 +390,32 @@ export function createTicketAssistant({
         }
       }
     }
-    // A link kept unclickable in a staff note is ordinary; the rest is worth a look.
-    const notable = safe.flags.filter((entry) => !(staffOnly && entry === OutputFlag.LINK));
+    // A link or a ping nobody approved is the server's own business: it's
+    // taken out and its admins are asked (above). The developers only hear
+    // about what touches Rabble's Terms: a link whose words hide where it
+    // goes, a secret, hidden text.
+    const notable = safe.flags.filter((entry) => DEVELOPER_FLAGS.has(entry));
     if (notable.length > 0) {
       flag(FlagKind.OUTPUT, where, notable, text);
     }
     return clip(safe.text, max);
   }
   // The options for a panel's tickets: `override` (Try it) or what's saved.
-  const optionsFor = (guildId, panelId, override) => optionsForPanel(override ? normalizeTicketAi(override) : optionsOf(guildId), panelId);
+  // Until the bot's developers approved the server's own Terms and Privacy
+  // Policy (ai/policyReviews.js), personal details are always taken out of
+  // what's sent and nobody is pinged in person, whatever the settings say.
+  const policiesApproved = (guildId) => policies.approved(guildId) === true;
+  const withinPolicy = (guildId, options) =>
+    policiesApproved(guildId)
+      ? options
+      : {
+          ...options,
+          privacy: { ...options.privacy, redactEmails: true, redactPhones: true, redactIps: true },
+          approved: { ...options.approved, member: false, everyone: false },
+        };
+  const optionsFor = (guildId, panelId, override) => withinPolicy(guildId, optionsForPanel(override ? normalizeTicketAi(override) : optionsOf(guildId), panelId));
+  // The ticket's member, when the ticket is a real one.
+  const memberIdOf = (ticket) => (/^\d{17,20}$/.test(String(ticket?.userId ?? "")) ? String(ticket.userId) : null);
   const nameOf = (options) => assistantName(options, DEFAULT_ASSISTANT_NAME);
 
   // Why `feature` can't run for this server's ticket from `panelId`, or null
@@ -443,13 +473,15 @@ export function createTicketAssistant({
     if (breaker.open()) {
       throw busy();
     }
+    // One of the caps no setting raises: people are told a limit was reached.
+    const capped = () => new AiError(AiErrorCode.BLOCKED, publicMessage(AiErrorCode.BLOCKED));
     if (heldFor(guildId).requests >= GUILD_CONCURRENT_REQUESTS || !guildBurst.take(guildId)) {
       flag(FlagKind.RATE, where, ["server"]);
-      throw busy();
+      throw capped();
     }
     if (where.userId && !userHour.take(`${guildId}:${where.userId}`)) {
       flag(FlagKind.RATE, where, ["person"]);
-      throw busy();
+      throw capped();
     }
     // The model gets words in and words out: never tools, whatever is passed.
     const { system, prompt, maxTokens = 1024, schema = null, effort } = call;
@@ -506,6 +538,7 @@ export function createTicketAssistant({
       avoidBlock(options),
       ticketBlock(ticket, answers, options.privacy),
       tasks.triage(options, { categories: offered, serverLanguage }),
+      actionsNote(options),
       DATA_REMINDER,
     ]
       .filter(Boolean)
@@ -532,7 +565,7 @@ export function createTicketAssistant({
     ]
       .filter(Boolean)
       .join("\n\n");
-    return { system: systemPrompt(options, { name: nameOf(options) }), prompt };
+    return { system: systemPrompt(options, { name: nameOf(options), memberId: memberIdOf(ticket) }), prompt };
   }
 
   // `answers` is the ticket's form; `first` when the assistant hasn't answered yet.
@@ -547,11 +580,12 @@ export function createTicketAssistant({
       ticketBlock(ticket, answers, options.privacy),
       conversationBlock(conversation, options.privacy),
       tasks.memberReply(options, { serverLanguage, first }),
+      actionsNote(options),
       DATA_REMINDER,
     ]
       .filter(Boolean)
       .join("\n\n");
-    return { system: systemPrompt(options, { name: nameOf(options), member: true }), prompt, context };
+    return { system: systemPrompt(options, { name: nameOf(options), member: true, memberId: memberIdOf(ticket) }), prompt, context };
   }
 
   function closePrompt({ guildName, ticket, conversation, serverLanguage = "en" }, options) {
@@ -572,6 +606,7 @@ export function createTicketAssistant({
       feature,
       userId: input.userId ?? null,
       ticket: Number.isInteger(input.ticket?.number) && input.ticket.id ? input.ticket.number : null,
+      memberId: memberIdOf(input.ticket),
       memberHosts: hostsIn(said),
       memberRoles: new Set(said.flatMap((text) => [...String(text ?? "").matchAll(/<@&(\d+)>/g)].map((match) => match[1]))),
     };
@@ -584,7 +619,7 @@ export function createTicketAssistant({
     const { system, prompt, context } = triagePrompt(input, options);
     screenGuidance(where, options);
     screen(where, memberTexts({ ticket, answers }));
-    const { json } = await request(guildId, AiFeature.TRIAGE, ticket.panelId, Boolean(input.options), { system, prompt, maxTokens: 2048, schema: TRIAGE_SCHEMA }, where);
+    const { json } = await request(guildId, AiFeature.TRIAGE, ticket.panelId, Boolean(input.options), { system, prompt, maxTokens: 2048, schema: withActionSchema(TRIAGE_SCHEMA, options) }, where);
     // Nothing the model wrote picks anything by itself: every value is
     // checked against what this code offered it.
     const byId = new Map(context.map((document) => [document.id, document]));
@@ -602,7 +637,24 @@ export function createTicketAssistant({
         .map((id) => ({ id, title: byId.get(id).title })),
       needsStaff: json?.needsStaff !== false,
       raisedBy: raised.word,
+      action: proposed(json?.action, where, options),
     };
+  }
+
+  // What the assistant proposes doing, for an admin to approve, or null. The
+  // kind and the role are checked against what the admins switched on
+  // (ai/actions.js), and its reason is cleaned like everything else it
+  // writes. A reason that can't be shown drops the proposal, never the answer.
+  function proposed(json, where, options) {
+    const action = readAction(json, options);
+    if (!action) {
+      return null;
+    }
+    try {
+      return { ...action, reason: finish(action.reason.trim(), where, options, { max: MAX_ACTION_REASON, staffOnly: true }) };
+    } catch {
+      return null;
+    }
   }
 
   // What the ticket is about so far, in `language` (the staff member's).
@@ -678,7 +730,7 @@ export function createTicketAssistant({
         return withhold();
       }
     }
-    const { json } = await request(input.guildId, AiFeature.MEMBER_REPLIES, input.ticket.panelId, tryIt, { system, prompt, maxTokens: 2048, schema: MEMBER_REPLY_SCHEMA }, where);
+    const { json } = await request(input.guildId, AiFeature.MEMBER_REPLIES, input.ticket.panelId, tryIt, { system, prompt, maxTokens: 2048, schema: withActionSchema(MEMBER_REPLY_SCHEMA, options) }, where);
     const reply = String(json?.reply ?? "").trim();
     if (!reply) {
       throw new AiError(AiErrorCode.BAD_OUTPUT, publicMessage(AiErrorCode.BAD_OUTPUT));
@@ -706,6 +758,7 @@ export function createTicketAssistant({
       handoff: json?.handoff === true || urgent,
       urgent,
       articles: context.map((document) => ({ id: document.id, title: document.title })),
+      action: proposed(json?.action, where, options),
     };
   }
 
@@ -740,7 +793,7 @@ export function createTicketAssistant({
     };
   }
 
-  return { available: ai.available, blocked, status, documents, optionsFor, triage, summarize, suggestReply, closeSummary, memberReply, preview };
+  return { available: ai.available, supportUrl, actions, policiesApproved, blocked, status, documents, optionsFor, triage, summarize, suggestReply, closeSummary, memberReply, preview };
 }
 
 // For tests and bots without the assistant: always off.

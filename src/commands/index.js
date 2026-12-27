@@ -224,7 +224,7 @@ export function createCommands({
     createGiveawayCommand({ giveaways, guildSettings, logger, forcedLanguage }),
     createPollCommand({ polls, guildSettings, logger, forcedLanguage }),
     createStarboardCommand({ guildSettings, forcedLanguage }),
-    createTicketsCommand({ tickets, guildSettings, logger, forcedLanguage, ticketLog, ticketAssistant, automod }),
+    createTicketsCommand({ tickets, guildSettings, logger, forcedLanguage, ticketLog, ticketAssistant, automod, moderation }),
     createRaidCommand({ guildSettings, modLog, raidStore, lockdowns, logger, forcedLanguage }),
     createAntiNukeCommand({ guildSettings, forcedLanguage }),
     createQuarantineCommand({ guildSettings, quarantine, forcedLanguage }),

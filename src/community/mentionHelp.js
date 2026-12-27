@@ -2,7 +2,8 @@
 // start: /guide, /dashboard and buttons to the Guide and the server's page.
 // At most once a minute per channel, so it can't be used to spam.
 
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, PermissionFlagsBits } from "discord.js";
+import { messageEmbed } from "../messages/embeds.js";
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionFlagsBits } from "discord.js";
 import { accentColor } from "../branding/branding.js";
 import { BRAND_COLOR } from "../guilds/guildJoin.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
@@ -19,7 +20,7 @@ export function isBareMention(content, botId) {
 
 export function buildMentionHelp({ language = "en", dashboardUrl, guildId, color } = {}) {
   const text = (key, values) => translate(language, key, values);
-  const embed = new EmbedBuilder()
+  const embed = messageEmbed()
     .setColor(color ?? BRAND_COLOR)
     .setTitle(text("mentionHelpTitle"))
     .setDescription(linkCommands(text("mentionHelpBody")));

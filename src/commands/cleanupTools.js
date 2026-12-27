@@ -15,6 +15,7 @@
 // bot setting that pointed at the old channel moves to the copy
 // (moderation/channelReset.js). Needs Manage Channels, for the member and the bot.
 
+import { notice } from "../messages/notices.js";
 import { replyText } from "../messages/replies.js";
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { randomBytes } from "node:crypto";
@@ -297,7 +298,7 @@ export function createCleanupCommands({ guildSettings, moderation, modLog = noMo
       const moved = await remapChannel(guild.id, channel.id, copy.id);
       await channel.delete(audit);
       await copy
-        .send({ content: text("nukeNotice", { moderator: `<@${interaction.user.id}>` }), allowedMentions: { parse: [] } })
+        .send(notice(text("nukeNotice", { moderator: `<@${interaction.user.id}>` })))
         .catch(() => {});
       await modLog.post(guild, () => ({
         embed: buildActionLogEmbed({

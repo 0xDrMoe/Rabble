@@ -26,10 +26,11 @@
 // - Deleting a role counts toward the anti-nuke limit of whoever asked.
 // Every change is posted in the mod-log channel with who did it.
 
+import { messageEmbed } from "../messages/embeds.js";
 import { replyText } from "../messages/replies.js";
 import { LogColor } from "../logs/logTemplate.js";
 import { randomBytes } from "node:crypto";
-import { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, escapeMarkdown, MessageFlags, PermissionFlagsBits } from "discord.js";
+import { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, escapeMarkdown, MessageFlags, PermissionFlagsBits } from "discord.js";
 import { hexToInt, intToHex, parseColor } from "../colors/colors.js";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
@@ -686,7 +687,7 @@ export function createRoleManager({ modLog = noModLog, forcedLanguage, memberLoa
       const file = roles.map((role, index) => `${index + 1}. ${role.name} (${role.id}) · ${membersOf(role)}`).join("\n");
       files.push(new AttachmentBuilder(Buffer.from(file, "utf8"), { name: "roles.txt" }));
     }
-    const embed = new EmbedBuilder()
+    const embed = messageEmbed()
       .setColor(LOG_COLOR)
       .setTitle(text("roleListTitle", { count: number.format(roles.length) }))
       .setDescription(shown.join("\n"))

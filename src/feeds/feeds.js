@@ -10,7 +10,7 @@ import { FeedError, FeedKind, fetchFeed, resolveSource } from "./fetchFeed.js";
 import { limitOf } from "../plans/plans.js";
 import { fetchChannelPage } from "./youtubePages.js";
 import { fetchYoutubeLive } from "./youtubeLive.js";
-import { isLiveKind, liveCard } from "./liveCard.js";
+import { isLiveKind, liveCard, LiveMode, normalizeLiveMode } from "./liveCard.js";
 
 export const MAX_FEED_MESSAGE_LENGTH = 500;
 
@@ -135,7 +135,7 @@ export function countFeeds(store, guildId) {
 // counted as seen (only later items are posted). `live` holds the Twitch and
 // Kick APIs (feeds/twitch.js, feeds/kick.js); a platform without keys is left
 // out. Throws FeedLimit, FeedDuplicate or FeedError.
-export async function addFeed({ store, guildId, kind, source, channelId, roleIds, roleId, message = null, createdBy, fetchOptions, live = {}, now = Date.now }) {
+export async function addFeed({ store, guildId, kind, source, channelId, roleIds, roleId, message = null, liveMode, createdBy, fetchOptions, live = {}, now = Date.now }) {
   const groups = new Set(store.list(guildId).map(feedGroupKey));
   // The server's plan sets how many it can follow (plans/plans.js).
   const max = limitOf(guildId, "feeds");
@@ -172,6 +172,7 @@ export async function addFeed({ store, guildId, kind, source, channelId, roleIds
     channelId,
     roleIds: pingRoleIds({ roleIds, roleId }),
     message: message?.trim().slice(0, MAX_FEED_MESSAGE_LENGTH) || null,
+    liveMode: normalizeLiveMode(liveMode),
     seen: feed.items.map((item) => item.id),
     createdBy,
     createdAt: now(),
@@ -223,7 +224,7 @@ export async function addYoutubeFeeds({ types, messages = {}, message = null, so
 // preview of its own under the card. `card: false` posts it plain, for a
 // channel where the bot can't embed links.
 export function buildFeedPost(feed, item, language, { card = true, now = Date.now() } = {}) {
-  const withCard = card && isLiveKind(feed.kind);
+  const withCard = card && isLiveKind(feed.kind) && normalizeLiveMode(feed.liveMode) !== LiveMode.PLAIN;
   const values = {
     title: item.title,
     link: withCard && item.link ? `<${item.link}>` : item.link || "",
