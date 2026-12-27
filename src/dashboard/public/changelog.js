@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "3.80.0",
+    date: "2026-12-27",
+    changes: [
+      {
+        title: "Changed",
+        items: ["**Terms and Privacy Policy**: rewritten in much more detail, with a short summary at the top of each."],
+      },
+    ],
+  },
+  {
     version: "3.79.0",
     date: "2026-12-27",
     changes: [
