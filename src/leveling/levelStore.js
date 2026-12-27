@@ -63,6 +63,11 @@ export class LevelStore {
       set: db.prepare(`
         INSERT INTO member_xp (guild_id, user_id, user_tag, xp) VALUES (?, ?, ?, ?)
         ON CONFLICT (guild_id, user_id) DO UPDATE SET xp = excluded.xp, user_tag = COALESCE(excluded.user_tag, user_tag)`),
+      // An import: sets the XP, keeps messages and the cooldown clock as they are.
+      importXp: db.prepare(`
+        INSERT INTO member_xp (guild_id, user_id, user_tag, xp) VALUES (?, ?, ?, ?)
+        ON CONFLICT (guild_id, user_id) DO UPDATE SET xp = excluded.xp, user_tag = COALESCE(user_tag, excluded.user_tag)`),
+      allXp: db.prepare("SELECT user_id, xp FROM member_xp WHERE guild_id = ?"),
       delete: db.prepare("DELETE FROM member_xp WHERE guild_id = ? AND user_id = ?"),
       top: db.prepare("SELECT * FROM member_xp WHERE guild_id = ? AND xp > 0 ORDER BY xp DESC, user_id LIMIT ? OFFSET ?"),
       ahead: db.prepare("SELECT COUNT(*) AS total FROM member_xp WHERE guild_id = ? AND xp > ?"),
@@ -123,6 +128,23 @@ export class LevelStore {
 
   setXp(guildId, userId, xp, userTag = null) {
     this.#statements.set.run(guildId, userId, userTag, Math.max(0, Math.floor(xp)));
+  }
+
+  // Every member's XP in the server, as a Map of user ID to XP.
+  allXp(guildId) {
+    return new Map(this.#statements.allXp.all(guildId).map((row) => [row.user_id, Number(row.xp)]));
+  }
+
+  // Saves an import (leveling/levelImport.js planImport rows: [{ userId,
+  // userTag, xp }]) all at once or not at all. Daily XP is left alone, so the
+  // weekly and monthly boards only ever show XP earned here.
+  importXp(guildId, rows) {
+    return inTransaction(this.#db, () => {
+      for (const row of rows) {
+        this.#statements.importXp.run(guildId, row.userId, row.userTag ?? null, Math.max(0, Math.floor(row.xp)));
+      }
+      return rows.length;
+    });
   }
 
   reset(guildId, userId) {

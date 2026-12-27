@@ -8446,6 +8446,141 @@ function readLeveling(form, saved) {
 // "quarter" (90 days) needs the 90 days of XP that Pro keeps (src/leveling/levelStore.js).
 const leaderboardPeriods = () => (guildPlan() === Plan.PRO ? ["all", "week", "month", "quarter"] : ["all", "week", "month"]);
 
+// Brings members' levels over from another bot: MEE6 straight from its public
+// leaderboard, any other bot from a file. Preview first; nothing is saved
+// until Import is pressed. Sits outside the settings form (it saves by itself).
+const LEVEL_IMPORT_FILE_BYTES = 8 * 1024 * 1024;
+function levelImportCard(guildId) {
+  const source = h("select", { id: "levelImportSource" }, h("option", { value: "mee6" }, t("levelImportSource_mee6")), h("option", { value: "file" }, t("levelImportSource_file")));
+  const file = h("input", { id: "levelImportFile", type: "file", accept: ".json,.csv,application/json,text/csv" });
+  const fileField = field("levelImportFile", "levelImportFileHelp", file);
+  const mode = h("select", { id: "levelImportMode" }, h("option", { value: "keep" }, t("levelImportMode_keep")), h("option", { value: "replace" }, t("levelImportMode_replace")));
+  const rewards = h("input", { id: "levelImportRewards", type: "checkbox", checked: true });
+  const steps = h("p", { class: "help" });
+  const review = h("div", { class: "backup-review", hidden: true });
+  const previewButton = h("button", { class: "primary", type: "button" }, icon("search", "icon small"), t("levelImportPreview"));
+
+  const sourceChanged = () => {
+    fileField.hidden = source.value !== "file";
+    steps.textContent = t(`levelImportSteps_${source.value}`);
+    review.hidden = true;
+  };
+  source.addEventListener("change", sourceChanged);
+  [file, mode, rewards].forEach((control) => control.addEventListener("change", () => (review.hidden = true)));
+  sourceChanged();
+
+  // What to send, or null (with a toast) when a file is needed and missing.
+  async function request() {
+    const body = { source: source.value, mode: mode.value, rewards: rewards.checked };
+    if (source.value !== "file") {
+      return body;
+    }
+    const chosen = file.files?.[0];
+    if (!chosen) {
+      toast(t("levelImportPickFile"), "error");
+      return null;
+    }
+    if (chosen.size > LEVEL_IMPORT_FILE_BYTES) {
+      toast(t("levelImportFileTooBig"), "error");
+      return null;
+    }
+    return { ...body, file: await chosen.text(), fileName: chosen.name };
+  }
+  const send = (body, dryRun) => api(`/api/guilds/${guildId}/levels/import`, { method: "POST", body: { ...body, dryRun } });
+  const list = (items, line) => h("ul", { class: "backup-list" }, ...items.map((item) => h("li", {}, line(item))));
+  const roleName = (reward) => `@${reward.name ?? reward.roleId}`;
+
+  function showPlan(plan, body) {
+    const { counts } = plan;
+    const changed = counts.added + counts.raised + counts.lowered;
+    const parts = [
+      h("h3", {}, t("levelImportFound", { count: formatNumber(counts.members) })),
+      list(
+        [
+          ["levelImportAdded", counts.added],
+          ["levelImportRaised", counts.raised],
+          ["levelImportLowered", counts.lowered],
+          ["levelImportUnchanged", counts.unchanged],
+          ["levelImportSkipped", counts.skipped],
+        ].filter(([, count]) => count > 0),
+        ([key, count]) => t(key, { count: formatNumber(count) }),
+      ),
+    ];
+    if (plan.top.length > 0) {
+      parts.push(
+        h("h3", {}, t("levelImportTop")),
+        list(plan.top, (entry) => [h("strong", {}, entry.userTag ?? entry.userId), " ", h("span", { class: "muted" }, t("levelImportTopLine", { level: formatNumber(entry.level), xp: formatNumber(entry.xp) }))]),
+      );
+    }
+    if (plan.rewards.add.length > 0) {
+      parts.push(h("h3", {}, t("levelImportRewardsAdd", { count: plan.rewards.add.length })), list(plan.rewards.add, (reward) => t("levelImportRewardLine", { level: reward.level, role: roleName(reward) })));
+    }
+    if (plan.rewards.skipped.length > 0) {
+      parts.push(
+        h("h3", {}, t("levelImportRewardsSkipped", { count: plan.rewards.skipped.length })),
+        list(plan.rewards.skipped, (reward) => [t("levelImportRewardLine", { level: reward.level, role: roleName(reward) }), " ", h("span", { class: "muted" }, t(`levelImportRewardSkip_${reward.why}`))]),
+      );
+    }
+    if (plan.problems.length > 0) {
+      parts.push(h("h3", {}, t("levelImportProblems")), list(plan.problems, (problem) => [h("strong", {}, problem.where), " ", h("span", { class: "muted" }, problem.reason)]));
+    }
+    if (!plan.enabled) {
+      parts.push(h("p", { class: "muted small-text" }, t("levelImportLevelsOff")));
+    }
+    if (changed > 0 || plan.rewards.add.length > 0) {
+      const confirmButton = h("button", { class: "primary", type: "button" }, icon("upload", "icon small"), t("levelImportRun"));
+      confirmButton.addEventListener("click", async () => {
+        if (counts.lowered > 0 && !confirm(t("levelImportLowerConfirm", { count: formatNumber(counts.lowered) }))) {
+          return;
+        }
+        setBusy(confirmButton, true);
+        try {
+          await send(body, false);
+          toast(t("levelImportDone", { count: formatNumber(changed) }));
+          await showLevels(guildId);
+        } catch (error) {
+          failed(error);
+          setBusy(confirmButton, false);
+        }
+      });
+      parts.push(h("div", { class: "toolbar" }, h("p", { class: "help grow" }, t("levelImportQuiet")), confirmButton));
+    } else {
+      parts.push(h("p", { class: "muted" }, t("levelImportNothing")));
+    }
+    review.replaceChildren(...parts);
+    review.hidden = false;
+  }
+
+  previewButton.addEventListener("click", async () => {
+    const body = await request();
+    if (!body) {
+      return;
+    }
+    setBusy(previewButton, true);
+    try {
+      showPlan(await send(body, true), body);
+    } catch (error) {
+      review.hidden = true;
+      failed(error);
+    } finally {
+      setBusy(previewButton, false);
+    }
+  });
+
+  return card(
+    t("levelImportTitle"),
+    "download",
+    "cyan",
+    h("p", { class: "help" }, t("levelImportHelp")),
+    h("div", { class: "rule-body" }, field("levelImportSource", null, source), field("levelImportMode", "levelImportModeHelp", mode)),
+    steps,
+    fileField,
+    h("label", { class: "check" }, rewards, h("span", {}, t("levelImportRewards"))),
+    h("div", { class: "toolbar" }, h("span", { class: "grow" }), previewButton),
+    review,
+  );
+}
+
 async function leaderboardCard(guildId, page, period) {
   const board = await api(`/api/guilds/${guildId}/levels?page=${page}&period=${period}`);
   const pages = Math.max(1, Math.ceil(board.total / board.pageSize));
@@ -9066,7 +9201,7 @@ export async function showLevels(guildId) {
       weeklyBoardChannelId: selectValue("weeklyBoardChannelId"),
       weeklyBoardRoleId: selectValue("weeklyBoardRoleId"),
     },
-    after: [board, archive],
+    after: [levelImportCard(guildId), board, archive],
   });
 }
 

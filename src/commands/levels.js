@@ -20,7 +20,7 @@ import { messageEmbed, MessageColor } from "../messages/embeds.js";
 import { replyText } from "../messages/replies.js";
 import { AttachmentBuilder, ChannelType, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
-import { limitValues, planOf, refusesMore, supporterBadgeOf } from "../plans/plans.js";
+import { limitOf, limitValues, planOf, refusesMore, supporterBadgeOf } from "../plans/plans.js";
 import { voterBadgeOf } from "../stats/votes.js";
 import {
   Announce,
@@ -40,6 +40,7 @@ import {
 import { result, Status } from "../logs/actionLog.js";
 import { variableRefusal } from "./commandHelpers.js";
 import { Period, periodAllowed, PERIODS, periodStart } from "../leveling/levelStore.js";
+import { fetchMee6, IMPORT_LIMITS, ImportFailed, ImportProblem, planImport, planRewards, readImportFile } from "../leveling/levelImport.js";
 import { isModeratorRole } from "../permissions/moderatorPermissions.js";
 import { Setting } from "../settings/guildSettings.js";
 import { accentColor, withBrandFooter } from "../branding/branding.js";
@@ -168,6 +169,11 @@ export function buildLevelsCommandData() {
         .addIntegerOption((option) => withDescription(option.setName("level"), "levelsSetLevelOptionDescription").setRequired(true).setMinValue(0).setMaxValue(MAX_LEVEL)),
     )
     .addSubcommand((sub) => withDescription(sub.setName("reset"), "levelsResetDescription").addUserOption(memberOption))
+    .addSubcommand((sub) =>
+      withDescription(sub.setName("import"), "levelsImportDescription")
+        .addAttachmentOption((option) => withDescription(option.setName("file"), "levelsImportFileOptionDescription"))
+        .addBooleanOption((option) => withDescription(option.setName("rewards"), "levelsImportRewardsOptionDescription")),
+    )
     .toJSON();
 }
 
@@ -183,8 +189,86 @@ export function progressBar(current, needed) {
 // A badge ("early", "supporter", "voter" or null) as the rank card draws it.
 const badgeText = (badge, text) => (badge ? { text: text(`rankBadge_${badge}`), english: translate("en", `rankBadge_${badge}`), kind: badge } : null);
 
-export function createLevelCommands({ levels, leveling, guildSettings, forcedLanguage, logger, now = Date.now, renderCard = renderRankCard }) {
+// Discord's own file hosts: the only places an uploaded import file is read from.
+const ATTACHMENT_HOSTS = new Set(["cdn.discordapp.com", "media.discordapp.net"]);
+const IMPORT_COOLDOWN_MS = 60 * 1000;
+const IMPORT_FILE_TIMEOUT_MS = 15_000;
+
+// `importMee6` and `fetchFile` are replaceable for tests.
+export function createLevelCommands({ levels, leveling, guildSettings, forcedLanguage, logger, now = Date.now, renderCard = renderRankCard, importMee6 = fetchMee6, fetchFile = fetch }) {
   const configFor = (guildId) => normalizeLeveling(guildSettings.get(guildId, Setting.LEVELING));
+  const lastImport = new Map(); // guildId -> when /levels import last ran
+
+  // The text of a file attached to /levels import.
+  async function attachedText(attachment) {
+    let url;
+    try {
+      url = new URL(attachment.url);
+    } catch {
+      throw new ImportFailed(ImportProblem.BAD_FILE);
+    }
+    if (url.protocol !== "https:" || !ATTACHMENT_HOSTS.has(url.hostname)) {
+      throw new ImportFailed(ImportProblem.BAD_FILE);
+    }
+    if (attachment.size > IMPORT_LIMITS.fileBytes) {
+      throw new ImportFailed(ImportProblem.TOO_BIG);
+    }
+    let response;
+    try {
+      response = await fetchFile(url, { redirect: "error", signal: AbortSignal.timeout(IMPORT_FILE_TIMEOUT_MS) });
+    } catch {
+      throw new ImportFailed(ImportProblem.BAD_FILE);
+    }
+    if (!response.ok) {
+      throw new ImportFailed(ImportProblem.BAD_FILE);
+    }
+    return response.text();
+  }
+
+  // /levels import: MEE6's public leaderboard, or an attached file. Always
+  // keeps the higher XP, so it never lowers anyone; replacing is the dashboard's.
+  async function importLevels(interaction, { guild, guildId, config, answer, number }) {
+    const last = lastImport.get(guildId) ?? 0;
+    if (now() - last < IMPORT_COOLDOWN_MS) {
+      return answer(Status.REFUSED, "levelsImportWait", { seconds: Math.ceil((IMPORT_COOLDOWN_MS - (now() - last)) / 1000) });
+    }
+    lastImport.set(guildId, now());
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    const attachment = interaction.options.getAttachment("file");
+    let data;
+    try {
+      data = attachment ? readImportFile(await attachedText(attachment), attachment.name ?? "") : await importMee6(guildId);
+    } catch (error) {
+      if (error instanceof ImportFailed) {
+        return answer(Status.REFUSED, `levelsImportProblem_${error.problem}`);
+      }
+      throw error;
+    }
+    const current = levels.allXp(guildId);
+    const plan = planImport(data.members, { config, currentXp: (userId) => current.get(userId) ?? 0 });
+    const rewards = planRewards(interaction.options.getBoolean("rewards") === false ? [] : data.rewards, {
+      existing: config.rewards,
+      isRewardRole: (roleId) => {
+        const role = guild.roles.cache.get(roleId);
+        return Boolean(role) && role.id !== guildId && !role.managed && !isModeratorRole(role);
+      },
+      limit: limitOf(guildId, "levelRewards"),
+    });
+    levels.importXp(guildId, plan.rows);
+    if (rewards.add.length > 0) {
+      await guildSettings.set(guildId, Setting.LEVELING, { ...config, rewards: [...config.rewards, ...rewards.add].sort((a, b) => a.level - b.level) });
+    }
+    logger?.info?.("Levels imported", { guildId, source: attachment ? "file" : "mee6", members: plan.counts.members, changed: plan.rows.length });
+    if (plan.rows.length === 0 && rewards.add.length === 0) {
+      return answer(Status.SUCCESS, "levelsImportNothing", { members: number(plan.counts.members) });
+    }
+    return answer(Status.SUCCESS, "levelsImportDone", {
+      members: number(plan.counts.members),
+      changed: number(plan.rows.length),
+      rewards: rewards.add.length,
+      skipped: number(data.skipped),
+    });
+  }
 
   function answerer(interaction) {
     const language = pickLanguage(interaction.locale, forcedLanguage);
@@ -351,7 +435,7 @@ export function createLevelCommands({ levels, leveling, guildSettings, forcedLan
   }
 
   async function executeLevels(interaction) {
-    const { language, text, answer } = answerer(interaction);
+    const { language, text, number, answer } = answerer(interaction);
     if (!interaction.inCachedGuild()) {
       return answer(Status.REFUSED, "guildOnly");
     }
@@ -488,6 +572,8 @@ export function createLevelCommands({ levels, leveling, guildSettings, forcedLan
         }
         return answer(Status.SUCCESS, "levelsSetDone", { member: `<@${user.id}>`, level });
       }
+      case "import":
+        return importLevels(interaction, { guild, guildId, config, answer, number });
       default: {
         // reset
         const user = interaction.options.getUser("member", true);
