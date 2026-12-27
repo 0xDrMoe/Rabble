@@ -17,8 +17,9 @@
 // stays the command that gives color roles in servers with Rabble; this one
 // never touches a role.
 
+import { messageEmbed } from "../messages/embeds.js";
 import { replyText } from "../messages/replies.js";
-import { AttachmentBuilder, EmbedBuilder, escapeMarkdown, MessageFlags, SlashCommandBuilder } from "discord.js";
+import { AttachmentBuilder, escapeMarkdown, MessageFlags, SlashCommandBuilder } from "discord.js";
 import { hexToInt } from "../colors/colors.js";
 import { describeColor, previewChoices, readability, readPreviewColor, renderColorPreview } from "../colors/previewImage.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
@@ -70,7 +71,7 @@ export function createColorPreviewCommand({ forcedLanguage, logger, random = Mat
 
     const colors = [hex, hex2].filter(Boolean).map(describeColor);
     const contrast = (ratio) => text(`colorPreviewContrast_${readability(ratio)}`, { ratio: new Intl.NumberFormat(language, { maximumFractionDigits: 1 }).format(ratio) });
-    const embed = new EmbedBuilder().setColor(hexToInt(hex));
+    const embed = messageEmbed().setColor(hexToInt(hex));
     if (colors.length === 1) {
       const [color] = colors;
       embed.setTitle(`${color.hex} · ${color.name}`).addFields(

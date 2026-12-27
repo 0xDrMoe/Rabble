@@ -10,13 +10,14 @@
 //
 // Usable by members with Moderate Members or the mod role from /settings.
 
+import { LogColor } from "../logs/logTemplate.js";
+import { messageEmbed, MessageColor } from "../messages/embeds.js";
 import { replyText } from "../messages/replies.js";
 import {
-  EmbedBuilder,
   InteractionContextType,
   MessageFlags,
   PermissionFlagsBits,
-  SlashCommandBuilder,
+  SlashCommandBuilder
 } from "discord.js";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
@@ -159,7 +160,7 @@ export function createClearWarnsCommand({ moderation, modLog = noModLog, forcedL
       embed: buildActionLogEmbed({
         moderator: interaction.user,
         summary: `**Warnings cleared** · ${count} for <@${user.id}>`,
-        color: 0x99aab5,
+        color: LogColor.neutral,
       }),
     }), { route: LogRoute.WARNINGS_CLEARED });
     return answer(Status.SUCCESS, "clearwarnsDone", { ...values, count });
@@ -213,7 +214,7 @@ function actionSummary(actions, language) {
 export function buildModstatsEmbed(stats, { language, period, moderator }) {
   const text = (key, values) => translate(language, key, values);
   const periodName = text(`modstatsPeriod_${period}`);
-  const embed = new EmbedBuilder().setColor(0x5865f2);
+  const embed = messageEmbed().setColor(MessageColor.info);
   if (moderator) {
     const person = stats[0];
     embed

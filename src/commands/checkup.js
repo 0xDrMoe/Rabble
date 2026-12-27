@@ -3,8 +3,9 @@
 // to give that sit above its own). The same check as the dashboard's warnings
 // (permissions/featureNeeds.js). Staff only (Manage Server), and private.
 
+import { messageEmbed, MessageColor } from "../messages/embeds.js";
 import { replyText } from "../messages/replies.js";
-import { EmbedBuilder, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
+import { InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
 import { problemLines, serverProblems } from "../permissions/botAccess.js";
@@ -46,9 +47,9 @@ export function buildCheckupEmbed(language, guild, problems) {
   const optional = { features: problems.features.filter((problem) => problem.optional), rolesTooHigh: [] };
   const requiredLines = problemLines(language, guild, required).map((line) => `• ${line}`);
   const optionalLines = problemLines(language, guild, optional).map((line) => `• ${line}`);
-  const embed = new EmbedBuilder().setTitle(translate(language, "checkupTitle"));
+  const embed = messageEmbed().setTitle(translate(language, "checkupTitle"));
   if (requiredLines.length === 0 && optionalLines.length === 0) {
-    return embed.setColor(0x57f287).setDescription(translate(language, "checkupAllGood"));
+    return embed.setColor(MessageColor.success).setDescription(translate(language, "checkupAllGood"));
   }
   const parts = [];
   if (requiredLines.length > 0) {
@@ -58,7 +59,7 @@ export function buildCheckupEmbed(language, guild, problems) {
     parts.push(requiredLines.length > 0 ? "" : null, translate(language, "checkupOptionalIntro"), ...optionalLines);
   }
   return embed
-    .setColor(requiredLines.length > 0 ? 0xf59e0b : 0x5865f2)
+    .setColor(requiredLines.length > 0 ? MessageColor.warning : MessageColor.info)
     .setDescription(fitLines(language, parts.filter((part) => part !== null)))
     .setFooter({ text: translate(language, "checkupFooter") });
 }

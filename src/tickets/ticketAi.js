@@ -18,18 +18,19 @@
 // staff member sends it. Every use is in the ticket's history and the ticket
 // log (TicketEvent.AI_USED).
 
+import { postNotice } from "../messages/notices.js";
+import { messageEmbed, MessageColor } from "../messages/embeds.js";
 import { replyText } from "../messages/replies.js";
 import {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
-  EmbedBuilder,
   LabelBuilder,
   MessageFlags,
   ModalBuilder,
   PermissionFlagsBits,
   TextInputBuilder,
-  TextInputStyle,
+  TextInputStyle
 } from "discord.js";
 import { AiErrorCode } from "../ai/client.js";
 import { approvedPings } from "../ai/safety.js";
@@ -69,7 +70,7 @@ export const MEMBER_REPLY_DELAY_MS = 6_000;
 
 // Why the AI stopped answering a member (tickets.ai_stopped).
 export const AiStop = Object.freeze({ STAFF: "staff", PERSON: "person", SOLVED: "solved", HANDOFF: "handoff", LIMIT: "limit" });
-const AI_COLOR = 0xc061cb;
+const AI_COLOR = MessageColor.assistant;
 
 const ERROR_KEYS = {
   [AiErrorCode.OFF]: "ticketAiErrorOff",
@@ -280,7 +281,7 @@ export function createTicketAi({
       const name = assistant.status(guild.id).name ?? "Rabble AI";
       if (ticket.aiReplies >= options.memberReplies.maxReplies) {
         if (await stopAnswering(guild, ticket, AiStop.LIMIT, { detail: "AI stopped answering the member: it reached its answers for this ticket" })) {
-          await channel.send({ content: translate(language, "ticketAiMemberLimit", { name }), allowedMentions: { parse: [] } }).catch(() => undefined);
+          await postNotice(channel, translate(language, "ticketAiMemberLimit", { name }));
         }
         return undefined;
       }
@@ -306,11 +307,11 @@ export function createTicketAi({
       // member is told only that, in the words used for any other handoff.
       if (answer.withheld || !answer.text) {
         if (await stopAnswering(guild, latest, AiStop.HANDOFF, { detail: "AI handed the ticket to staff" })) {
-          await channel.send({ content: translate(language, "ticketAiMemberLimit", { name }), allowedMentions: { parse: [] } }).catch(() => undefined);
+          await postNotice(channel, translate(language, "ticketAiMemberLimit", { name }));
         }
         return undefined;
       }
-      const embed = new EmbedBuilder()
+      const embed = messageEmbed()
         .setColor(AI_COLOR)
         .setAuthor({ name: translate(language, "ticketAiMemberAuthor", { name }).slice(0, 256) })
         .setDescription(answer.text)
@@ -462,7 +463,7 @@ export function createTicketAi({
       return result(Status.REFUSED, "ticketAiErrorOff");
     }
     const status = assistant.status(interaction.guildId);
-    const embed = new EmbedBuilder()
+    const embed = messageEmbed()
       .setColor(AI_COLOR)
       .setAuthor({ name: status.name ?? "Rabble AI" })
       .setTitle(translate(language, "ticketAiAssistTitle", { number: ticket.number }))
@@ -518,7 +519,7 @@ export function createTicketAi({
   async function handleSummarize(interaction) {
     return runHelper(interaction, "Summarize ticket", async ({ ticket, conversation, language }) => {
       const summary = await assistant.summarize({ guildId: interaction.guildId, guildName: interaction.guild.name, ticket, conversation, language, userId: interaction.user.id });
-      const embed = new EmbedBuilder()
+      const embed = messageEmbed()
         .setColor(AI_COLOR)
         .setTitle(translate(language, "ticketAiSummaryTitle", { number: ticket.number }))
         .setDescription(summary)
@@ -543,7 +544,7 @@ export function createTicketAi({
         userId: interaction.user.id,
       });
       const id = saveDraft({ guildId: interaction.guildId, ticketId: ticket.id, channelId: interaction.channelId, userId: interaction.user.id, text });
-      const embed = new EmbedBuilder()
+      const embed = messageEmbed()
         .setColor(AI_COLOR)
         .setTitle(translate(language, "ticketAiDraftTitle"))
         .setDescription(text)
@@ -607,7 +608,7 @@ export function createTicketAi({
     const serverLang = serverLanguage(interaction.guild, forcedLanguage);
     const name = interaction.member?.displayName ?? interaction.user.username;
     const options = assistant.optionsFor(interaction.guildId, ticket.panelId);
-    const embed = new EmbedBuilder()
+    const embed = messageEmbed()
       .setColor(accentColor(guildSettings, interaction.guildId, TICKET_COLOR))
       .setAuthor({ name, iconURL: interaction.member?.displayAvatarURL?.() ?? interaction.user.displayAvatarURL?.() })
       .setDescription(text)

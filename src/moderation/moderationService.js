@@ -3,6 +3,7 @@
 // Commands check permissions and hierarchy before calling these; Discord errors
 // are passed back to the caller.
 
+import { notice } from "../messages/notices.js";
 import { escapeMarkdown, time, TimestampStyles } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { CaseAction } from "./caseStore.js";
@@ -69,7 +70,7 @@ export function createModerationService({ store, modLog = noModLog, logger, forc
       lines.push(translate(language, "dmAppeal", { url: appeal }));
     }
     try {
-      await sendDm(user, { content: lines.join("\n").slice(0, 2000), allowedMentions: { parse: [] } });
+      await sendDm(user, notice(lines.join("\n")));
       return true;
     } catch (error) {
       logger?.debug("Couldn't DM a member about a moderation action", { userId: user.id, action, error });

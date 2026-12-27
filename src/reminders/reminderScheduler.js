@@ -6,6 +6,7 @@
 // DMed if they asked for a private one. If the channel is gone or the bot
 // can't post there any more, it falls back to a DM.
 
+import { notice } from "../messages/notices.js";
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { nextRepeat, SNOOZE_WINDOW_MS } from "./reminderStore.js";
@@ -74,7 +75,7 @@ export function createReminderScheduler({ client, store, logger, forcedLanguage,
       const channel = guild.channels.cache.get(reminder.channelId);
       if (channel?.isTextBased?.()) {
         try {
-          await channel.send({ content, components, allowedMentions: { users: [reminder.userId] } });
+          await channel.send(notice(content, { users: [reminder.userId], components }));
           return;
         } catch (error) {
           logger.debug("Couldn't post a reminder in its channel; sending it by DM", { guildId: guild.id, error });

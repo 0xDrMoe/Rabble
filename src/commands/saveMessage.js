@@ -7,6 +7,7 @@
 // has a Delete button, so saved copies can be tidied up from the DM. If your
 // DMs are closed, the copy is shown only to you instead.
 
+import { messageEmbed, MessageColor } from "../messages/embeds.js";
 import { replyText } from "../messages/replies.js";
 import {
   ActionRowBuilder,
@@ -15,11 +16,10 @@ import {
   ButtonStyle,
   ChannelType,
   ContextMenuCommandBuilder,
-  EmbedBuilder,
   InteractionContextType,
   MessageFlags,
   PermissionFlagsBits,
-  SlashCommandBuilder,
+  SlashCommandBuilder
 } from "discord.js";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
@@ -27,7 +27,7 @@ import { sendDm } from "../utils/dms.js";
 
 export const SAVE_COMMAND = "Save message";
 export const SAVE_DELETE_ID = "save:delete";
-const SAVE_COLOR = 0x5865f2;
+const SAVE_COLOR = MessageColor.info;
 const IMAGE = /\.(png|jpe?g|gif|webp)(\?|$)/i;
 
 export function buildSaveMenuData() {
@@ -66,7 +66,7 @@ export function buildSavedCopy(message, language) {
   const body = [message.content || (message.embeds?.length ? text("saveOnlyEmbeds") : ""), files.length > 0 ? files.join("\n") : ""]
     .filter(Boolean)
     .join("\n\n");
-  const embed = new EmbedBuilder()
+  const embed = messageEmbed()
     .setColor(SAVE_COLOR)
     .setAuthor({ name: message.author?.displayName ?? message.author?.username ?? "?", iconURL: message.author?.displayAvatarURL?.() || undefined })
     .setDescription(body.slice(0, 4096) || text("saveEmpty"))

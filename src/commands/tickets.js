@@ -37,6 +37,7 @@
 // deleting the thread), goes in its history and the ticket log
 // (tickets/ticketLog.js).
 
+import { notice } from "../messages/notices.js";
 import { replyText } from "../messages/replies.js";
 import {
   ActionRowBuilder,
@@ -1037,7 +1038,7 @@ export function createTicketsCommand({
           continue;
         }
         await thread
-          .send({ content: translate(language, "ticketIdleClosed", { hours: hours }), allowedMentions: { parse: [] } })
+          .send(notice(translate(language, "ticketIdleClosed", { hours: hours })))
           .catch(() => {});
         const saved = await saveTranscript(thread, closed, guild);
         await ticketLog.record(guild, closed, {

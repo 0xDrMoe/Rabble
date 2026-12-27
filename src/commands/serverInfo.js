@@ -12,7 +12,7 @@ import { accentColor, brandFooter } from "../branding/branding.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
 import { BRAND_COLOR } from "../guilds/guildJoin.js";
-import { beside, block, card, clip, divider, fold, folds, gallery, sendCard, thumbnail, withFlags } from "../messages/cards.js";
+import { beside, block, card, clip, divider, fold, folds, gallery, sendCard, smallPrint, thumbnail, withFlags } from "../messages/cards.js";
 import { withDescription } from "./moderation.js";
 
 const COMMAND_NAME = "serverinfo";
@@ -125,7 +125,7 @@ export function buildServerInfoCard(guild, { language, color, footer = null }) {
         ),
       ),
       banner ? gallery(banner) : null,
-      `-# ${[text("serverInfoFooter", { id: guild.id }), footer].filter(Boolean).join(" · ")}`,
+      smallPrint(text("serverInfoFooter", { id: guild.id }), footer),
     ],
   });
 }

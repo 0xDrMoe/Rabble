@@ -8,7 +8,8 @@
 // so the first post is the next Monday's. Each week is marked before posting,
 // so a crash or restart never posts twice.
 
-import { EmbedBuilder, PermissionFlagsBits } from "discord.js";
+import { messageEmbed, MessageColor } from "../messages/embeds.js";
+import { PermissionFlagsBits } from "discord.js";
 import { accentColor, withBrandFooter } from "../branding/branding.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { Setting } from "../settings/guildSettings.js";
@@ -19,7 +20,7 @@ import { servedGuilds } from "../guilds/guildScope.js";
 
 export const BOARD_SIZE = 10;
 export const CHECK_EVERY_MS = 10 * 60 * 1000;
-const LEVELING_GREEN = 0x22c55e;
+const LEVELING_GREEN = MessageColor.weeklyBoard;
 const MEDALS = ["🥇", "🥈", "🥉"];
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -62,7 +63,7 @@ export function buildWeeklyBoard({ top, language, from, to, color, roleId = null
   if (roleId && top[0]) {
     description.push("", translate(language, "weeklyBoardWinner", { user: `<@${top[0].userId}>`, role: `<@&${roleId}>` }));
   }
-  return new EmbedBuilder()
+  return messageEmbed()
     .setColor(color)
     .setTitle(translate(language, "weeklyBoardTitle"))
     .setDescription(description.join("\n"))

@@ -19,20 +19,20 @@
 //   /color suggest                       a random color to add
 //   /color settings [...]                the list picture, channel, join color, overlap warning
 
+import { messageEmbed } from "../messages/embeds.js";
 import { replyText } from "../messages/replies.js";
 import {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
   ChannelType,
-  EmbedBuilder,
   InteractionContextType,
   LabelBuilder,
   MessageFlags,
   ModalBuilder,
   SlashCommandBuilder,
   TextInputBuilder,
-  TextInputStyle,
+  TextInputStyle
 } from "discord.js";
 import {
   cleanColorName,
@@ -230,7 +230,7 @@ export function createColorCommand({ guildSettings, logger, forcedLanguage, serv
       }
       const list = service.colors(guild.id);
       const role = guild.roles.cache.get(color.roleId);
-      const embed = new EmbedBuilder()
+      const embed = messageEmbed()
         .setColor(hexToInt(color.hex))
         .setTitle(`${list.indexOf(color) + 1}. ${color.name}`)
         .addFields(
@@ -477,7 +477,7 @@ export function createColorCommand({ guildSettings, logger, forcedLanguage, serv
   }
 
   function suggestion(text, hex) {
-    const embed = new EmbedBuilder().setColor(hexToInt(hex)).setTitle(text("colorSuggestTitle", { hex, name: nearestName(hex) })).setDescription(text("colorSuggestHelp"));
+    const embed = messageEmbed().setColor(hexToInt(hex)).setTitle(text("colorSuggestTitle", { hex, name: nearestName(hex) })).setDescription(text("colorSuggestHelp"));
     const row = new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId(`${SUGGEST_PREFIX}add:${hex.slice(1)}`).setStyle(ButtonStyle.Success).setLabel(text("colorSuggestAdd")),
       new ButtonBuilder().setCustomId(`${SUGGEST_PREFIX}again`).setStyle(ButtonStyle.Secondary).setLabel(text("colorSuggestAgain")),

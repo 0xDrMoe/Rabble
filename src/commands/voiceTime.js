@@ -6,8 +6,9 @@
 //
 // Anyone can look; only Manage Server can switch tracking. It's on by default.
 
+import { messageEmbed, MessageColor } from "../messages/embeds.js";
 import { replyText } from "../messages/replies.js";
-import { EmbedBuilder, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
+import { InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { accentColor, withBrandFooter } from "../branding/branding.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
@@ -18,7 +19,7 @@ import { withDescription } from "./moderation.js";
 
 const COMMAND_NAME = "voicetime";
 export const VOICE_TOP_PAGE = 10;
-const VOICE_COLOR = 0x3ba55d;
+const VOICE_COLOR = MessageColor.voice;
 const MEDALS = ["🥇", "🥈", "🥉"];
 
 export function buildVoiceTimeCommandData() {
@@ -97,7 +98,7 @@ export function createVoiceTimeCommand({ guildSettings, store = new VoiceTimeSto
       });
       const myRank = store.rank(guild.id, interaction.user.id);
       const footer = text("leaderboardFooter", { page, pages }) + (myRank ? ` · ${text("leaderboardYou", { rank: number(myRank) })}` : "");
-      const embed = new EmbedBuilder()
+      const embed = messageEmbed()
         .setColor(accentColor(guildSettings, guild.id, VOICE_COLOR))
         .setTitle(text("voiceTimeTopTitle", { server: guild.name }).slice(0, 256))
         .setDescription(lines.join("\n"))

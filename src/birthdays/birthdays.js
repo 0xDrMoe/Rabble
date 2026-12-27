@@ -7,6 +7,7 @@
 // on when a channel or a role is set. Members born on 29 February are
 // celebrated on the 28th in other years.
 
+import { notice } from "../messages/notices.js";
 import { PermissionFlagsBits } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { Setting } from "../settings/guildSettings.js";
@@ -153,7 +154,7 @@ export function createBirthdays({ client, guildSettings, store, logger, forcedLa
     const language = pickLanguage(guild.preferredLocale, forcedLanguage);
     const template = config.message ?? translate(language, "birthdayDefaultMessage");
     const content = fillVariables(template, "birthday", { user: mentionList(language, celebrated), server: guild.name }).slice(0, 2000);
-    await channel.send({ content, allowedMentions: { users: celebrated } }).catch((error) => {
+    await channel.send(notice(content, { users: celebrated })).catch((error) => {
       logger.warn("Couldn't post the birthday message; check the bot's permissions in that channel", { guildId: guild.id, error });
       reportIfMissing(guild, { feature: "birthdays", permissions: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages], channel, logger });
     });

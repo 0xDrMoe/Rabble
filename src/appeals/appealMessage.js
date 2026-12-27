@@ -7,6 +7,7 @@
 // Both sides decide through decideAppeal(), so an appeal is only ever decided
 // once, and a ban Discord refused to lift leaves the appeal open.
 
+import { MessageColor } from "../messages/embeds.js";
 import { PermissionFlagsBits } from "discord.js";
 import { translate } from "../i18n/i18n.js";
 import { AppealStatus } from "./appealStore.js";
@@ -34,7 +35,7 @@ export function parseAppealId(customId) {
   return number > 0 && DECISIONS.includes(match[2]) ? { number, decision: match[2] } : null;
 }
 
-const COLORS = { [AppealStatus.OPEN]: 0xfee75c, [AppealStatus.ACCEPTED]: 0x57f287, [AppealStatus.DENIED]: 0xed4245 };
+const COLORS = { [AppealStatus.OPEN]: MessageColor.pending, [AppealStatus.ACCEPTED]: MessageColor.success, [AppealStatus.DENIED]: MessageColor.danger };
 const DEFAULT_QUESTION = "Why should the ban be lifted?";
 
 export const appealUrl = (dashboardUrl, guildId, number) => (dashboardUrl ? `${dashboardUrl}/g/${guildId}/appeals?appeal=${number}` : null);

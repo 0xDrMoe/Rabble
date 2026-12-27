@@ -4,7 +4,8 @@
 // talked in that channel in the last few minutes (they're reading it anyway)
 // and at most once per channel per few minutes.
 
-import { EmbedBuilder, PermissionFlagsBits } from "discord.js";
+import { messageEmbed, MessageColor } from "../messages/embeds.js";
+import { PermissionFlagsBits } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { MAX_WORD_LENGTH, MIN_WORD_LENGTH } from "./highlightStore.js";
 import { sendDm } from "../utils/dms.js";
@@ -13,7 +14,7 @@ const ACTIVE_MS = 5 * 60 * 1000;
 const COOLDOWN_MS = 5 * 60 * 1000;
 // DMs sent for one message, so a message full of common words can't fan out.
 const MAX_DMS_PER_MESSAGE = 10;
-const COLOR = 0xfee75c;
+const COLOR = MessageColor.highlight;
 
 // The word as saved (lowercase, single spaces), or null when it isn't usable.
 export function normalizeWord(text) {
@@ -76,7 +77,7 @@ export function createHighlights({ store, logger, forcedLanguage, now = Date.now
     if (!permissions?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory])) {
       return false;
     }
-    const embed = new EmbedBuilder()
+    const embed = messageEmbed()
       .setColor(COLOR)
       .setAuthor({ name: message.member?.displayName ?? message.author.username, iconURL: message.author.displayAvatarURL?.() ?? undefined })
       .setDescription(`${message.content.slice(0, 1500)}\n\n[${translate(language, "highlightJump")}](${message.url})`)

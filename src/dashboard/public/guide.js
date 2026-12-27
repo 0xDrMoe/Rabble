@@ -152,6 +152,7 @@ const FEATURE_PARTS = [
           rows: [
             ["**Replies**", "The bot's answers to you are private. The mod log is the public record."],
             ["**Reply marks**", "Every answer starts the same way, in every command: ✅ done, ⚠️ check what you typed and try again, 🔒 you need a permission or a role, ❌ the bot couldn't do it (tell an admin). Lists and statuses have no mark."],
+            ["**Cards and notices**", "Embeds and cards share one layout and one set of colours: green for done, amber for a warning, red for a problem, and a feature's own colour for its posts (or your server's colour from Branding). Small grey print on the last line holds IDs and page numbers. Notices the bot posts by itself only ping the person they are for, never @everyone."],
             ["**Logging**", "Every command anyone runs, and every dashboard change, is posted in the logs channel with who did it."],
             ["**Languages**", "The bot answers in your Discord language: English, Spanish, German, French, Portuguese or Italian. Arabic is on the country guide's Translate button. Log entries are always in English. This dashboard has all seven languages in the account menu."],
             ["**Durations**", "`30s`, `10m`, `2h`, `1d`, `2w`, or combined like `1h30m`. A bare number means minutes."],

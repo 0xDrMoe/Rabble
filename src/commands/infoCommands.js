@@ -11,18 +11,19 @@
 // in the channel unless `private` is True. Nothing is saved, and mentions in
 // the cards never ping.
 
+import { messageEmbed } from "../messages/embeds.js";
 import { replyText } from "../messages/replies.js";
 import { formatVoiceTime, voiceTimeOn } from "../voice/voiceTime.js";
 import { botOwnerId } from "../members/botOwner.js";
 import { createRoleCounts } from "../members/roleCounts.js";
 import { localTime, noTimeZones } from "../members/timeZones.js";
-import { EmbedBuilder, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
+import { InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { accentColor } from "../branding/branding.js";
 import { BRAND_COLOR } from "../guilds/guildJoin.js";
 import { createMemberLoader } from "../guilds/memberCache.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
-import { beside, block, card, clip, divider, fold, folds, sendCard, thumbnail, withFlags } from "../messages/cards.js";
+import { beside, block, card, clip, divider, fold, folds, sendCard, smallPrint, thumbnail, withFlags } from "../messages/cards.js";
 import { withDescription } from "./moderation.js";
 import { inRabbleServer, worksAnywhere } from "./anywhere.js";
 
@@ -221,7 +222,7 @@ export function buildUserInfoCard({ user, member, guild, language, color, timeZo
         member ? fold({ label: text("userInfoRoles", { count: roleCount }), description: roleNames(roles, text, guild.id) || text("infoNone") }, block(roleList(roles, text, guild.id))) : null,
         permissions.length > 0 ? fold({ label: text("infoKeyPermissions"), description: permissions.join(", ") }, block(permissions.map((permission) => `- ${permission}`).join("\n"))) : null,
       ),
-      `-# ${text("infoIdFooter", { id: user.id })}`,
+      smallPrint(text("infoIdFooter", { id: user.id })),
     ],
   });
 }
@@ -240,7 +241,7 @@ export function buildAvatarEmbeds({ user, member, language, color }) {
   const add = (titleKey, makeUrl, hash) => {
     const animated = Boolean(hash?.startsWith("a_"));
     embeds.push(
-      new EmbedBuilder()
+      messageEmbed()
         .setColor(color)
         .setTitle(text(titleKey, { name: member?.displayName ?? user.globalName ?? user.username }).slice(0, 256))
         .setDescription(imageLinks(makeUrl, animated))
@@ -304,7 +305,7 @@ export function buildRoleInfoCard({ role, guild, language, memberCount, complete
           block(permissions.length > 0 ? permissions.map((permission) => `- ${permission}`).join("\n") : text("infoNone")),
         ),
       ),
-      `-# ${text("infoIdFooter", { id: role.id })}`,
+      smallPrint(text("infoIdFooter", { id: role.id })),
     ],
   });
 }

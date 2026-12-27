@@ -16,16 +16,16 @@
 // countries/options.js). The last guide posted is remembered
 // (Setting.COUNTRY_GUIDE_POST) so the dashboard can update it.
 
+import { messageEmbed } from "../messages/embeds.js";
 import {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
-  EmbedBuilder,
   InteractionContextType,
   MessageFlags,
   PermissionFlagsBits,
   SlashCommandBuilder,
-  StringSelectMenuBuilder,
+  StringSelectMenuBuilder
 } from "discord.js";
 import { discordLocalizations, pickLanguage, SUPPORTED_LANGUAGES, translate } from "../i18n/i18n.js";
 import { DEFAULT_GUIDE_COLOR, normalizeGuide } from "../countries/guide.js";
@@ -93,7 +93,7 @@ export function guideText(language, { isCountryChannel = false, guide, places } 
 // `isCountryChannel` adds a note that other messages there are deleted.
 export function buildHelpEmbed(language, options = {}) {
   const text = guideText(language, options);
-  return new EmbedBuilder()
+  return messageEmbed()
     .setColor(text.color)
     .setTitle(text.title)
     .setDescription(text.intro)
