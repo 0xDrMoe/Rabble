@@ -118,6 +118,7 @@ import { BACKUP_LIMITS, buildBackup, InvalidBackup, planRestore, readBackupFile,
 import { AUTO_BACKUP_EVERY, AUTO_BACKUP_KEEP, AutoBackupStore, backUpNow, InvalidAutoBackup, startAutoBackups } from "./autoBackups.js";
 import { StickyStore } from "../sticky/stickyStore.js";
 import { ApplicationStore } from "../applications/applicationStore.js";
+import { EconomyStore } from "../economy/economyStore.js";
 import { FormFeedStore } from "../forms/formFeedStore.js";
 import { BotStatsStore } from "../stats/botStats.js";
 import { IncidentStore } from "../stats/incidents.js";
@@ -189,6 +190,7 @@ import { registerNewsRoutes } from "./routes/news.js";
 import { registerSecretRoutes } from "./routes/secrets.js";
 import { registerStickyRoutes } from "./routes/stickies.js";
 import { registerApplicationRoutes } from "./routes/applications.js";
+import { registerEconomyRoutes } from "./routes/economy.js";
 import { FORM_HOOK_PREFIX, registerFormRoutes } from "./routes/forms.js";
 import { PRO_FEATURES, ProFeature } from "./public/proFeatures.js";
 import { registerBillingRoutes, STRIPE_HOOK_PATH } from "./routes/billing.js";
@@ -555,6 +557,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   const feeds = new FeedStore(db);
   const stickies = new StickyStore(db);
   const applications = new ApplicationStore(db);
+  const economy = new EconomyStore(db);
   const layouts = new LayoutStore(db);
   const secrets = new SecretStore(db);
   // Per-account choices (Rabble news by DM) and the news the developers write.
@@ -3463,6 +3466,8 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   registerStickyRoutes(app, { discord, stickies, requireGuild, logAction, POSTABLE, discordRefused });
   // Staff applications: forms, their Apply button and what came in (routes/applications.js).
   registerApplicationRoutes(app, { discord, applications, config, requireGuild, logAction, POSTABLE, discordRefused });
+  // The economy: coin settings, the shop and the richest members (routes/economy.js).
+  registerEconomyRoutes(app, { discord, economy, requireGuild, logAction });
   registerFormRoutes(app, { discord, formFeeds, baseUrl, requireGuild, logAction, POSTABLE, discordRefused, testLimiter, logger });
 
   // --- Role panels ------------------------------------------------------------

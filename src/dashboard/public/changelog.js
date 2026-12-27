@@ -17,6 +17,21 @@
 
 export const CHANGELOG = [
   {
+    version: "3.90.0",
+    date: "2026-12-27",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "Economy: give your server its own coins. Members earn them by chatting and with a daily reward that grows with a streak, pay each other, and climb the server's leaderboard with /coins.",
+          "Shop: sell roles for coins, with an optional limited stock.",
+          "Games: coin flip, dice and slots for coins, with a highest bet you set. Games are off until you turn them on.",
+          "A new Economy page on the dashboard for the settings, the shop and the richest members. Coins are play money for your server only and can't be bought or exchanged for anything of real value.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.89.0",
     date: "2026-12-27",
     changes: [

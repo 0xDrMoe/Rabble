@@ -54,6 +54,7 @@ export const PLAN_LIMITS = Object.freeze({
   polls: limit(3, 15, "Open polls", LimitGroup.COMMUNITY, 15, 5),
   calendars: limit(1, 5, "Event calendars", LimitGroup.COMMUNITY, 5),
   applicationForms: limit(1, 5, "Application forms", LimitGroup.TICKETS, 5),
+  shopItems: limit(5, 25, "Shop items", LimitGroup.COMMUNITY, 25),
   calendarEvents: limit(15, 60, "Upcoming events", LimitGroup.COMMUNITY, 100),
   remindersPerMember: limit(5, 10, "Reminders per member", LimitGroup.COMMUNITY, 25),
   ticketPanels: limit(2, 15, "Ticket panels", LimitGroup.TICKETS, 20, 5),

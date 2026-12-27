@@ -16237,6 +16237,223 @@ export async function showAutomation(guildId) {
 
 // --- Sticky messages ---------------------------------------------------------------
 
+// The Economy page: the server's coins (play money), its shop and its richest members.
+export async function showEconomy(guildId) {
+  const data = await loadManagedGuild(guildId);
+  if (!data) {
+    return;
+  }
+  const roles = roleOptions(data).filter((role) => role.id !== guildId && !data.roles.find((item) => item.id === role.id)?.managed);
+  const roleName = (id) => roles.find((role) => role.id === id)?.label ?? t("unknownOption", { id });
+  let limits = null;
+  let items = [];
+
+  // Settings.
+  const enabled = h("input", { id: "economyEnabled", type: "checkbox", role: "switch", "aria-label": t("economyEnabled") });
+  const games = h("input", { id: "economyGames", type: "checkbox", role: "switch", "aria-label": t("economyGames") });
+  const name = h("input", { id: "economyName", type: "text", required: true, maxLength: 20 });
+  const emoji = h("input", { id: "economyEmoji", type: "text", required: true, maxLength: 8, class: "economy-emoji" });
+  const whole = (id) => h("input", { id, type: "number", step: 1, required: true });
+  const dailyAmount = whole("economyDaily");
+  const streakBonus = whole("economyStreak");
+  const messageAmount = whole("economyMessage");
+  const maxBet = whole("economyMaxBet");
+  const numbers = { dailyAmount, streakBonus, messageAmount, maxBet };
+  const saveSettings = h("button", { class: "primary", type: "submit" }, t("save"));
+  const fill = (config) => {
+    enabled.checked = config.enabled;
+    games.checked = config.games;
+    name.value = config.name;
+    emoji.value = config.emoji;
+    for (const [key, input] of Object.entries(numbers)) {
+      input.value = config[key];
+      input.min = limits[key].min;
+      input.max = limits[key].max;
+    }
+  };
+  const switchCard = (input, titleKey, helpKey) =>
+    h("label", { class: "switch-card" }, h("span", { class: "switch-text" }, h("strong", {}, t(titleKey)), h("span", { class: "help" }, t(helpKey))), h("span", { class: "switch" }, input));
+  const settingsForm = h(
+    "form",
+    {
+      onsubmit: async (event) => {
+        event.preventDefault();
+        setBusy(saveSettings, true);
+        try {
+          const body = { enabled: enabled.checked, games: games.checked, name: name.value.trim(), emoji: emoji.value.trim() };
+          for (const [key, input] of Object.entries(numbers)) {
+            body[key] = Number(input.value);
+          }
+          const result = await api(`/api/guilds/${guildId}/economy`, { method: "PUT", body });
+          fill(result.config);
+          toast(t("saved"));
+        } catch (error) {
+          failed(error);
+        } finally {
+          setBusy(saveSettings, false);
+        }
+      },
+    },
+    switchCard(enabled, "economyEnabled", "economyEnabledHelp"),
+    h("p", { class: "help" }, t("economyPlayMoney")),
+    h("div", { class: "economy-grid" }, field("economyName", "economyNameHelp", name), field("economyEmoji", "economyEmojiHelp", emoji)),
+    h("div", { class: "economy-grid" }, field("economyDaily", "economyDailyHelp", dailyAmount), field("economyStreak", "economyStreakHelp", streakBonus), field("economyMessage", "economyMessageHelp", messageAmount)),
+    switchCard(games, "economyGames", "economyGamesHelp"),
+    field("economyMaxBet", "economyMaxBetHelp", maxBet),
+    h("div", { class: "toolbar" }, h("span", { class: "grow" }), saveSettings),
+  );
+
+  // The shop.
+  const itemList = h("ul", { class: "ticket-list" });
+  const noItems = h("p", { class: "muted empty" }, t("economyShopNone"));
+  const itemCount = h("span", { class: "count-pill" });
+  const newItem = h("button", { class: "primary small", type: "button", onclick: () => editItem(null) }, icon("plus", "icon small"), t("economyItemNew"));
+  const editorSlot = h("div", { class: "application-editor", hidden: true });
+
+  function itemRow(item) {
+    const left = item.stock === null ? null : Math.max(0, item.stock - item.sold);
+    return h(
+      "li",
+      { class: "sent-row" },
+      iconChip("gift", "amber", "sm"),
+      h(
+        "span",
+        { class: "ticket-main" },
+        h("span", { class: "ticket-subject" }, h("strong", { dir: "auto" }, item.name), h("span", { class: "badge badge-amber" }, t("economyItemPrice", { price: formatNumber(item.price) })), left === 0 ? h("span", { class: "badge badge-red" }, t("economySoldOut")) : null),
+        item.description ? h("span", { class: "muted", dir: "auto" }, item.description) : null,
+        h("span", { class: "muted small-text" }, t(left === null ? "economyItemMeta" : "economyItemMetaStock", { role: roleName(item.roleId), sold: formatNumber(item.sold), left: formatNumber(left ?? 0) })),
+      ),
+      h(
+        "span",
+        { class: "row-actions" },
+        h("button", { class: "ghost small", type: "button", onclick: () => editItem(item) }, t("embedEdit")),
+        h(
+          "button",
+          {
+            class: "ghost small",
+            type: "button",
+            onclick: async () => {
+              if (!confirm(t("economyItemRemoveConfirm", { name: item.name }))) {
+                return;
+              }
+              try {
+                await api(`/api/guilds/${guildId}/economy/items/${item.id}`, { method: "DELETE" });
+                toast(t("economyItemRemoved"));
+                editorSlot.hidden = true;
+                await load();
+              } catch (error) {
+                failed(error);
+              }
+            },
+          },
+          t("tagRemove"),
+        ),
+      ),
+    );
+  }
+
+  function editItem(item) {
+    const value = item ?? { name: "", description: "", price: 500, roleId: null, stock: null };
+    const itemName = h("input", { id: "economyItemName", type: "text", required: true, maxLength: limits.itemName, value: value.name, placeholder: t("economyItemNamePlaceholder") });
+    const description = h("input", { id: "economyItemDescription", type: "text", maxLength: limits.itemDescription, value: value.description ?? "" });
+    const price = h("input", { id: "economyItemPriceInput", type: "number", min: 1, max: limits.price, step: 1, required: true, value: value.price });
+    const role = picker({ id: "economyItemRole", options: roles, value: value.roleId, emptyLabel: t("economyItemRolePick") });
+    role.required = true;
+    const stock = h("input", { id: "economyItemStock", type: "number", min: 1, max: limits.stock, step: 1, value: value.stock ?? "", placeholder: t("economyItemStockNone") });
+    const save = h("button", { class: "primary", type: "submit" }, t("save"));
+    const editor = h(
+      "form",
+      {
+        onsubmit: async (event) => {
+          event.preventDefault();
+          setBusy(save, true);
+          try {
+            const body = { name: itemName.value, description: description.value, price: Number(price.value), roleId: role.value, stock: stock.value === "" ? null : Number(stock.value) };
+            await api(item ? `/api/guilds/${guildId}/economy/items/${item.id}` : `/api/guilds/${guildId}/economy/items`, { method: item ? "PUT" : "POST", body });
+            toast(t(item ? "economyItemChanged" : "economyItemAdded"));
+            editorSlot.hidden = true;
+            await load();
+          } catch (error) {
+            failed(error);
+          } finally {
+            setBusy(save, false);
+          }
+        },
+      },
+      h("div", { class: "economy-grid" }, field("economyItemName", "economyItemNameHelp", itemName), field("economyItemPriceInput", "economyItemPriceHelp", price)),
+      field("economyItemDescription", "economyItemDescriptionHelp", description),
+      h("div", { class: "economy-grid" }, field("economyItemRole", "economyItemRoleHelp", role), field("economyItemStock", "economyItemStockHelp", stock)),
+      h("div", { class: "toolbar" }, h("span", { class: "grow" }), h("button", { class: "ghost", type: "button", onclick: () => (editorSlot.hidden = true) }, t("cancel")), save),
+    );
+    editorSlot.replaceChildren(h("h3", { class: "application-editor-title" }, item ? t("economyItemEdit", { name: item.name }) : t("economyItemNew")), editor);
+    editorSlot.hidden = false;
+    itemName.focus();
+  }
+
+  // The richest members.
+  const topList = h("ol", { class: "economy-top" });
+  const noTop = h("p", { class: "muted empty" }, t("economyTopNone"));
+  const totalsLine = h("p", { class: "help grow" });
+  const reset = h(
+    "button",
+    {
+      class: "ghost small danger",
+      type: "button",
+      onclick: async () => {
+        if (!confirm(t("economyResetConfirm"))) {
+          return;
+        }
+        setBusy(reset, true);
+        try {
+          await api(`/api/guilds/${guildId}/economy/reset`, { method: "POST", body: { confirm: true } });
+          toast(t("economyResetDone"));
+          await load();
+        } catch (error) {
+          failed(error);
+        } finally {
+          setBusy(reset, false);
+        }
+      },
+    },
+    t("economyReset"),
+  );
+
+  async function load() {
+    const result = await api(`/api/guilds/${guildId}/economy`);
+    const first = limits === null;
+    limits = result.limits;
+    items = result.items;
+    if (first) {
+      fill(result.config);
+    }
+    itemList.replaceChildren(...items.map(itemRow));
+    noItems.hidden = items.length > 0;
+    showLimitCount(itemCount, "shopItems", items.length, limits.items);
+    newItem.disabled = items.length >= limits.items;
+    topList.replaceChildren(...result.top.map((row) => h("li", {}, h("span", { class: "economy-top-name", "data-person": row.userId, dir: "auto" }, row.userId), h("strong", {}, formatNumber(row.balance)))));
+    noTop.hidden = result.top.length > 0;
+    reset.hidden = result.top.length === 0;
+    totalsLine.textContent = t("economyTotals", { coins: formatNumber(result.totals.coins), members: formatNumber(result.totals.members) });
+    fillTicketNames(guildId, topList, result.top.map((row) => row.userId)).catch(() => {});
+  }
+
+  show(
+    guildLayout(
+      data,
+      "economy",
+      pageHero("economy", t("economyIntro"), data),
+      withGuide(
+        "economy",
+        data,
+        card(t("economySettings"), "sliders", "amber", settingsForm),
+        card(t("economyShop"), "gift", "pink", h("div", { class: "toolbar" }, h("p", { class: "help grow" }, t("economyShopHelp")), itemCount, newItem), noItems, itemList, editorSlot),
+        card(t("economyTop"), "trophy", "blue", h("div", { class: "toolbar" }, totalsLine, reset), noTop, topList),
+      ),
+    ),
+  );
+  await load();
+}
+
 // One question of an application form: its text, the size of the answer box
 // and whether it must be answered.
 function applicationQuestionRow(question, onRemove) {

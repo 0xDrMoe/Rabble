@@ -62,6 +62,8 @@ import { AfkStore } from "./afk/afkStore.js";
 import { createStickies } from "./sticky/stickies.js";
 import { StickyStore } from "./sticky/stickyStore.js";
 import { ApplicationStore } from "./applications/applicationStore.js";
+import { createMessageEarnings } from "./economy/earn.js";
+import { EconomyStore } from "./economy/economyStore.js";
 import { createHighlights } from "./highlights/highlights.js";
 import { HighlightStore } from "./highlights/highlightStore.js";
 import { createRoleConfirmations, RoleConfirmStore } from "./roles/roleConfirmations.js";
@@ -532,6 +534,8 @@ async function start() {
   const stickies = createStickies({ store: stickyStore, logger });
   // Staff applications (/apply and the dashboard's Applications page).
   const applicationStore = new ApplicationStore(db);
+  const economyStore = new EconomyStore(db);
+  const messageEarnings = createMessageEarnings({ store: economyStore });
   // Words members get a DM about (/highlight).
   const highlightStore = new HighlightStore(db);
   const highlights = createHighlights({ store: highlightStore, logger, forcedLanguage });
@@ -636,6 +640,7 @@ async function start() {
     stickyStore,
     stickies,
     applicationStore,
+    economyStore,
     highlightStore,
     highlights,
     roleConfirmations,
@@ -978,6 +983,7 @@ async function start() {
       }),
     );
     client.on(Events.MessageCreate, safely("leveling", (message) => leveling.handleMessage(message)));
+    client.on(Events.MessageCreate, safely("coins for chatting", (message) => messageEarnings.messageCreated(message)));
     client.on(Events.MessageCreate, safely("AFK", (message) => afk.messageCreated(message)));
     client.on(Events.MessageCreate, safely("sticky messages", (message) => stickies.messageCreated(message)));
     client.on(Events.MessageCreate, safely("channel automation", (message) => automation.messageCreated(message)));

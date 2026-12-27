@@ -16352,6 +16352,49 @@ dialog.quick-setup {
   margin: 0 0 12px;
 }
 
+/* Economy page. */
+.economy-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 0 16px;
+}
+
+.economy-grid > * {
+  min-width: 0;
+}
+
+.economy-top {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: economy-rank;
+}
+
+.economy-top li {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  counter-increment: economy-rank;
+}
+
+.economy-top li:last-child {
+  border-bottom: 0;
+}
+
+.economy-top li::before {
+  content: counter(economy-rank) ".";
+  min-width: 1.8em;
+  color: var(--muted);
+}
+
+.economy-top-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 /* --- Every screen size ------------------------------------------------------------
    Rules for how the site is held and pointed at, not for one page.
 

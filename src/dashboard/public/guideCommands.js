@@ -2846,6 +2846,59 @@ export const COMMAND_PARTS = [
         ],
       },
       {
+        id: "cmdcoins",
+        command: "/coins",
+        title: "/coins",
+        icon: "gift",
+        tone: "amber",
+        page: "economy",
+        related: "economy",
+        summary: "The server's economy: earn coins, spend them in the shop, pay members and play small games. Coins are play money for this server only.",
+        who: "Everyone. `give` and `take` need **Manage Server**. The server must have the economy turned on.",
+        usages: [
+          { usage: "/coins balance [member]", what: "Shows a wallet: coins, rank and coins earned in all.", options: [["member", "Whose wallet. Leave it out for your own."]] },
+          { usage: "/coins daily", what: "Collects the daily reward, once per day (UTC). Each day in a row adds the streak bonus, up to 7 days. Missing a day starts the streak over.", options: [] },
+          {
+            usage: "/coins pay member amount",
+            what: "Gives some of your coins to another member.",
+            options: [
+              ["member", "Who gets the coins. Not yourself or a bot."],
+              ["amount", "How many coins."],
+            ],
+          },
+          { usage: "/coins top", what: "Shows the 10 members with the most coins, and your own rank.", options: [] },
+          { usage: "/coins shop", what: "Lists the shop's items, their prices and the roles they give.", options: [] },
+          { usage: "/coins buy item", what: "Buys an item and gives you its role. If the role can't be given, no coins are taken.", options: [["item", "The item, picked from the list."]] },
+          {
+            usage: "/coins flip amount side",
+            what: "Bets on a coin flip. A right call pays double. Only when the server has games on.",
+            options: [
+              ["amount", "How many coins to bet, up to the server's highest bet."],
+              ["side", "Heads or Tails."],
+            ],
+          },
+          { usage: "/coins dice amount", what: "Rolls two dice against Rabble. The higher total pays double, a tie gives the bet back.", options: [["amount", "How many coins to bet."]] },
+          { usage: "/coins slots amount", what: "Spins three reels. Two alike pays 1.5 times the bet, three alike 10 times.", options: [["amount", "How many coins to bet."]] },
+          {
+            usage: "/coins give member amount",
+            what: "Staff: adds coins to a member.",
+            options: [
+              ["member", "The member."],
+              ["amount", "How many coins."],
+            ],
+          },
+          {
+            usage: "/coins take member amount",
+            what: "Staff: removes coins from a member. A balance never goes below zero.",
+            options: [
+              ["member", "The member."],
+              ["amount", "How many coins."],
+            ],
+          },
+        ],
+        example: ["/coins daily", "/coins pay member:@Player amount:100", "/coins slots amount:25"],
+      },
+      {
         id: "cmdapply",
         command: "/apply",
         title: "/apply",

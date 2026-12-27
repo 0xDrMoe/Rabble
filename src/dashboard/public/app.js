@@ -101,6 +101,7 @@ const showFeeds = dashboardPage("showFeeds");
 const showAutomation = dashboardPage("showAutomation");
 const showStickies = dashboardPage("showStickies");
 const showApplications = dashboardPage("showApplications");
+const showEconomy = dashboardPage("showEconomy");
 const showEvents = dashboardPage("showEvents");
 const showForms = dashboardPage("showForms");
 const showBackup = dashboardPage("showBackup");
@@ -169,6 +170,7 @@ const NAV = [
       { id: "guide", icon: "book", tone: "green" },
       { id: "activity", icon: "activity", tone: "purple", manage: true },
       { id: "problems", icon: "alert", tone: "amber", manage: true },
+      { id: "counters", icon: "chart", tone: "blue", manage: true },
     ],
   },
   {
@@ -214,7 +216,7 @@ const NAV = [
       { id: "music", icon: "music", tone: "pink", manage: true },
       { id: "starboard", icon: "star", tone: "amber", manage: true, on: (s) => Boolean(s.starboard?.channelId) },
       { id: "quotes", icon: "message", tone: "blue", manage: true, on: (s) => s.quotes?.enabled !== false },
-      { id: "counters", icon: "chart", tone: "blue", manage: true },
+      { id: "economy", icon: "gift", tone: "amber", manage: true },
       { id: "voicetime", icon: "volume", tone: "cyan", on: (s) => s.voiceTime !== false },
       { id: "events", icon: "calendar", tone: "purple", manage: true, on: (s) => (s.eventCalendars?.calendars ?? []).length > 0 },
     ],
@@ -4447,6 +4449,7 @@ const SHOW_PAGE = {
   counters: showCounters,
   sticky: showStickies,
   applications: showApplications,
+  economy: showEconomy,
   events: showEvents,
   forms: showForms,
   automation: showAutomation,
