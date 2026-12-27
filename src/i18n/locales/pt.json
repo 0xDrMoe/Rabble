@@ -2411,12 +2411,6 @@
   "myDataHowNoContact": "Para proteger os dados de todos, não mostro nem apago dados pessoais com comandos. Para obter uma cópia do que o Rabble guarda sobre você, ou para pedir a exclusão, escreva para o contato da Política de privacidade e inclua seu ID de usuário do Discord: `{id}`.",
   "myDataWhen": "Respondemos em até 30 dias (15 dias no Brasil) e antes podemos pedir que você confirme que a conta é sua. Uma exclusão fica retida por {days} dias, caso tenha sido um engano; depois é definitiva.",
   "myDataPrivacy": "Política de privacidade: {url}",
-  "myDataMessageCopyOn": "Suas mensagens: em servidores que registram mensagens apagadas e editadas, o Rabble guarda uma cópia de cada mensagem nova por até 7 dias para que o registro possa mostrá-la. Use o botão abaixo se não quiser que cópias das suas mensagens sejam guardadas, em nenhum servidor. Isso também impede que façam citações suas.",
-  "myDataMessageCopyOff": "Suas mensagens: você pediu ao Rabble para não guardar cópias das suas mensagens. O registro do servidor não guarda cópia do que você envia, em nenhum servidor, e ninguém pode fazer uma citação sua. Use o botão abaixo para mudar isso.",
-  "messageCopyTurnOn": "Não guardar minhas mensagens",
-  "messageCopyTurnOff": "Guardar cópias das minhas mensagens",
-  "messageCopyNowOff": "🙈 Pronto. A partir de agora o Rabble não guarda cópias das suas mensagens para os registros, em nenhum servidor, e ninguém pode fazer uma citação sua. As cópias já guardadas somem sozinhas em até 7 dias. A equipe ainda pode ver uma mensagem que você apagar pouco depois de enviar, e os tickets que você abrir continuam sendo salvos para o servidor.",
-  "messageCopyNowOn": "👁️ Pronto. Servidores que registram mensagens apagadas e editadas podem voltar a guardar uma cópia das suas mensagens novas, por até 7 dias. Citações suas continuam bloqueadas até você usar `/quote opt-in`.",
 
   "giveawayAccountAgeOption": "Só contas com pelo menos esses dias podem participar.",
   "giveawayServerAgeOption": "Só membros aqui há pelo menos esses dias podem participar.",

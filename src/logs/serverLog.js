@@ -550,7 +550,7 @@ export function createServerLog({
     if (![LogEvent.MESSAGE_DELETE, LogEvent.MESSAGE_EDIT, LogEvent.BULK_DELETE].some((event) => wants(guild, event, about))) {
       return false;
     }
-    // Their own choice (/mydata). Bots and webhooks have no such choice.
+    // Their own choice (the website's account page). Bots and webhooks have no such choice.
     return isFromBot(message) || !messageOptOut.isOn(message.author.id);
   }
   // `message` as the bot last knew it: from memory, else from the store.

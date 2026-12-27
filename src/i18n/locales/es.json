@@ -2411,12 +2411,6 @@
   "myDataHowNoContact": "Para proteger los datos de todos, no muestro ni borro datos personales con comandos. Para obtener una copia de lo que Rabble guarda sobre ti, o para que se borre, escribe al contacto de la Política de privacidad e incluye tu ID de usuario de Discord: `{id}`.",
   "myDataWhen": "Respondemos en un plazo de 30 días y antes podemos pedirte que confirmes que la cuenta es tuya. Un borrado se retiene {days} días por si fue un error; después es definitivo.",
   "myDataPrivacy": "Política de privacidad: {url}",
-  "myDataMessageCopyOn": "Tus mensajes: en los servidores que registran mensajes eliminados y editados, Rabble guarda una copia de cada mensaje nuevo durante un máximo de 7 días para que el registro pueda mostrarlo. Usa el botón de abajo si no quieres que se guarden copias de tus mensajes, en ningún servidor. También impide que otros hagan citas tuyas.",
-  "myDataMessageCopyOff": "Tus mensajes: has pedido a Rabble que no guarde copias de tus mensajes. El registro del servidor no guarda copia de lo que envías, en ningún servidor, y nadie puede hacer una cita tuya. Usa el botón de abajo para cambiarlo.",
-  "messageCopyTurnOn": "No guardar mis mensajes",
-  "messageCopyTurnOff": "Guardar copias de mis mensajes",
-  "messageCopyNowOff": "🙈 Hecho. A partir de ahora Rabble no guarda copias de tus mensajes para los registros, en ningún servidor, y nadie puede hacer una cita tuya. Las copias ya guardadas se eliminan solas en un máximo de 7 días. El equipo aún puede ver un mensaje que elimines poco después de enviarlo, y los tickets que abras se siguen guardando para el servidor.",
-  "messageCopyNowOn": "👁️ Hecho. Los servidores que registran mensajes eliminados y editados pueden volver a guardar una copia de tus mensajes nuevos, durante un máximo de 7 días. Las citas tuyas siguen bloqueadas hasta que uses `/quote opt-in`.",
 
   "giveawayAccountAgeOption": "Solo cuentas con al menos estos días pueden participar.",
   "giveawayServerAgeOption": "Solo miembros con al menos estos días aquí pueden participar.",

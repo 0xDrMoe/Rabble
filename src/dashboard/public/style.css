@@ -16513,3 +16513,11 @@ kbd {
     margin-bottom: 14px;
   }
 }
+
+/* /account: the "Your privacy" card under the Pro sections. */
+.account-privacy {
+  margin-top: 1.5rem;
+}
+.account-privacy h2 {
+  margin-top: 0;
+}

@@ -721,7 +721,7 @@ export async function showAccount() {
   const params = new URLSearchParams(location.search);
   // /account?back=<id>: a member putting their own Pro on a server they're in.
   const back = /^\d{17,20}$/.test(params.get("back") ?? "") ? params.get("back") : null;
-  const [me, pro] = await Promise.all([api("/api/me"), api(back ? `/api/pro?back=${back}` : "/api/pro")]);
+  const [me, pro, copy] = await Promise.all([api("/api/me"), api(back ? `/api/pro?back=${back}` : "/api/pro"), api("/api/me/message-copy")]);
   state.me = me;
   renderChrome();
   const wanted = params.get("server") ?? back;
@@ -742,7 +742,43 @@ export async function showAccount() {
   const body = h("div", { class: "pro-page" });
   const draw = (data) => body.replaceChildren(...proContent(data, wanted, draw, { own: true }));
   draw(pro);
-  show(h("div", { class: "pro-wrap" }, hero(t("proMenu"), t("accountIntro"), "purple", { iconName: "sparkles" }), body));
+  show(h("div", { class: "pro-wrap" }, hero(t("proMenu"), t("accountIntro"), "purple", { iconName: "sparkles" }), body, messageCopyCard(copy.off)));
+}
+
+// "Don't keep my messages" (routes/accountPrivacy.js): the person's own
+// choice that server logs keep no copy of their new messages. Only here.
+function messageCopyCard(off) {
+  let saved = Boolean(off);
+  const input = h("input", {
+    type: "checkbox",
+    role: "switch",
+    checked: saved,
+    "aria-label": t("messageCopyTitle"),
+    onchange: async () => {
+      input.disabled = true;
+      try {
+        saved = (await api("/api/me/message-copy", { method: "PUT", body: { off: input.checked } })).off;
+        toast(t(saved ? "messageCopyOffToast" : "messageCopyOnToast"));
+      } catch (error) {
+        failed(error);
+      } finally {
+        input.checked = saved;
+        input.disabled = false;
+      }
+    },
+  });
+  return h(
+    "section",
+    { class: "card account-privacy" },
+    h("h2", {}, t("accountPrivacyTitle")),
+    h(
+      "label",
+      { class: "switch-card" },
+      iconChip("shield", "purple", "sm"),
+      h("span", { class: "switch-text grow" }, h("strong", {}, t("messageCopyTitle")), h("span", { class: "help" }, t("messageCopyHelp"))),
+      h("span", { class: "switch" }, input),
+    ),
+  );
 }
 
 // --- Developer section -----------------------------------------------------------

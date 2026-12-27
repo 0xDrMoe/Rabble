@@ -171,8 +171,6 @@ export function createCommands({
   legalContact,
   // members/accountPrefs.js: /mydata's Rabble news button.
   accountPrefs = null,
-  // members/messageOptOut.js: /mydata's "Don't keep my messages" button.
-  messageOptOut = null,
   timeZones = noTimeZones,
   remapChannel,
   colors,
@@ -260,7 +258,7 @@ export function createCommands({
     createDehoistCommand({ guildSettings, logger, dehoist, forcedLanguage }),
     createTimestampCommand({ forcedLanguage, timeZones }),
     createTimeCommand({ timeZones, forcedLanguage }),
-    createMyDataCommand({ contact: legalContact, forcedLanguage, privacyUrl: dashboardUrl ? `${dashboardUrl}/privacy` : undefined, accountPrefs, messageOptOut }),
+    createMyDataCommand({ contact: legalContact, forcedLanguage, privacyUrl: dashboardUrl ? `${dashboardUrl}/privacy` : undefined, accountPrefs }),
     createBirthdayCommand({ guildSettings, store: birthdays, forcedLanguage }),
     ...createLevelCommands({ levels, leveling, guildSettings, forcedLanguage, logger }),
     ...createMusicCommands({ guildSettings, forcedLanguage, logger, music, playlists: musicPlaylists }),
