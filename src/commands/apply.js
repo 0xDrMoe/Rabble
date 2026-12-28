@@ -8,7 +8,7 @@
 // and an accepted one gets the form's role. Forms are made on the dashboard's
 // Applications page. See applications/applications.js.
 
-import { InteractionContextType, LabelBuilder, MessageFlags, ModalBuilder, PermissionFlagsBits, SlashCommandBuilder, TextInputBuilder, TextInputStyle } from "discord.js";
+import { InteractionContextType, LabelBuilder, MessageFlags, ModalBuilder, PermissionFlagsBits, RESTJSONErrorCodes, SlashCommandBuilder, TextInputBuilder, TextInputStyle } from "discord.js";
 import {
   ApplicationStatus,
   denyFormId,
@@ -31,6 +31,9 @@ import { withDescription } from "./moderation.js";
 
 const COMMAND_NAME = "apply";
 const DAY_MS = 24 * 60 * 60 * 1000;
+// An application saved but not yet posted for review is given this long (the
+// post is under way) before it counts as lost.
+const UNPOSTED_GRACE_MS = 5 * 60 * 1000;
 const REASON_INPUT = "reason";
 const answerInput = (index) => `q${index}`;
 
@@ -78,12 +81,40 @@ export function createApplyCommand({ store, forcedLanguage, logger, dm = sendDm,
     return (key, values) => translate(language, key, values);
   };
 
+  // Whether a waiting application can no longer be decided: its review message
+  // (or that message's channel) was deleted, or it was never posted. Anything
+  // unclear, like Discord not answering, counts as still there.
+  async function reviewLost(guild, application) {
+    if (!application.reviewMessageId) {
+      return now() - application.createdAt > UNPOSTED_GRACE_MS;
+    }
+    const channel = guild?.channels?.cache?.get(application.reviewChannelId);
+    if (!channel) {
+      return true;
+    }
+    if (typeof channel.messages?.fetch !== "function") {
+      return false;
+    }
+    try {
+      await channel.messages.fetch(application.reviewMessageId);
+      return false;
+    } catch (error) {
+      return error?.code === RESTJSONErrorCodes.UnknownMessage;
+    }
+  }
+
   // Why this member can't apply to the form right now ({ key, values }), or undefined.
-  function refusal(form, userId) {
+  async function refusal(form, userId, guild) {
     if (!form.open) {
       return { key: "applyClosed", values: { form: form.name } };
     }
-    const last = store.latest(form.guildId, form.id, userId);
+    let last = store.latest(form.guildId, form.id, userId);
+    // Nobody can press its buttons any more, so it would block them for good.
+    if (last?.status === ApplicationStatus.PENDING && (await reviewLost(guild, last))) {
+      store.remove(form.guildId, last.id);
+      logger?.info?.("Removed a waiting application whose review message is gone", { guildId: form.guildId, application: last.id });
+      last = store.latest(form.guildId, form.id, userId);
+    }
     if (last?.status === ApplicationStatus.PENDING) {
       return { key: "applyPending", values: { form: form.name } };
     }
@@ -104,7 +135,7 @@ export function createApplyCommand({ store, forcedLanguage, logger, dm = sendDm,
     if (!form) {
       return answer(Status.REFUSED, "applyNoForm");
     }
-    const refused = refusal(form, interaction.user.id);
+    const refused = await refusal(form, interaction.user.id, interaction.guild);
     if (refused) {
       return answer(Status.REFUSED, refused.key, refused.values);
     }
@@ -143,7 +174,7 @@ export function createApplyCommand({ store, forcedLanguage, logger, dm = sendDm,
       return answer(Status.REFUSED, "applyNoForm");
     }
     // Checked again: the form may have closed, or they applied in another window.
-    const refused = refusal(form, interaction.user.id);
+    const refused = await refusal(form, interaction.user.id, interaction.guild);
     if (refused) {
       return answer(Status.REFUSED, refused.key, refused.values);
     }

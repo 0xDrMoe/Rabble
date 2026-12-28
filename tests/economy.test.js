@@ -197,7 +197,7 @@ describe("/coins", () => {
       member,
       memberPermissions: { has: () => manage },
       inCachedGuild: () => true,
-      options: { getSubcommand: () => sub, getInteger: (name) => options[name] ?? null, getString: (name) => options[name] ?? null, getUser: (name) => options[name] ?? null },
+      options: { getSubcommand: () => sub, getInteger: (name) => options[name] ?? null, getString: (name) => options[name] ?? null, getUser: (name) => options[name] ?? null, getMember: (name) => (options[name] && !options[name].left ? {} : null) },
       reply: async (payload) => sent.push(payload),
     });
     return { outcome, sent: sent[0] };
@@ -228,6 +228,8 @@ describe("/coins", () => {
     store.add(GUILD, ALICE, 100);
     expect((await run({ sub: "pay", options: { member: person(ALICE), amount: 10 } })).outcome.key).toBe("coinsBadTarget");
     expect((await run({ sub: "pay", options: { member: person(BOB, true), amount: 10 } })).outcome.key).toBe("coinsBadTarget");
+    expect((await run({ sub: "pay", options: { member: { ...person(BOB), left: true }, amount: 10 } })).outcome.key).toBe("coinsBadTarget");
+    expect(store.account(GUILD, ALICE).balance).toBe(100);
     expect((await run({ sub: "pay", options: { member: person(BOB), amount: 500 } })).outcome.key).toBe("coinsNotEnough");
     expect((await run({ sub: "pay", options: { member: person(BOB), amount: 30 } })).outcome.key).toBe("coinsPaid");
     expect(store.account(GUILD, BOB).balance).toBe(30);
