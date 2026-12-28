@@ -1730,6 +1730,27 @@ const MIGRATIONS = [
   (db) => {
     addColumns(db, "account_prefs", { no_message_copy: "INTEGER NOT NULL DEFAULT 0", no_message_copy_at: "INTEGER" });
   },
+  // 102: where Pro upgrades come from (plans/proFunnel.js). Counts per day of
+  // how often the Pro page was opened from each place and how many went on to
+  // Checkout, and one row per paid Checkout (its ID hashed, only so Stripe
+  // telling us twice counts once). Never who.
+  `
+  CREATE TABLE IF NOT EXISTS pro_funnel (
+    day    INTEGER NOT NULL,
+    source TEXT NOT NULL,
+    step   TEXT NOT NULL,
+    total  INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, source, step)
+  );
+  CREATE TABLE IF NOT EXISTS pro_upgrades (
+    session_hash TEXT PRIMARY KEY,
+    source       TEXT NOT NULL,
+    tier         TEXT NOT NULL,
+    period       TEXT NOT NULL,
+    day          INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS pro_upgrades_by_day ON pro_upgrades (day);
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

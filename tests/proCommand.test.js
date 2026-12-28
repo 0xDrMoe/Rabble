@@ -57,12 +57,12 @@ describe("/pro", () => {
     expect(reply.content).toContain("**Butterflies** is on the free plan.");
     const [trial, back, compare] = buttonsOf(reply);
     expect(trial.custom_id).toBe(`${PRO_TRIAL_PREFIX}:go`);
-    expect(back.url).toBe(`${DASHBOARD}/pro?back=${GUILD_ID}`);
-    expect(compare.url).toBe(`${DASHBOARD}/pro?section=compare`);
+    expect(back.url).toBe(`${DASHBOARD}/pro?back=${GUILD_ID}&from=discord`);
+    expect(compare.url).toBe(`${DASHBOARD}/pro?section=compare&from=discord`);
 
     const member = fakeInteraction();
     await command.execute(member);
-    expect(buttonsOf(replyOf(member)).map((button) => button.custom_id ?? button.url)).toEqual([`${DASHBOARD}/pro?back=${GUILD_ID}`, `${DASHBOARD}/pro?section=compare`]);
+    expect(buttonsOf(replyOf(member)).map((button) => button.custom_id ?? button.url)).toEqual([`${DASHBOARD}/pro?back=${GUILD_ID}&from=discord`, `${DASHBOARD}/pro?section=compare&from=discord`]);
     expect(replyOf(member).content).toContain("ask them to run /pro");
   });
 
@@ -70,7 +70,7 @@ describe("/pro", () => {
     await settings.set(GUILD_ID, Setting.MEMBER_BACKING, false);
     const member = fakeInteraction();
     await command.execute(member);
-    expect(buttonsOf(replyOf(member)).map((button) => button.url)).toEqual([`${DASHBOARD}/pro?section=compare`]);
+    expect(buttonsOf(replyOf(member)).map((button) => button.url)).toEqual([`${DASHBOARD}/pro?section=compare&from=discord`]);
   });
 
   it("lets only the owner start the trial, once", async () => {

@@ -2258,6 +2258,34 @@ a.stat:hover {
   grid-template-columns: subgrid;
 }
 
+/* The plan card's usage meters: what a free server has nearly used up. */
+.plan-usage {
+  margin-block: 12px;
+}
+
+.plan-usage .meter-fill.usage-near {
+  background: #f59e0b;
+}
+
+.plan-usage .meter-fill.usage-full {
+  background: var(--danger);
+}
+
+.plan-usage .meter-note {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.plan-usage > .help {
+  margin-top: 8px;
+}
+
+.dev-upgrades .dev-total > * {
+  border-top: 2px solid var(--border);
+  font-weight: 650;
+}
+
 .meters.aligned .meter-value {
   text-align: end;
 }

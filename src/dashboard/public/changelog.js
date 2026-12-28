@@ -17,6 +17,19 @@
 
 export const CHANGELOG = [
   {
+    version: "3.92.0",
+    date: "2026-12-28",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "Usage meters: a free server's Overview now shows what is close to a plan limit, like 9 of 10 feeds, and what Pro raises it to. Servers with room to spare see nothing new.",
+        ],
+      },
+      { title: "Changed", items: ["The Privacy Policy now covers a count of how often the Pro page is opened from each place that links to it. It counts places, never people."] },
+    ],
+  },
+  {
     version: "3.91.2",
     date: "2026-12-28",
     changes: [
