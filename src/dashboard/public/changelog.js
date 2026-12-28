@@ -17,6 +17,19 @@
 
 export const CHANGELOG = [
   {
+    version: "3.91.2",
+    date: "2026-12-28",
+    changes: [
+      {
+        title: "Fixed",
+        items: [
+          "Applications: a member is no longer stuck waiting when the review message for their application was deleted. They can apply again.",
+          "Coins: /coins pay only pays members who are in the server.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.91.1",
     date: "2026-12-27",
     changes: [{ title: "Changed", items: ["The Don't keep my messages switch is on your account page on the website only."] }],

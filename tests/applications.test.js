@@ -253,6 +253,32 @@ describe("/apply", () => {
     expect((await press({ customId: openId(1) })).outcome.key).toBe("applyPending");
   });
 
+  it("lets a member apply again once their waiting application can't be reviewed any more", async () => {
+    await apply();
+    const channel = guild.channels.cache.get(REVIEW);
+    // Still there, or Discord didn't say: they keep waiting.
+    channel.messages = { fetch: vi.fn(async () => ({ id: "600000000000000001" })) };
+    expect((await apply()).outcome.key).toBe("applyPending");
+    channel.messages.fetch = vi.fn(async () => {
+      throw Object.assign(new Error("Service unavailable"), { status: 503 });
+    });
+    expect((await apply()).outcome.key).toBe("applyPending");
+    // The review message was deleted.
+    channel.messages.fetch = vi.fn(async () => {
+      throw Object.assign(new Error("Unknown Message"), { code: 10008 });
+    });
+    const again = await press({ customId: openId(1) });
+    expect(again.sent.modal.custom_id).toBe(formId(1));
+    expect(store.counts(GUILD).pending).toBe(0);
+    // The review channel itself was deleted.
+    channel.messages.fetch = vi.fn(async () => ({}));
+    await apply();
+    expect(store.counts(GUILD).pending).toBe(1);
+    guild.channels.cache.delete(REVIEW);
+    await press({ customId: openId(1) });
+    expect(store.counts(GUILD).pending).toBe(0);
+  });
+
   it("keeps nothing when the review channel can't be posted in", async () => {
     guild.channels.cache.get(REVIEW).send = vi.fn(async () => {
       throw new Error("Missing Access");

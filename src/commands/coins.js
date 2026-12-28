@@ -144,7 +144,8 @@ export function createCoinsCommand({ store, forcedLanguage, logger, randomInt = 
       case "pay": {
         const user = target();
         const amount = interaction.options.getInteger("amount", true);
-        if (!user || user.id === userId) {
+        // Someone who isn't in the server could never spend them here.
+        if (!user || user.id === userId || !interaction.options.getMember("member")) {
           return answer(Status.REFUSED, "coinsBadTarget");
         }
         const moved = store.transfer(guildId, userId, user.id, amount);
