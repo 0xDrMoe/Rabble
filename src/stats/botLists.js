@@ -21,6 +21,11 @@
 // only when it changed or the last one is older than REPEAT_AFTER_MS (so a
 // listing never goes stale). A failure is logged and tried again next time;
 // one list being down doesn't hold up the other.
+//
+// A list's site can sit behind a visitor check that turns a server away with
+// a 403 and a web page instead of an answer. That isn't the token's fault, so
+// the other way of sending the token isn't tried, and it is logged once (not
+// on every try) until the list answers again.
 
 const TOPGG_METRICS = "https://top.gg/api/v1/projects/@me/metrics";
 const DBL_API = "https://discordbotlist.com/api/v1";
@@ -28,6 +33,17 @@ export const POST_EVERY_MS = 30 * 60 * 1000;
 export const REPEAT_AFTER_MS = 6 * 60 * 60 * 1000;
 const TIMEOUT_MS = 10_000;
 const SNOWFLAKE = /^\d{17,20}$/;
+const USER_AGENT = "Rabble (+https://rabble.bot)";
+
+// Whether the site's visitor check answered instead of the list itself.
+function challenged(response) {
+  if (response.status !== 403 && response.status !== 503) {
+    return false;
+  }
+  const mitigated = response.headers?.get?.("cf-mitigated");
+  const type = response.headers?.get?.("content-type") ?? "";
+  return mitigated === "challenge" || type.includes("text/html");
+}
 
 // TOPGG_TOKEN from .env, or null. A v1 token; "Bearer " in front is fine.
 export function topggToken(env = process.env) {
@@ -64,9 +80,9 @@ async function call(list, request, fetch) {
   const ways = list.auth;
   let response;
   for (let tries = 0; tries < ways.length; tries += 1) {
-    const headers = { Authorization: ways[list.way](list.token), "Content-Type": "application/json" };
+    const headers = { Authorization: ways[list.way](list.token), "Content-Type": "application/json", "User-Agent": USER_AGENT };
     response = await fetch(request.url, { method: request.method, headers, body: JSON.stringify(request.body), signal: AbortSignal.timeout(TIMEOUT_MS) });
-    if (response.ok || ![401, 403].includes(response.status) || ways.length === 1) {
+    if (response.ok || ![401, 403].includes(response.status) || ways.length === 1 || challenged(response)) {
       break;
     }
     list.way = (list.way + 1) % ways.length;
@@ -76,7 +92,20 @@ async function call(list, request, fetch) {
 
 // Options: token (top.gg), dblToken (discordbotlist.com), fetch, now (tests)
 export function createBotListPoster({ token = null, dblToken: dbl = null, logger, fetch = globalThis.fetch, now = Date.now }) {
-  const lists = LISTS.map((list, index) => ({ ...list, token: [token, dbl][index], last: null, way: 0, commandsSent: false })).filter((list) => list.token);
+  const lists = LISTS.map((list, index) => ({ ...list, token: [token, dbl][index], last: null, way: 0, commandsSent: false, blocked: false })).filter((list) => list.token);
+
+  // Logs a refusal. A visitor check is logged the first time only, until the
+  // list answers again.
+  function refused(list, response, message) {
+    if (!challenged(response)) {
+      logger.warn(message, { list: list.name, status: response.status });
+      return;
+    }
+    if (!list.blocked) {
+      list.blocked = true;
+      logger.warn("A bot list's site is turning this server away with a visitor check. It will be tried again", { list: list.name, status: response.status });
+    }
+  }
 
   async function send(list, { servers, shards, botId }) {
     if (list.last && list.last.servers === servers && now() - list.last.at < REPEAT_AFTER_MS) {
@@ -89,9 +118,10 @@ export function createBotListPoster({ token = null, dblToken: dbl = null, logger
     try {
       const response = await call(list, request, fetch);
       if (!response.ok) {
-        logger.warn("A bot list refused the server count", { list: list.name, status: response.status });
+        refused(list, response, "A bot list refused the server count");
         return false;
       }
+      list.blocked = false;
       list.last = { servers, at: now() };
       return true;
     } catch (error) {
@@ -126,9 +156,10 @@ export function createBotListPoster({ token = null, dblToken: dbl = null, logger
         try {
           const response = await call(list, request, fetch);
           if (!response.ok) {
-            logger.warn("A bot list refused the command list", { list: list.name, status: response.status });
+            refused(list, response, "A bot list refused the command list");
             return false;
           }
+          list.blocked = false;
           list.commandsSent = true;
           logger.info("Sent the command list to a bot list", { list: list.name, commands: commands.length });
           return true;

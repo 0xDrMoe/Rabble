@@ -33,6 +33,29 @@ describe("bot lists", () => {
     expect(only).toHaveBeenCalledTimes(1);
   });
 
+  it("logs a site's visitor check once and doesn't blame the token", async () => {
+    const BOT = "100000000000000001";
+    const page = { ok: false, status: 403, headers: new Headers({ "cf-mitigated": "challenge", "content-type": "text/html; charset=UTF-8" }) };
+    let open = false;
+    const fetch = vi.fn(async () => (open ? { ok: true, status: 200, headers: new Headers() } : page));
+    const logger = fakeLogger();
+    const poster = createBotListPoster({ dblToken: "tok2", logger, fetch });
+    expect(await poster.post({ servers: 9, botId: BOT })).toBe(false);
+    expect(await poster.postCommands({ commands: [{ name: "ping", description: "Pong!", type: 1 }], botId: BOT })).toBe(false);
+    expect(await poster.post({ servers: 9, botId: BOT })).toBe(false);
+    // One request each time: the "Bot " way of sending the token isn't tried.
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(fetch.mock.calls.every(([, init]) => init.headers.Authorization === "tok2" && init.headers["User-Agent"])).toBe(true);
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(logger.warn.mock.calls[0][0]).toMatch(/visitor check/);
+    // Once the list answers, a later block is logged again.
+    open = true;
+    expect(await poster.post({ servers: 9, botId: BOT })).toBe(true);
+    open = false;
+    expect(await poster.post({ servers: 10, botId: BOT })).toBe(false);
+    expect(logger.warn).toHaveBeenCalledTimes(2);
+  });
+
   it("sends the slash commands to discordbotlist.com once, with the token the way it takes it", async () => {
     const BOT = "100000000000000001";
     const commands = [{ name: "ping", description: "Pong!", type: 1 }];
