@@ -23,6 +23,7 @@ import { result, Status } from "../logs/actionLog.js";
 import { Plan, ProSource, TRIAL_DAYS, TrialUnavailable } from "../plans/plans.js";
 import { SERVERS_PER_SUBSCRIPTION } from "../plans/subscriptions.js";
 import { PRO_PRICES } from "../dashboard/public/planLimits.js";
+import { proLink, UpgradeSource } from "../dashboard/public/upgradeSources.js";
 import { Setting } from "../settings/guildSettings.js";
 import { withDescription } from "./moderation.js";
 
@@ -66,10 +67,10 @@ export function createProCommand({ plans = null, guildSettings, forcedLanguage, 
       );
     }
     if (dashboardUrl && state.plan !== Plan.PRO && backingAllowed(guildId)) {
-      row.addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(`${dashboardUrl}/pro?back=${guildId}`).setLabel(text("proPutMine")));
+      row.addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(`${dashboardUrl}${proLink(UpgradeSource.DISCORD, { back: guildId })}`).setLabel(text("proPutMine")));
     }
     if (dashboardUrl) {
-      row.addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(`${dashboardUrl}/pro?section=compare`).setLabel(text("proCompare")));
+      row.addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(`${dashboardUrl}${proLink(UpgradeSource.DISCORD, { section: "compare" })}`).setLabel(text("proCompare")));
     }
     return row.components.length > 0 ? [row] : [];
   }

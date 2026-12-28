@@ -12,6 +12,8 @@
 //                                    { period: "month" | "year" | "lifetime",
 //                                    tier: "pro" | "branding" } (monthly Pro
 //                                    if left out; lifetime is paid once)
+//   POST   /api/pro/visit            counts one opening of the Pro page, { from }
+//                                    (where its link was pressed; no login, no names)
 //   POST   /api/pro/portal           a Stripe billing portal page (card, cancel)
 //   POST   /api/pro/gift-checkout    a Stripe Checkout page to buy a gift code,
 //                                    { period: "month" | "year" }
@@ -24,7 +26,9 @@
 // Registered by buildDashboard (../app.js).
 
 import { discordStoreUrl, syncEntitlements } from "../../plans/discordEntitlements.js";
-import { BillingPeriod, createStripe, handleStripeEvent, syncStripeSubscription, verifyStripeSignature } from "../../plans/stripe.js";
+import { BillingPeriod, createStripe, handleStripeEvent, paidProCheckout, syncStripeSubscription, verifyStripeSignature } from "../../plans/stripe.js";
+import { FunnelStep, noProFunnel } from "../../plans/proFunnel.js";
+import { cleanUpgradeSource } from "../public/upgradeSources.js";
 import { ProServerRefused, SERVERS_PER_SUBSCRIPTION } from "../../plans/subscriptions.js";
 import { GiftRefused, GiftStore } from "../../plans/gifts.js";
 import { cleanReferralCode, ReferralStore } from "../../plans/referrals.js";
@@ -49,7 +53,7 @@ const PRICES_MS = 6 * 60 * 60 * 1000;
 // withDiscordLogin, logAction, planJson, logger. `stripe` replaces the Stripe
 // client in tests.
 export function registerBillingRoutes(app, options) {
-  const { db, config, discord, plans, applications, guildSettings, requireSession, requireGuild, knownGuilds, withDiscordLogin, logAction, planJson, logger, aiCredits = null, aiOpen = false } = options;
+  const { db, config, discord, plans, applications, guildSettings, requireSession, requireGuild, knownGuilds, withDiscordLogin, logAction, planJson, logger, aiCredits = null, aiOpen = false, funnel = noProFunnel } = options;
   // Whether members who don't manage the server may put their Pro on it.
   const backingAllowed = (guildId) => guildSettings?.get(guildId, Setting.MEMBER_BACKING) !== false;
   const subscriptions = plans.subscriptions;
@@ -326,6 +330,22 @@ export function registerBillingRoutes(app, options) {
 
   const stripeLimit = { config: { rateLimit: { max: 5, timeWindow: "1 minute" } } };
 
+  // Counting is never worth failing a page or a payment over.
+  const countStep = (source, step) => {
+    try {
+      funnel.count(source, step);
+    } catch (error) {
+      logger.warn("Couldn't count a Pro page step", { step, error });
+    }
+  };
+
+  // The Pro page says it was opened and from where (/pro?from=...). Counted
+  // per place and day, never per person (plans/proFunnel.js).
+  app.post("/api/pro/visit", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (request) => {
+    countStep(request.body?.from, FunnelStep.VIEW);
+    return { ok: true };
+  });
+
   app.post("/api/pro/checkout", stripeLimit, async (request, reply) => {
     const session = requireSession(request, reply);
     if (!session) {
@@ -339,6 +359,7 @@ export function registerBillingRoutes(app, options) {
     if (!BUY_PERIODS.includes(period) || !TIERS.includes(tier) || !stripe.sells(period, tier)) {
       return reply.code(400).send({ error: "bad-period" });
     }
+    const source = cleanUpgradeSource(request.body?.from);
     if (period === LIFETIME) {
       try {
         const url = await stripe.lifetimeCheckout({
@@ -347,7 +368,9 @@ export function registerBillingRoutes(app, options) {
           successUrl: `${config.url}/pro?paid=1`,
           cancelUrl: `${config.url}/pro`,
           customerId: subscriptions.customerOf(session.userId),
+          source,
         });
+        countStep(source, FunnelStep.CHECKOUT);
         return { url };
       } catch (error) {
         logger.error("Couldn't open Stripe Checkout for a lifetime plan", { userId: session.userId, error });
@@ -368,7 +391,9 @@ export function registerBillingRoutes(app, options) {
         coupon: period === BillingPeriod.MONTH && tier === Tier.PRO && launchFor(session.userId) ? config.stripe.launchCoupon : null,
         referrer,
         trialDays: cardTrialFor(session.userId) ? TRIAL_DAYS : null,
+        source,
       });
+      countStep(source, FunnelStep.CHECKOUT);
       return { url };
     } catch (error) {
       logger.error("Couldn't open Stripe Checkout", { userId: session.userId, error });
@@ -590,6 +615,10 @@ export function registerBillingRoutes(app, options) {
         const saved = await handleStripeEvent(event, { stripe, subscriptions, gifts, referrals, aiCredits, credit: referralCredit, onRisk, onReward, onAi });
         if (saved) {
           logger.info("Pro subscription by card changed", { userId: saved.userId, status: saved.status, tier: saved.tier, period: saved.period, event: event.type });
+        }
+        const paid = paidProCheckout(event);
+        if (paid && funnel.paid(paid)) {
+          logger.info("Pro bought", { source: cleanUpgradeSource(paid.source), tier: paid.tier, period: paid.period });
         }
       } catch (error) {
         // Stripe tries again later.

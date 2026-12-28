@@ -44,6 +44,7 @@ import { PARTNERS } from "./partners.js";
 import { TESTIMONIALS } from "./testimonials.js";
 import { FEATURE_PAGES, featurePage, featurePath } from "./features.js";
 import { limitFor, Plan, PLAN_LIMITS, PLAN_PRICES, PRO_PRICES, SERVERS_PER_PLAN } from "./planLimits.js";
+import { cleanUpgradeSource, proLink, UpgradeSource } from "./upgradeSources.js";
 import { COMPARE_ROWS, COMPARED_BOTS, COMPARED_SPECIALISTS, COMPARED_ON, CompareState } from "./compare.js";
 import { h, icon, iconChip } from "./ui.js";
 
@@ -1514,8 +1515,8 @@ const LANDING_PRO_LIMITS = ["feeds", "tags", "ticketPanels", "colorRoles", "quot
 function landingPricing(stagger) {
   const money = (period, tier = "pro") => formatMoney(PLAN_PRICES[tier][period].amount, PLAN_PRICES[tier][period].currency);
   const saving = yearlySaving(PRO_PRICES);
-  const proHref = "/pro";
-  const compareHref = "/pro?section=compare";
+  const proHref = proLink(UpgradeSource.LANDING);
+  const compareHref = proLink(UpgradeSource.LANDING, { section: "compare" });
   const list = (keys) => h("ul", { class: "landing-plan-list" }, keys.map(([key, values]) => h("li", {}, icon("check"), t(key, values))));
   return landingSection(
     "pricing",
@@ -1572,7 +1573,7 @@ function landingPricing(stagger) {
           t("landingPlanLifetime", { price: money("lifetime", "branding") }),
         ),
         list([["landingPlanBrand1"], ["landingPlanBrand2"], ["landingPlanBrand3"], ["landingPlanPro2", { count: SERVERS_PER_PLAN }]]),
-        h("div", { class: "landing-actions" }, h("a", { class: "button ghost big", href: "/pro?plan=branding" }, icon("bot"), t("landingGetBranding"))),
+        h("div", { class: "landing-actions" }, h("a", { class: "button ghost big", href: proLink(UpgradeSource.LANDING, { plan: "branding" }) }, icon("bot"), t("landingGetBranding"))),
       ),
     ),
     h("p", { class: "landing-plan-note reveal" }, t("landingPricingNote")),
@@ -2485,7 +2486,35 @@ async function showProVisitor() {
 
 // The Pro page: prices and the comparison for a visitor, their own
 // subscriptions and servers for someone signed in (dashboard.js).
+// Where the link to the Pro page was pressed (/pro?from=meter), so the
+// developers can count which nudges bring people here and which of those
+// pay. It's a place, never a person, and it's remembered through the login
+// until Checkout opens (routes/billing.js, plans/proFunnel.js).
+const PRO_FROM_KEY = "proFrom";
+const PRO_FROM_KEPT_MS = 30 * 60 * 1000;
+let proVisitCounted = null;
+function noteProVisit() {
+  const params = new URLSearchParams(location.search);
+  // Back from paying: that visit was counted on the way in.
+  if (params.has("paid")) {
+    return;
+  }
+  const asked = params.get("from");
+  const kept = recall(PRO_FROM_KEY);
+  const fresh = kept && typeof kept.at === "number" && Date.now() - kept.at < PRO_FROM_KEPT_MS;
+  // The same visit again: back from logging in, or another tab of this page.
+  if ((!asked && fresh) || proVisitCounted === location.search) {
+    return;
+  }
+  proVisitCounted = location.search;
+  const from = cleanUpgradeSource(asked);
+  remember(PRO_FROM_KEY, { from, at: Date.now() });
+  api("/api/pro/visit", { method: "POST", body: { from } }).catch(() => {});
+}
+const proCameFrom = () => cleanUpgradeSource(recall(PRO_FROM_KEY)?.from);
+
 async function showPro() {
+  noteProVisit();
   await loadMeQuietly();
   if (!state.me) {
     await showProVisitor();
@@ -2707,7 +2736,7 @@ function proContent(data, wanted, draw, { own = false } = {}) {
       ? async () => {
           location.href = `/auth/login?next=${loginNext}`;
         }
-      : openStripe("/api/pro/checkout", { period, tier, ref: recall("proRef") ?? undefined });
+      : openStripe("/api/pro/checkout", { period, tier, ref: recall("proRef") ?? undefined, from: proCameFrom() });
   // Every plan on sale: { pro: { month, year, lifetime }, branding: ... }
   // (an older answer only has Pro's `prices`).
   const plans = data.plans && Object.keys(data.plans).length > 0 ? data.plans : Object.keys(prices).length > 0 ? { pro: prices } : {};

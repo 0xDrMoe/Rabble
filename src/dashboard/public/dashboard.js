@@ -17,6 +17,7 @@ import {
 import { butterfly } from "./fun.js";
 import { exportFileName, IMPORT_LIMITS, MAX_JSON_LENGTH, readEmbedJson, writeEmbedJson } from "./embedImport.js";
 import { Plan, PLAN_LIMITS, PRO_PRICES, proRaises, SERVERS_PER_PLAN } from "./planLimits.js";
+import { proLink, UpgradeSource } from "./upgradeSources.js";
 import { RESPONDER_TEMPLATES, TAG_TEMPLATES, responderFromTemplate, tagFromTemplate } from "./customCommandTemplates.js";
 import { buildCurve, CURVE_PRESETS, MAX_FORMULA_LENGTH, STANDARD_FORMULA, standardCurve as standardLevelCurve, tryBuildCurve } from "./levelCurve.js";
 import { contextsUsing, exampleValues, fillVariables, findVariableProblems, variablesFor } from "./variables.js";
@@ -189,7 +190,7 @@ function showLimitCount(pill, key, count, max = planLimit(key)) {
   const hintText = t("planLimitHint", { free: formatNumber(PLAN_LIMITS[key].free), pro: formatNumber(PLAN_LIMITS[key].pro) });
   pill.title = hintText;
   if (!limitHints.has(pill)) {
-    limitHints.set(pill, h("a", { class: "plan-hint", href: "/pro?section=compare" }));
+    limitHints.set(pill, h("a", { class: "plan-hint", href: proLink(UpgradeSource.LIMIT, { section: "compare" }) }));
   }
   const hint = limitHints.get(pill);
   hint.textContent = hintText;
@@ -1241,6 +1242,37 @@ function devOverviewContent(data, { requests, refresh }) {
     h("p", { class: "muted small" }, t("devGrowthNote", { days: growth?.setupDays ?? 7 })),
   );
 
+  // Where Pro upgrades came from: openings of the Pro page per place, how many
+  // went on to Checkout and how many paid (plans/proFunnel.js).
+  const upgrades = data.upgrades;
+  const upgradesCard = card(
+    t("devUpgradesTitle"),
+    "sparkles",
+    "purple",
+    h("p", { class: "help" }, t("devUpgradesHelp", { days: upgrades?.days ?? 30 })),
+    !upgrades || upgrades.total.views + upgrades.total.checkouts + upgrades.total.paid === 0
+      ? h("p", { class: "muted empty" }, t("devUpgradesNone"))
+      : h(
+          "div",
+          { class: "table-wrap" },
+          h(
+            "table",
+            { class: "table dev-upgrades" },
+            h("thead", {}, h("tr", {}, h("th", {}, t("devUpgradesSource")), h("th", { class: "num" }, t("devUpgradesViews")), h("th", { class: "num" }, t("devUpgradesCheckouts")), h("th", { class: "num" }, t("devUpgradesPaid")))),
+            h(
+              "tbody",
+              {},
+              upgrades.sources
+                .filter((entry) => entry.views + entry.checkouts + entry.paid > 0)
+                .map((entry) =>
+                  h("tr", {}, h("td", {}, t(`upgradeSource_${entry.source}`)), h("td", { class: "num" }, formatNumber(entry.views)), h("td", { class: "num" }, formatNumber(entry.checkouts)), h("td", { class: "num" }, h("span", { class: entry.paid > 0 ? "badge badge-green" : "badge" }, formatNumber(entry.paid)))),
+                ),
+              h("tr", { class: "dev-total" }, h("th", { scope: "row" }, t("devUpgradesTotal")), h("td", { class: "num" }, formatNumber(upgrades.total.views)), h("td", { class: "num" }, formatNumber(upgrades.total.checkouts)), h("td", { class: "num" }, formatNumber(upgrades.total.paid))),
+            ),
+          ),
+        ),
+  );
+
   const featureCard = card(
     t("devFeaturesTitle"),
     "sparkles",
@@ -1427,7 +1459,7 @@ function devOverviewContent(data, { requests, refresh }) {
     jump,
     devSection("glance", null, tiles),
     devSection("health", t("devSectionHealthHelp"), h("div", { class: "dev-grid" }, uptimeCard, incidentsCard, errorsCard)),
-    devSection("use", t("devSectionUseHelp"), h("div", { class: "dev-grid wide" }, growthCard, commandsCard, featureCard, biggestCard)),
+    devSection("use", t("devSectionUseHelp"), h("div", { class: "dev-grid wide" }, growthCard, upgradesCard, commandsCard, featureCard, biggestCard)),
     devSection("system", t("devSectionSystemHelp"), h("div", { class: "dev-grid wide" }, processCard, maintenanceCard)),
     devSection("team", t("devSectionTeamHelp"), h("div", { class: "dev-grid" }, newsCard, requests, actionsCard)),
   ].filter(Boolean);
@@ -6410,7 +6442,7 @@ function proHint(data, feature) {
   if (data.plan?.features?.includes(feature) !== false) {
     return null;
   }
-  return h("p", { class: "tip pro-hint" }, icon("sparkles"), h("span", {}, t("proOnlyHint")), h("a", { class: "button ghost small", href: `/pro?server=${data.guild.id}` }, t("planGetPro")));
+  return h("p", { class: "tip pro-hint" }, icon("sparkles"), h("span", {}, t("proOnlyHint")), h("a", { class: "button ghost small", href: proLink(UpgradeSource.FEATURE, { server: data.guild.id }) }, t("planGetPro")));
 }
 
 // AI credits on the AI page: what the server has left, where it comes from,
@@ -10721,6 +10753,34 @@ export async function showOverview(guildId) {
   );
 }
 
+// From this share of a free limit a meter shows on the plan card, and at most
+// this many of them: a nudge, not a wall of bars.
+const USAGE_NEAR = 0.8;
+const USAGE_SHOWN = 4;
+
+// The plan card's usage meters: the things this server has nearly (or fully)
+// used its free limit of, fullest first, each a link to the Pro page. Null
+// when nothing is close, so most servers never see it.
+function planUsageMeters(data) {
+  const near = (data.usage ?? []).filter((entry) => PLAN_LIMITS[entry.key] && entry.limit > 0 && entry.used / entry.limit >= USAGE_NEAR).slice(0, USAGE_SHOWN);
+  if (near.length === 0) {
+    return null;
+  }
+  const canBuy = data.plan?.canBuy && !data.devView;
+  const row = (entry) => {
+    const full = entry.used >= entry.limit;
+    const values = { used: formatNumber(entry.used), limit: formatNumber(entry.limit), pro: formatNumber(entry.pro) };
+    const parts = [
+      h("span", { class: "meter-label" }, PLAN_LIMITS[entry.key].label.replace(/ \(.*\)$/, "")),
+      h("span", { class: "meter", role: "img", "aria-label": t(full ? "planUsageFullLabel" : "planUsageLabel", values) }, fillBar(`meter-fill ${full ? "usage-full" : "usage-near"}`, Math.min(1, entry.used / entry.limit))),
+      h("span", { class: "meter-value" }, t("planUsageValue", values)),
+      h("span", { class: "meter-note" }, t("planUsagePro", values)),
+    ];
+    return canBuy ? h("a", { class: "meter-row", href: proLink(UpgradeSource.METER, { server: data.guild.id }) }, parts) : h("div", { class: "meter-row" }, parts);
+  };
+  return h("div", { class: "plan-usage" }, h("h3", { class: "dev-subtitle" }, t("planUsageTitle")), h("div", { class: "meters aligned" }, near.map(row)), h("p", { class: "help" }, t("planUsageHelp")));
+}
+
 // The server's plan on the Overview: free or Pro (and until when), the one free
 // trial for the owner, and what Pro adds. Buying Pro comes later.
 function planCard(data) {
@@ -10740,7 +10800,7 @@ function planCard(data) {
         : null;
   const getPro =
     (!pro || onTrial) && plan.canBuy && !data.devView
-      ? h("a", { class: "button primary small", href: `/pro?server=${data.guild.id}` }, icon("sparkles", "icon small"), t("planGetPro"))
+      ? h("a", { class: "button primary small", href: proLink(UpgradeSource.OVERVIEW, { server: data.guild.id }) }, icon("sparkles", "icon small"), t("planGetPro"))
       : null;
   const trialButton =
     !pro && plan.trialAvailable && data.isOwner && !data.devView
@@ -10775,6 +10835,7 @@ function planCard(data) {
     "purple",
     h("p", {}, guildPlanChip(plan), " ", status),
     trialNote,
+    pro ? null : planUsageMeters(data),
     // A grandfathered server: it keeps the free limits from before they went down.
     !pro && plan.legacy ? h("p", { class: "tip plan-legacy-note" }, icon("check"), h("span", {}, t("planLegacyNote"))) : null,
     h("p", { class: "help" }, t("planPromise")),
@@ -10793,7 +10854,7 @@ function planCard(data) {
       getPro,
       trialButton,
       !pro && plan.trialAvailable && !data.isOwner ? h("span", { class: "help" }, t("planTrialOwner")) : null,
-      h("a", { class: "button ghost small", href: "/pro?section=compare" }, t("planCompare")),
+      h("a", { class: "button ghost small", href: proLink(UpgradeSource.OVERVIEW, { section: "compare" }) }, t("planCompare")),
       plan.fromYou ? h("a", { class: "button ghost small", href: "/pro" }, t("planManageYours")) : null,
       plan.canBuy ? null : h("span", { class: "help grow" }, t("planBuySoon")),
     ),

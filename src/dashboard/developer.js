@@ -306,7 +306,7 @@ async function eachLimited(items, limit, work) {
 
 // Registers the /api/dev routes. `requireSession` is app.js's (401 without a
 // login). `developers` from createDeveloperCheck.
-export function registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, serverGrowth, feeds, devActions, incidents, plans, applications, news = null, accountPrefs = null, aiFlags = null, aiPolicies = null, logger }) {
+export function registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, serverGrowth, feeds, devActions, incidents, plans, applications, news = null, accountPrefs = null, aiFlags = null, aiPolicies = null, funnel = null, logger }) {
   const health = new BotHealthStore(db);
   const errorGroups = new ErrorGroupStore(db);
   const ownerNames = new Map();
@@ -425,6 +425,8 @@ export function registerDeveloperRoutes(app, { db, discord, guildSettings, devel
       commands: commandUsage.overall({ days: 30, limit: 10 }),
       // Servers added, set up within a week and removed, per week (stats/serverGrowth.js).
       growth: serverGrowth ? serverGrowth.report({ weeks: 12, now }) : null,
+      // Where Pro upgrades came from in the last 30 days (plans/proFunnel.js).
+      upgrades: funnel ? funnel.report({ days: 30 }) : null,
       // The bot process (written with its heartbeat every HEARTBEAT_MS).
       bot: report ? { ...report, reportedAt: healthRow.updatedAt, fresh: reportFresh } : null,
       // Nightly database backups (storage/backups.js) and whether Discord has

@@ -35,7 +35,7 @@ describe("trial reminders", () => {
     expect(to).toBe(user);
     expect(message.embeds[0].data.title).toBe("Your Pro trial on Butterfly Garden ends soon");
     expect(message.embeds[0].data.description).toContain("nothing you saved is deleted");
-    expect(message.components[0].components[0].data.url).toBe(`https://rabble.example/pro?server=${GUILD}`);
+    expect(message.components[0].components[0].data.url).toBe(`https://rabble.example/pro?server=${GUILD}&from=discord`);
     expect(await reminders.sweep()).toBe(0);
     expect(send).toHaveBeenCalledOnce();
     closeDatabase(db);

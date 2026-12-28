@@ -686,6 +686,25 @@ const PLAN_COUNTS = Object.freeze({
   ],
 });
 
+// The limits whose value is a size the admin picks, not a number of things kept.
+const SIZE_LIMITS = new Set(["autoCloseHours", "musicQueue"]);
+
+// How many of each counted thing the saved settings hold: { tags: 12, ... }.
+// `saved(setting)` gives a saved value. Where two settings share a limit
+// (autoroles for members and for bots) the fuller one counts: each has the
+// limit to itself.
+export function settingCounts(saved) {
+  const counts = {};
+  for (const [setting, entries] of Object.entries(PLAN_COUNTS)) {
+    for (const [key, count] of entries) {
+      if (!SIZE_LIMITS.has(key)) {
+        counts[key] = Math.max(counts[key] ?? 0, count(saved(setting)));
+      }
+    }
+  }
+  return counts;
+}
+
 // The error for going over a plan limit, in the reader's language on the page.
 export function planLimitError(setting, key, plan) {
   const limit = limitFor(plan, key);

@@ -230,7 +230,7 @@ export function createStripe({
     // the other). `referrer`: the Discord user ID whose link brought them.
     // `trialDays`: start with a free trial this long (the card is taken now
     // and charged when the trial ends, unless they cancel first); null = pay now.
-    async checkout({ userId, successUrl, cancelUrl, customerId = null, period = BillingPeriod.MONTH, tier = Tier.PRO, coupon = null, referrer = null, trialDays = null }) {
+    async checkout({ userId, successUrl, cancelUrl, customerId = null, period = BillingPeriod.MONTH, tier = Tier.PRO, coupon = null, referrer = null, trialDays = null, source = null }) {
       const price = period === LIFETIME ? null : priceOf(period, tier);
       if (!price) {
         throw new TypeError(`No Stripe price for a ${period}ly ${tier} subscription.`);
@@ -248,7 +248,8 @@ export function createStripe({
         customer: customerId ?? undefined,
         allow_promotion_codes: coupon ? undefined : "true",
         discounts: coupon ? [{ coupon }] : undefined,
-        metadata: { user_id: String(userId), period, tier, referrer: referrer ?? undefined },
+        // `source`: the place on the site the buyer came from (plans/proFunnel.js).
+        metadata: { user_id: String(userId), period, tier, referrer: referrer ?? undefined, source: source ?? undefined },
         subscription_data: {
           metadata: { user_id: String(userId), tier, referrer: referrer ?? undefined },
           trial_period_days: Number.isInteger(trialDays) && trialDays > 0 ? trialDays : undefined,
@@ -258,7 +259,7 @@ export function createStripe({
     },
     // A Checkout page to pay once for a tier for life. The plan is saved when
     // Stripe says it's paid (handleStripeEvent).
-    async lifetimeCheckout({ userId, successUrl, cancelUrl, customerId = null, tier = Tier.PRO }) {
+    async lifetimeCheckout({ userId, successUrl, cancelUrl, customerId = null, tier = Tier.PRO, source = null }) {
       const price = priceOf(LIFETIME, tier);
       if (!price) {
         throw new TypeError(`No Stripe price for lifetime ${tier}.`);
@@ -275,7 +276,7 @@ export function createStripe({
         // Without a saved customer, make one, so the billing portal has the
         // receipt (Managed Payments looks after customers itself).
         customer_creation: customerId || managedPayments ? undefined : "always",
-        metadata: { kind: LIFETIME, user_id: String(userId), tier },
+        metadata: { kind: LIFETIME, user_id: String(userId), tier, source: source ?? undefined },
         payment_intent_data: managedPayments ? undefined : { metadata: { kind: LIFETIME, user_id: String(userId), tier } },
       };
       return openCheckout(values, customerId);
@@ -522,4 +523,23 @@ export async function syncStripeSubscription(subscriptionId, { stripe, subscript
   const tier = stripe.tierOfPrice?.(idOf(item?.price) ?? idOf(item?.plan)) ?? subscription?.metadata?.tier ?? before?.tier;
   const record = stripeSubscription(subscription ? { ...subscription, metadata: { ...subscription.metadata, user_id: userId, tier } } : subscription);
   return record ? subscriptions.save(record) : null;
+}
+
+// A paid Pro Checkout in an event, for the count of where upgrades come from
+// (plans/proFunnel.js): { sessionId, source, tier, period }, or null for any
+// other event (a gift, AI credits, a Checkout still waiting for its money).
+export function paidProCheckout(event) {
+  const object = event?.data?.object ?? {};
+  if (event?.type !== "checkout.session.completed" && event?.type !== "checkout.session.async_payment_succeeded") {
+    return null;
+  }
+  const kind = object.metadata?.kind;
+  if ((kind && kind !== LIFETIME) || !object.metadata?.user_id || typeof object.id !== "string") {
+    return null;
+  }
+  // "unpaid" = a bank payment under way: its own event follows when it lands.
+  if (object.payment_status !== "paid" && object.payment_status !== "no_payment_required") {
+    return null;
+  }
+  return { sessionId: object.id, source: object.metadata.source ?? null, tier: object.metadata.tier ?? Tier.PRO, period: kind === LIFETIME ? LIFETIME : (object.metadata.period ?? BillingPeriod.MONTH) };
 }

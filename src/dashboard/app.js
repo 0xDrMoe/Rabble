@@ -167,6 +167,8 @@ import { AiCreditStore } from "../ai/credits.js";
 import { AiApprovalStore, ApprovalKind } from "../ai/approvals.js";
 import { AiPolicyReviews } from "../ai/policyReviews.js";
 import { AiFlagStore, createFlagReporter } from "../ai/flagStore.js";
+import { ProFunnel } from "../plans/proFunnel.js";
+import { createPlanUsage } from "./planUsage.js";
 import { createTicketAssistant, DEFAULT_BOT_MONTHLY_LIMIT } from "../ai/ticketAssistant.js";
 import { QuoteStore } from "../quotes/quoteStore.js";
 
@@ -566,6 +568,8 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   const accountPrefs = new AccountPrefStore(db);
   const news = new NewsStore(db);
   const formFeeds = new FormFeedStore(db);
+  // How close a server is to its plan's limits, for the Overview's usage meters.
+  const planUsage = createPlanUsage({ guildSettings, feeds, formFeeds, scheduledMessages, applications, economy, logger });
   const botStats = new BotStatsStore(db);
   // Outages and their timelines, for /status and the Developer page.
   const incidents = new IncidentStore(db);
@@ -580,6 +584,13 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   // Each time one of the AI assistant's safeguards steps in (ai/safety.js),
   // for the Developer page. Nobody on a server sees these.
   const aiFlags = new AiFlagStore(db);
+  // Where Pro upgrades come from, as counts (plans/proFunnel.js).
+  const proFunnel = new ProFunnel(db);
+  try {
+    proFunnel.prune();
+  } catch (error) {
+    logger.warn("Couldn't clear old Pro page counts", { error });
+  }
   const aiPolicies = new AiPolicyReviews(db);
   const aiFlagReporter = createFlagReporter({ store: aiFlags, alert: alertDevelopers, logger });
   const cardBackgrounds = new CardBackgroundStore(db);
@@ -1467,12 +1478,12 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
 
   // Buying Pro and picking its servers (routes/billing.js).
   const proApplications = new ProApplicationStore(db);
-  registerBillingRoutes(app, { db, config, discord, plans, aiCredits, aiOpen: config.aiReady !== false, applications: proApplications, guildSettings, requireSession, requireGuild, knownGuilds, withDiscordLogin, logAction, planJson, logger, stripe: stripeClient });
+  registerBillingRoutes(app, { db, config, discord, plans, aiCredits, aiOpen: config.aiReady !== false, applications: proApplications, guildSettings, requireSession, requireGuild, knownGuilds, withDiscordLogin, logAction, planJson, logger, stripe: stripeClient, funnel: proFunnel });
   registerVoteRoutes(app, { config, votes: new VoteStore(db), logger });
   // The Developer section's routes (developer.js): bot developers only.
   // Incidents: the public list, the developers' controls and the outage watcher (routes/incidents.js).
   registerIncidentRoutes(app, { incidents, botStats, developers, devActions, requireSession, logger });
-  registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, serverGrowth, feeds, devActions, incidents, plans, applications: proApplications, news, accountPrefs, aiFlags, aiPolicies, logger });
+  registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, serverGrowth, feeds, devActions, incidents, plans, applications: proApplications, news, accountPrefs, aiFlags, aiPolicies, funnel: proFunnel, logger });
 
   app.get("/api/guilds/:id", async (request, reply) => {
     const access = await requireGuild(request, reply);
@@ -1501,6 +1512,8 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       aiReady: config.aiReady !== false,
       // The server's plan and its limits (public/planLimits.js), for counters, the Pro page and "Pro raises this" notes.
       plan: planJson(guildId, access.session),
+      // What the server has of each thing its plan limits, fullest first (planUsage.js).
+      usage: manage ? planUsage(guildId) : null,
       // Command rules and premade setups: the owner or whoever added the bot.
       canManagePermissions: manage ? await canManagePermissions(guild, access.session.userId) : false,
       botInviterId: manage ? await botInviterId(guildId) : null,

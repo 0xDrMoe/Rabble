@@ -13,6 +13,7 @@
 // Rabble, not about one server's custom bot.
 
 import { messageEmbed } from "../messages/embeds.js";
+import { proLink, UpgradeSource } from "../dashboard/public/upgradeSources.js";
 import { ButtonBuilder, ButtonStyle, ActionRowBuilder } from "discord.js";
 import { BRAND_COLOR } from "../guilds/guildJoin.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
@@ -32,7 +33,7 @@ export function trialReminderMessage({ kind, guildName, guildId, expiresAt, lang
   const components = dashboardUrl
     ? [
         new ActionRowBuilder().addComponents(
-          new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(`${dashboardUrl}/pro?server=${guildId}`).setLabel(translate(language, "trialKeepPro")).setEmoji("🦋"),
+          new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(`${dashboardUrl}${proLink(UpgradeSource.DISCORD, { server: guildId })}`).setLabel(translate(language, "trialKeepPro")).setEmoji("🦋"),
         ),
       ]
     : [];
