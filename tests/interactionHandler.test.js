@@ -59,7 +59,19 @@ describe("interaction handler", () => {
     const interaction = fakeCommandInteraction("country");
     await handlerFor({ execute: failing(new Error("boom")) }, { logger })(interaction);
     const ref = interaction.reply.mock.calls[0][0].content.match(/E-[0-9A-F]{6}/)[0];
-    expect(logger.error).toHaveBeenCalledWith("Command crashed", expect.objectContaining({ ref }));
+    expect(logger.error).toHaveBeenCalledWith("Command crashed", expect.objectContaining({ ref, place: "/country" }));
+  });
+
+  it("logs which subcommand or button crashed", async () => {
+    const logger = fakeLogger();
+    const error = new Error("boom");
+    const interaction = { ...fakeCommandInteraction("country"), options: { getSubcommandGroup: () => null, getSubcommand: () => "set" } };
+    await handlerFor({ execute: failing(error) }, { logger })(interaction);
+    expect(logger.error).toHaveBeenLastCalledWith("Command crashed", expect.objectContaining({ place: "/country set", error }));
+
+    const button = { ...fakeCommandInteraction(), customId: "rp:1:2", isChatInputCommand: () => false, isButton: () => true };
+    await handlerFor({ componentPrefixes: { "rp:": { label: "Role panel button", handle: failing(error) } } }, { logger })(button);
+    expect(logger.error).toHaveBeenLastCalledWith("Button or form crashed", expect.objectContaining({ place: "Role panel button", customId: "rp:1:2", error }));
   });
 
   it("translates the error message", async () => {

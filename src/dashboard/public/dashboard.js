@@ -1058,6 +1058,63 @@ function devFolded(items, shown, foldId, listClass) {
   ];
 }
 
+// The Errors card's list: every error of the bot and the dashboard, latest
+// first, kept across restarts (logs/errorGroups.js). Each says what went wrong
+// and where, why, how often, and what leads to its full line in the log.
+function devErrorList(data, refresh) {
+  const groups = data.errorGroups ?? [];
+  if (groups.length === 0) {
+    return [h("p", { class: "muted empty" }, t("devNoErrors"))];
+  }
+  const clearButton = (label, clear, attributes = {}) => {
+    const button = h("button", { type: "button", class: "ghost small", ...attributes }, label);
+    button.addEventListener("click", async () => {
+      setBusy(button, true);
+      try {
+        if (await clear()) {
+          await refresh();
+        }
+      } catch (error) {
+        failed(error);
+      } finally {
+        setBusy(button, false);
+      }
+    });
+    return button;
+  };
+  const rows = groups.map((group) => {
+    const source = t(`devErrorSource_${group.source}`);
+    const last = `${formatDate(group.lastAt)} (${formatAgo(group.lastAt)})`;
+    return h(
+      "li",
+      {},
+      h("div", { class: "dev-error-what" }, h("strong", { dir: "ltr" }, group.message), group.place ? h("code", { dir: "ltr" }, group.place) : null),
+      group.reason ? h("code", { dir: "ltr" }, group.reason) : null,
+      h(
+        "span",
+        { class: "muted" },
+        group.count === 1 ? t("devErrorGroupOnce", { source, last }) : t("devErrorGroupMeta", { source, count: formatNumber(group.count), first: formatDate(group.firstAt), last }),
+      ),
+      group.lines || group.ref ? h("code", { class: "muted", dir: "ltr" }, [group.ref, group.lines].filter(Boolean).join(" · ")) : null,
+      clearButton(t("devErrorClear"), () => api(`/api/dev/errors/${group.id}`, { method: "DELETE" }), { "aria-label": `${t("devErrorClear")}: ${[group.message, group.place].filter(Boolean).join(", ")}` }),
+    );
+  });
+  const count = formatNumber(data.errorGroupsTotal ?? groups.length);
+  return [
+    ...devFolded(rows, 4, "errors", "dev-error-groups"),
+    h(
+      "div",
+      { class: "toolbar dev-error-tools" },
+      h("p", { class: "help grow" }, t("devErrorGroupsHelp")),
+      groups.length > 1
+        ? clearButton(t("devErrorsClearAll", { count }), async () =>
+            confirm(t("devErrorsClearConfirm", { count })) ? api("/api/dev/errors/clear", { method: "POST", body: { until: groups[0].lastAt } }) : null,
+          )
+        : null,
+    ),
+  ];
+}
+
 function devOverviewContent(data, { requests, refresh }) {
   const { stats, bot, commands } = data;
   const online = stats.online;
@@ -1152,42 +1209,9 @@ function devOverviewContent(data, { requests, refresh }) {
             { hourly: true, tone: "red" },
           ),
           h("p", { class: "help" }, t("devErrorsSinceStart", { errors: formatNumber(problems.errorsSinceStart), warnings: formatNumber(problems.warningsSinceStart) })),
-          problems.recent.length === 0
-            ? h("p", { class: "muted empty" }, t("devNoErrors"))
-            : null,
-          ...devFolded(
-            problems.recent.map((entry) => h("li", {}, h("time", { class: "muted" }, formatDate(entry.at)), h("code", { dir: "ltr" }, entry.message))),
-            4,
-            "errors",
-            "dev-errors",
-          ),
         ]
       : h("p", { class: "muted empty" }, t("devNoReport")),
-    // Kept across restarts, for the bot and the dashboard (logs/errorGroups.js).
-    data.errorGroups?.length > 0
-      ? h(
-          "details",
-          { class: "dev-fold", "data-fold": "error-groups" },
-          h("summary", {}, t("devErrorGroupsFold", { count: formatNumber(data.errorGroups.length) })),
-          h("p", { class: "help" }, t("devErrorGroupsHelp")),
-          h(
-            "ol",
-            { class: "dev-error-groups" },
-            data.errorGroups.map((group) =>
-              h(
-                "li",
-                {},
-                h("code", { dir: "ltr" }, group.message),
-                h(
-                  "span",
-                  { class: "muted" },
-                  t("devErrorGroupMeta", { source: t(`devErrorSource_${group.source}`), count: formatNumber(group.count), first: formatDate(group.firstAt), last: formatAgo(group.lastAt) }),
-                ),
-              ),
-            ),
-          ),
-        )
-      : null,
+    ...devErrorList(data, refresh),
   );
 
   const commandsCard = card(

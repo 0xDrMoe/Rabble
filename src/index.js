@@ -326,9 +326,9 @@ async function start() {
   // The servers the bot is in and its health, for the dashboard's Developer section.
   const botHealth = new BotHealthStore(db);
   const problems = createProblemCounter();
-  onProblem((level, message) => problems.record(level, message));
-  // Every error counted per message across restarts, for the Developer page,
-  // and a note to ERROR_WEBHOOK_URL for new ones and crashes (logs/errorGroups.js).
+  onProblem(problems.record);
+  // Every error counted across restarts, with where and why, for the Developer
+  // page, and a note to ERROR_WEBHOOK_URL for new ones and crashes (logs/errorGroups.js).
   const errorGroups = new ErrorGroupStore(db);
   let errorAlerts = null;
   try {

@@ -924,8 +924,31 @@ describe("dashboard", () => {
     expect(response.statusCode).toBe(500);
     const { ref } = response.json();
     expect(ref).toMatch(/^E-[0-9A-F]{6}$/);
-    expect(logger.error).toHaveBeenCalledWith("Dashboard request failed", expect.objectContaining({ ref }));
+    expect(logger.error).toHaveBeenCalledWith("Dashboard request failed", expect.objectContaining({ ref, place: "GET /api/guilds/:id" }));
     await crashing.close();
+  });
+
+  it("says the bot left when it was removed while the page was open", async () => {
+    const logger = fakeLogger();
+    const forgetBotGuilds = vi.fn();
+    const open = await buildDashboard({ config, db, discord: { ...discord, forgetBotGuilds }, guildSettings, store, logger });
+    const cookies = await login();
+    const refused = (path, code = 50001) =>
+      Object.assign(new Error("Missing Access"), { code, status: 403, method: "GET", url: `https://discord.com/api/v10/guilds/${GUILD_ID}${path}` });
+    const save = () => open.inject({ method: "PUT", url: `/api/guilds/${GUILD_ID}/settings`, cookies, payload: { logsChannelId: LOGS_ID }, headers: { origin: URL_ORIGIN } });
+
+    discord.channels.mockRejectedValueOnce(refused("/channels"));
+    const response = await save();
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toEqual({ error: "bot-not-in-server" });
+    expect(forgetBotGuilds).toHaveBeenCalledOnce();
+    expect(logger.error).not.toHaveBeenCalled();
+
+    // Something else the bot isn't allowed to read there is still a failure.
+    discord.channels.mockRejectedValueOnce(refused("/audit-logs"));
+    expect((await save()).statusCode).toBe(500);
+    expect(logger.error).toHaveBeenCalledOnce();
+    await open.close();
   });
 
   it("adds the server checkup and top commands to the Overview stats", async () => {

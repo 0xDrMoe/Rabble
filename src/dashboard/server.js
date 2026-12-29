@@ -47,8 +47,8 @@ async function start() {
   const alertDevelopers = (text) => errorAlerts?.send(text);
   const app = await buildDashboard({ config, db, discord, guildSettings, store, logger, minifyScripts, alertDevelopers });
 
-  // The dashboard's errors counted per message for the Developer page, and a
-  // note to ERROR_WEBHOOK_URL for new ones and crashes (logs/errorGroups.js).
+  // The dashboard's errors counted for the Developer page, with where and why,
+  // and a note to ERROR_WEBHOOK_URL for new ones and crashes (logs/errorGroups.js).
   let errorAlerts = null;
   try {
     const webhook = errorWebhookUrl();

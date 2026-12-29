@@ -205,6 +205,7 @@ import { registerScheduledRoutes } from "./routes/scheduled.js";
 import { registerCustomBotRoutes } from "./routes/customBot.js";
 import { CustomBotStore } from "../customBots/customBotStore.js";
 import { routeDiscordByGuild } from "../customBots/discordRouter.js";
+import { isBotGoneError } from "../utils/discordErrors.js";
 import { errorReference } from "../utils/errorReference.js";
 import { serverCheckup } from "./checkup.js";
 import { CommandUsageStore } from "../stats/commandUsage.js";
@@ -799,8 +800,16 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     if (error.statusCode && error.statusCode < 500) {
       return reply.code(error.statusCode).send({ error: error.code ?? "bad-request", message: error.message });
     }
+    const place = `${request.method} ${request.routeOptions?.url ?? "(unknown address)"}`;
+    // The bot was removed from the server while someone had its pages open:
+    // the same answer as requireGuild's, and the server list is read again.
+    if (isBotGoneError(error)) {
+      discord.forgetBotGuilds?.();
+      logger.warn("Dashboard request for a server the bot can't see any more", { place, url: request.url });
+      return request.url.startsWith("/api/") ? reply.code(404).send({ error: "bot-not-in-server" }) : refusePage(reply, 404, "bot-not-in-server");
+    }
     const ref = errorReference();
-    logger.error("Dashboard request failed", { ref, method: request.method, url: request.url, error });
+    logger.error("Dashboard request failed", { ref, place, url: request.url, error });
     return reply.code(500).send({ error: "internal", ref });
   });
 

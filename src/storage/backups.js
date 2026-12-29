@@ -1,8 +1,9 @@
 // Nightly copies of data/bot.db, kept for BACKUP_KEEP_DAYS days in
 // data/backups/ (or BACKUP_DIR). Each copy is made with SQLite's online
-// backup while the bot keeps running, written under a temporary name, checked
-// (PRAGMA quick_check) and only then renamed to bot-YYYY-MM-DD.db, so a
-// half-written or broken copy never looks like a good one.
+// backup while the bot keeps running (copyDatabase), written under a temporary
+// name, checked (PRAGMA quick_check) and only then renamed to
+// bot-YYYY-MM-DD.db, so a half-written or broken copy never looks like a good
+// one.
 //
 // These copies sit on the same disk as the database: they undo a bad
 // migration or a mistaken delete, not a lost server. With the BACKUP_S3_*
@@ -22,6 +23,8 @@ export const BACKUP_CHECK_MS = 60 * 60 * 1000;
 export const OFFSITE_RETRY_MS = 3 * 60 * 60 * 1000;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+// The backup's pages per step: more than any database has, so there is one step.
+const ALL_PAGES = 2 ** 31 - 1;
 const FILE = /^bot-(\d{4}-\d{2}-\d{2})\.db$/;
 
 const dayOf = (time) => new Date(time).toISOString().slice(0, 10);
@@ -78,9 +81,33 @@ function finishCopy(file) {
   }
 }
 
+// Writes a copy of `db` to the file `to`, over a connection of its own.
+//
+// SQLite refuses to start a backup over a connection that is in the middle of
+// a write (the bot saves something many times a minute), and starts one over
+// from the beginning when another connection writes between two steps. A
+// second, read-only connection never writes, and taking every page in one
+// step keeps it on the database as it was when the copy began, while the bot
+// and the dashboard go on saving. The step runs off the main thread.
+export async function copyDatabase(db, to) {
+  const file = db.prepare("PRAGMA database_list").all().find((entry) => entry.name === "main")?.file;
+  if (!file) {
+    // In memory (tests): there is no file for a second connection to open.
+    await sqliteBackup(db, to);
+    return;
+  }
+  const source = new DatabaseSync(file, { readOnly: true });
+  try {
+    source.exec("PRAGMA busy_timeout = 5000");
+    await sqliteBackup(source, to, { rate: ALL_PAGES });
+  } finally {
+    source.close();
+  }
+}
+
 // Copies `db` to `dir`/bot-<day>.db and deletes backups older than
 // `keepDays`. Returns { file, day, bytes, removed }.
-export async function backupDatabase(db, { dir = DEFAULT_BACKUP_DIR, keepDays = DEFAULT_KEEP_DAYS, now = Date.now(), backupImpl = sqliteBackup } = {}) {
+export async function backupDatabase(db, { dir = DEFAULT_BACKUP_DIR, keepDays = DEFAULT_KEEP_DAYS, now = Date.now(), backupImpl = copyDatabase } = {}) {
   await mkdir(dir, { recursive: true, mode: 0o700 });
   const day = dayOf(now);
   const file = join(dir, `bot-${day}.db`);

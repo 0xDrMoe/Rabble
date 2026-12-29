@@ -17,6 +17,17 @@
 
 export const CHANGELOG = [
   {
+    version: "3.92.1",
+    date: "2026-12-29",
+    changes: [
+      { title: "Changed", items: ["The Privacy Policy now says what Rabble keeps of an error: what failed, where and why, and nothing about any person."] },
+      {
+        title: "Fixed",
+        items: ["Fixed an issue with copying some roles with /role clone.", "Fixed an issue with dashboard pages that were open when the bot left a server.", "Fixed an issue with the daily database backup."],
+      },
+    ],
+  },
+  {
     version: "3.92.0",
     date: "2026-12-28",
     changes: [

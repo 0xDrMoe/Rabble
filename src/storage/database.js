@@ -1751,6 +1751,35 @@ const MIGRATIONS = [
   );
   CREATE INDEX IF NOT EXISTS pro_upgrades_by_day ON pro_upgrades (day);
   `,
+  // 103: an error group (76) also says where the error happened, why, the lines
+  // of code it passed through and its latest reference code, and has an ID to
+  // clear it by (logs/errorGroups.js). `identity` is what makes it one group;
+  // groups from before stay, without those.
+  (db) => {
+    if (db.prepare("PRAGMA table_info(error_groups)").all().some((column) => column.name === "identity")) {
+      return;
+    }
+    db.exec(`
+      CREATE TABLE error_groups_new (
+        id       INTEGER PRIMARY KEY AUTOINCREMENT,
+        identity TEXT    NOT NULL UNIQUE,
+        source   TEXT    NOT NULL,
+        message  TEXT    NOT NULL,
+        place    TEXT    NOT NULL DEFAULT '',
+        reason   TEXT    NOT NULL DEFAULT '',
+        lines    TEXT    NOT NULL DEFAULT '',
+        ref      TEXT    NOT NULL DEFAULT '',
+        count    INTEGER NOT NULL,
+        first_at INTEGER NOT NULL,
+        last_at  INTEGER NOT NULL
+      );
+      INSERT INTO error_groups_new (identity, source, message, count, first_at, last_at)
+        SELECT source || char(10) || message || char(10) || char(10), source, message, count, first_at, last_at FROM error_groups ORDER BY last_at;
+      DROP TABLE error_groups;
+      ALTER TABLE error_groups_new RENAME TO error_groups;
+      CREATE INDEX error_groups_by_time ON error_groups (last_at);
+    `);
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
