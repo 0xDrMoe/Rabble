@@ -173,17 +173,22 @@ describe("the Templates page's routes", () => {
   it("keep a setting someone made while it was running", async () => {
     const place = templateServer();
     const mine = { channelId: "700000000000000009", threshold: 7, emoji: "🔥" };
+    const types = [{ id: "ours", label: "Our own type" }];
     const createRole = place.discord.createRole.getMockImplementation();
     const page = await open(place, {
       discordExtra: {
         createRole: vi.fn(async (guildId, body) => {
           await dash.guildSettings.set(G1, Setting.STARBOARD, mine);
+          await dash.guildSettings.set(G1, Setting.TICKET_CATEGORIES, types);
           return createRole(guildId, body);
         }),
       },
     });
-    await add(page, "gaming");
+    const run = await add(page, "gaming");
     expect(page.saved(Setting.STARBOARD)).toEqual(mine);
+    expect(page.saved(Setting.TICKET_CATEGORIES)).toEqual(types);
+    expect(place.posted("open-a-ticket")).toEqual([]);
+    expect(run.failed.map((item) => item.id)).toEqual(["feature:tickets"]);
   });
 
   it("can be undone where they changed settings, and what they made stays", async () => {
@@ -207,6 +212,26 @@ describe("the Templates page's routes", () => {
     const { plan } = (await page.send("GET", "/community")).json();
     expect(plan.features.find((feature) => feature.key === "welcome")).toMatchObject({ status: "new", suggested: true });
     expect(plan.categories.flatMap((category) => category.channels).every((channel) => channel.status === "kept")).toBe(true);
+  });
+
+  it("replace a moderator role and ticket log that were deleted", async () => {
+    const place = templateServer();
+    const page = await open(place);
+    await page.guildSettings.set(G1, Setting.MOD_ROLES, ["710000000000000009"]);
+    await page.guildSettings.set(G1, Setting.TICKET_LOG_CHANNEL, "700000000000000009");
+    const run = await add(page, "support");
+    expect(run.failed).toEqual([]);
+    const moderator = place.role("Moderator").id;
+    expect(page.saved(Setting.MOD_ROLES)).toEqual([moderator]);
+    expect(page.saved(Setting.TICKET_LOG_CHANNEL)).toBe(place.channel("ticket-log").id);
+    expect(place.can([moderator], "staff-chat", "SendMessages")).toBe(true);
+
+    // Undoing the rest still works, and doesn't bring the deleted ones back.
+    const [entry] = await page.activity();
+    const undone = await dash.send(page.cookies, "POST", `/api/guilds/${G1}/activity/${entry.id}/undo`);
+    expect(undone.statusCode, undone.body).toBe(200);
+    expect(page.saved(Setting.WELCOME_CHANNEL)).toBeNull();
+    expect(page.saved(Setting.MOD_ROLES)).toEqual([moderator]);
   });
 
   it("give the Moderator role no more than the person adding it has", async () => {

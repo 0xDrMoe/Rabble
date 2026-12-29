@@ -4503,14 +4503,15 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   }
 
   // Posts and saves the main panel from { channelId, staffRoleIds, categories },
-  // for a server that has none (for a server template). Throws
-  // InvalidTicketPanel, or Discord's error.
+  // for a server that has none and no look or types for one either (for a
+  // server template). Throws InvalidTicketPanel, or Discord's error.
   async function addTicketPanel(guildId, input) {
     const [guild, channels] = await Promise.all([discord.guild(guildId), discord.channels(guildId)]);
     const content = checkTicketPanelInput(input, { guildId, guild, channels, main: true });
     return panelLocks.run(guildId, async () => {
       guildSettings.reloadIfChanged();
-      if (isPosted(mainPanel(guildSettings, guildId))) {
+      const isSaved = (setting) => (guildSettings.get(guildId, setting) ?? null) !== null;
+      if (isPosted(mainPanel(guildSettings, guildId)) || isSaved(Setting.TICKET_PANEL) || isSaved(Setting.TICKET_CATEGORIES)) {
         throw new InvalidTicketPanel("The server already has a ticket panel.");
       }
       if (exceedsLimit(content.categories.length, limitOf(guildId, "ticketCategories"), 0)) {

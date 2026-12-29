@@ -146,6 +146,10 @@ export function membersCanSee(channel, { guildId, roles, staffRoleIds = [] }) {
   });
 }
 
+// The roles that moderate in a server, without those deleted since. `saved` is
+// the settings store.
+export const moderatorsOf = (saved, { guildId, guild }) => moderatorRoleIds(saved, guildId).filter((id) => (guild.roles ?? []).some((role) => role.id === id));
+
 // The permissions the Moderator role gets: never more than Rabble has, nor
 // more than the person setting the server up has. Anyone who may hand out
 // roles could otherwise get permissions they were never given.
@@ -166,7 +170,7 @@ export function planTemplate({ template, guildId, guild, channels, me, botId, se
   const roles = guild.roles ?? [];
   const isCommunity = (guild.features ?? []).includes("COMMUNITY");
   const saved = { get: (_guildId, setting) => settings[setting] };
-  const moderators = moderatorRoleIds(saved, guildId).filter((id) => roles.some((role) => role.id === id));
+  const moderators = moderatorsOf(saved, { guildId, guild });
   const context = { moderators, extraTicketPanels: extraPanels(saved, guildId).length };
   const hasSettings = (feature) => Boolean(HAS_SETTINGS[feature]?.(settings, context));
 

@@ -11,6 +11,7 @@
 //
 // Registered by buildDashboard (../app.js).
 
+import { isDeepStrictEqual } from "node:util";
 import { PermissionFlagsBits } from "discord.js";
 import { normalizeAutomod } from "../../automod/config.js";
 import { DEFAULT_TIMEZONE } from "../../birthdays/birthdays.js";
@@ -20,10 +21,9 @@ import { DEFAULT_EMOJI, DEFAULT_THRESHOLD } from "../../community/starboard.js";
 import { DEFAULT_LEVELING } from "../../leveling/config.js";
 import { MessageColor, messageEmbed } from "../../messages/embeds.js";
 import { messageSummary } from "../../messages/embedMessage.js";
-import { moderatorRoleIds } from "../../moderation/checks.js";
 import { apiPermissionReader } from "../../permissions/apiPermissions.js";
 import { applyTemplate } from "../../serverTemplates/apply.js";
-import { planTemplate } from "../../serverTemplates/plan.js";
+import { moderatorsOf, planTemplate } from "../../serverTemplates/plan.js";
 import { rememberMade, rememberRun, templateState } from "../../serverTemplates/state.js";
 import { channelsOf, Feature, PING_PANEL, RULES_TITLE, rulesText, SERVER_TEMPLATES, templateById } from "../../serverTemplates/templates.js";
 import { Setting } from "../../settings/guildSettings.js";
@@ -81,8 +81,8 @@ export function registerServerTemplateRoutes(app, { discord, guildSettings, sent
     features: template.features,
   });
 
-  // The server as Discord has it now, and what Rabble and this person may do
-  // there. Null when Discord didn't say who Rabble is in it.
+  // The server as Discord has it now, its settings, and what Rabble and this
+  // person may do there. Null when Discord didn't say who Rabble is in it.
   async function readServer({ guildId, session, devView }) {
     await discord.settleGuild?.(guildId).catch(() => {});
     const [guild, channels, me, person] = await Promise.all([
@@ -105,11 +105,11 @@ export function registerServerTemplateRoutes(app, { discord, guildSettings, sent
       botId,
       botBits: apiPermissionReader({ guildId, guild, channels, me, botId }).server(),
       personBits: everything ? EVERY_PERMISSION : (apiPermissionReader({ guildId, guild, channels, me: person })?.server() ?? 0n),
+      settings: guildSettings.all(guildId),
     };
   }
 
-  const planFor = (server, template) =>
-    planTemplate({ ...server, template, settings: guildSettings.all(server.guildId), remembered: templateState(guildSettings, server.guildId) });
+  const planFor = (server, template) => planTemplate({ ...server, template, remembered: templateState(guildSettings, server.guildId) });
 
   const noTemplate = (reply) => reply.code(404).send({ error: "not-found", ...apiMessage("templateGone") });
   const noAnswer = (reply) => reply.code(503).send({ error: "discord-unavailable", ...apiMessage("templateNoAnswer") });
@@ -206,9 +206,9 @@ export function registerServerTemplateRoutes(app, { discord, guildSettings, sent
       plan,
       chosen,
       server,
-      staffRoleIds: moderatorRoleIds(guildSettings, guildId),
+      staffRoleIds: moderatorsOf(guildSettings, server),
       discord,
-      setUp: featureSetups({ guildId, session, template, log }),
+      setUp: featureSetups({ guildId, session, template, before: server.settings, log }),
       remember: (kind, key, id) => rememberMade(guildSettings, guildId, kind, key, id),
       reason: `${template.name} template, added by ${session.username} on the dashboard`,
       onStep: ({ done, total, id, name }) => Object.assign(run, { done, total, current: id ? { id, name } : null }),
@@ -237,20 +237,27 @@ export function registerServerTemplateRoutes(app, { discord, guildSettings, sent
     await logAction(guildId, session, `**Server template added:** ${template.name}`, [...notes, ...log.lines], log.undo, { sections: log.sections, notes });
   }
 
-  // How each feature of a template is switched on, for applyTemplate. What
-  // changed goes in `log`, for the one entry about the whole run.
-  function featureSetups({ guildId, session, template, log }) {
-    const settings = async (changes) => {
-      // Someone may have set it up since the run started: theirs stays.
+  // How each feature of a template is switched on, for applyTemplate. `before`
+  // is the settings the plan was made from. What changed goes in `log`, for the
+  // one entry about the whole run.
+  function featureSetups({ guildId, session, template, before, log }) {
+    // Someone may have set a feature up since the run started: theirs stays.
+    const isUntouched = (setting) => {
       guildSettings.reloadIfChanged();
-      const unset = Object.fromEntries(Object.entries(changes).filter(([setting]) => (guildSettings.get(guildId, setting) ?? null) === null));
-      if (Object.keys(unset).length === 0) {
+      return isDeepStrictEqual(guildSettings.get(guildId, setting) ?? null, before[setting] ?? null);
+    };
+    const settings = async (changes) => {
+      const untouched = Object.fromEntries(Object.entries(changes).filter(([setting]) => isUntouched(setting)));
+      if (Object.keys(untouched).length === 0) {
         return;
       }
-      const saved = await applySettings(guildId, unset);
+      const saved = await applySettings(guildId, untouched);
       log.sections.push(...saved.sections);
       log.lines.push(...saved.lines);
-      Object.assign(log.undo, saved.undo);
+      // The plan only offers what isn't set up, so a value that was there
+      // points at a role or channel deleted since. Nothing to go back to, and
+      // trying would stop the rest from being undone.
+      Object.assign(log.undo, Object.fromEntries(Object.entries(saved.undo).filter(([setting]) => (before[setting] ?? null) === null)));
     };
     const posted = (label, line) => {
       log.sections.push({ label, lines: [line] });
@@ -302,7 +309,7 @@ export function registerServerTemplateRoutes(app, { discord, guildSettings, sent
 
       // Has no form on the dashboard (/voice setup sets it), so it's saved as the command does.
       [Feature.TEMP_VOICE]: async ({ channelId }) => {
-        if ((guildSettings.get(guildId, Setting.TEMP_VOICE) ?? null) !== null) {
+        if (!isUntouched(Setting.TEMP_VOICE)) {
           return;
         }
         await guildSettings.set(guildId, Setting.TEMP_VOICE, { hubChannelId: channelId("createRoom"), categoryId: null, nameTemplate: DEFAULT_NAME_TEMPLATE, userLimit: 0 });

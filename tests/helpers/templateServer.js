@@ -2,7 +2,8 @@
 // dashboard's calls (src/dashboard/discordApi.js) for reading a server, making
 // roles and channels and posting, and refuses what Discord refuses: more
 // permissions than the bot has, forums without Community, a full server,
-// posting where the bot may not.
+// posting where the bot may not. Permissions for a role that doesn't exist are
+// refused too: whatever Discord makes of those, they should never be sent.
 import { ChannelType, PermissionFlagsBits } from "discord.js";
 import { vi } from "vitest";
 import { INVITE_PERMISSIONS } from "../../src/guilds/invite.js";
@@ -118,6 +119,9 @@ export function templateServer({ guildId = "900000000000000001", ownerId = "3000
       }
       if ((body.available_tags ?? []).length > 20 || (body.available_tags ?? []).some((tag) => !tag.name || tag.name.length > 20)) {
         throw invalid("available_tags");
+      }
+      if ((body.permission_overwrites ?? []).some((entry) => Number(entry.type) === 0 && !state.guild.roles.some((role) => role.id === entry.id))) {
+        throw invalid("permission_overwrites");
       }
       // A bot may only allow and deny what it has itself, and Manage
       // Permissions only as an administrator.
