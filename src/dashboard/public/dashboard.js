@@ -803,6 +803,10 @@ const DEV_TABS = [
 const DEV_REFRESH_MS = 60_000;
 // Servers shown at first, and added by each "Show more".
 const DEV_SERVERS_PAGE = 60;
+// The most servers whose owners are asked for at once (developer.js
+// OWNERS_PER_REQUEST), and how long the list must hold still first.
+const DEV_OWNERS_BATCH = 20;
+const DEV_OWNERS_WAIT_MS = 200;
 
 const formatBytes = (bytes) =>
   new Intl.NumberFormat(state.language, { style: "unit", unit: "megabyte", unitDisplay: "short", maximumFractionDigits: 0 }).format(bytes / (1024 * 1024));
@@ -1585,18 +1589,69 @@ export async function showDevServers() {
       { "aria-label": t("devSortBy"), onchange: (event) => ((sort = event.currentTarget.value), draw()) },
       Object.keys(DEV_SORTS).map((key) => h("option", { value: key, selected: key === sort }, t(`devSort_${key}`))),
     );
+    // Owners' names are looked up for the servers on the screen, once a visit:
+    // each costs a request to Discord. Not for the ones that only scroll by.
+    const onScreen = new Set();
+    let asking = false;
+    let timer;
+    const askSoon = () => {
+      clearTimeout(timer);
+      timer = setTimeout(askOwners, DEV_OWNERS_WAIT_MS);
+    };
+    const askOwners = async () => {
+      const guilds = data.guilds.filter((guild) => guild.owner?.due && onScreen.has(guild.id)).slice(0, DEV_OWNERS_BATCH);
+      if (asking || guilds.length === 0) {
+        return;
+      }
+      asking = true;
+      const { owners } = await api(`/api/dev/owners?ids=${guilds.map((guild) => guild.id).join(",")}`).catch(() => ({ owners: {} }));
+      asking = false;
+      for (const guild of guilds) {
+        guild.owner = { ...guild.owner, ...owners[guild.id], due: false };
+        rows.get(guild.id).querySelector(".dev-owner").replaceWith(devOwner(guild.owner));
+      }
+      // A search by owner may find these servers now.
+      if (search.value) {
+        draw();
+      }
+      askSoon();
+    };
+    const watcher = new IntersectionObserver((entries) => {
+      entries.forEach(({ target, isIntersecting }) => onScreen[isIntersecting ? "add" : "delete"](target.dataset.guild));
+      askSoon();
+    });
+    // A server's row is made once and kept, so what is open in it (an invite,
+    // the plan form) stays through a search or another order.
+    const rows = new Map();
+    const rowOf = (guild) => {
+      if (!rows.has(guild.id)) {
+        rows.set(guild.id, devServerRow(guild));
+        watcher.observe(rows.get(guild.id));
+      }
+      return rows.get(guild.id);
+    };
+    const nameless = h("p", { class: "help dev-nameless", hidden: true });
     const draw = () => {
       const words = searchWords(search.value);
       const matching = data.guilds
         .filter((guild) => words.length === 0 || matchesWords(searchable(`${guild.name} ${guild.id} ${guild.owner?.name ?? ""} ${guild.owner?.username ?? ""} ${guild.ownerId ?? ""}`), words))
         .sort(DEV_SORTS[sort]);
       count.textContent = t("devServerCount", { count: formatNumber(matching.length), total: formatNumber(data.guilds.length) });
-      list.replaceChildren(...(matching.length === 0 ? [h("p", { class: "muted empty" }, t("serversNoMatch"))] : matching.slice(0, shown).map(devServerRow)));
+      const items = matching.length === 0 ? [h("p", { class: "muted empty" }, t("serversNoMatch"))] : matching.slice(0, shown).map(rowOf);
+      // Moving a row takes the focus out of it, so the same list is left alone.
+      if (items.length !== list.children.length || items.some((item, i) => item !== list.children[i])) {
+        list.replaceChildren(...items);
+      }
       more.hidden = matching.length <= shown;
+      // Says how many servers a search by owner misses, instead of missing them quietly.
+      const missed = words.length === 0 ? 0 : data.guilds.filter((guild) => guild.owner && guild.owner.name === undefined).length;
+      nameless.hidden = missed === 0;
+      nameless.textContent = t("devOwnersNameless", { count: formatNumber(missed) });
     };
     body.replaceChildren(
       ...[
         h("div", { class: "toolbar dev-toolbar" }, search, sortSelect, count),
+        nameless,
         data.savedAt ? null : h("div", { class: "dev-note", role: "status" }, icon("alert", "icon small"), t("devNoGuildList")),
         list,
         more,
@@ -1604,6 +1659,13 @@ export async function showDevServers() {
     );
     draw();
   });
+}
+
+// A server's owner: their name over their user ID. Until the name was looked up
+// there's a placeholder, or a dash if that didn't work.
+function devOwner(owner) {
+  const name = owner.name === undefined ? (owner.due ? h("span", { class: "sk", "aria-hidden": "true" }) : "–") : (owner.name ?? t("devUnknownUser"));
+  return h("span", { class: "dev-owner" }, name, h("code", { class: "muted", dir: "ltr" }, owner.id));
 }
 
 function devServerRow(guild) {
@@ -1658,13 +1720,11 @@ function devServerRow(guild) {
   inviteArea.append(inviteButton);
 
   const features = guild.features.map((id) => t(`page_${id}`));
-  const owner = guild.owner
-    ? h("span", {}, guild.owner.name ?? guild.owner.username ?? t("devUnknownUser"), " ", h("code", { class: "muted", dir: "ltr" }, guild.owner.id))
-    : h("span", { class: "muted" }, "–");
+  const owner = guild.owner ? devOwner(guild.owner) : h("span", { class: "muted" }, "–");
   const fact = (label, value) => h("div", { class: "dev-fact" }, h("span", { class: "dev-fact-label" }, label), h("span", { class: "dev-fact-value" }, value));
   return h(
     "article",
-    { class: "card dev-server" },
+    { class: "card dev-server", "data-guild": guild.id },
     h(
       "div",
       { class: "dev-server-head" },

@@ -3194,6 +3194,7 @@
   "devActionView": "{who} opened the dashboard of {server}",
   "devShowMore": "Show more",
   "devSearchServers": "Search by server, ID or owner",
+  "devOwnersNameless": "Servers that can't be found by their owner's name yet: {count}. A name is looked up the first time its server is on your screen.",
   "devSortBy": "Sort by",
   "devSort_members": "Most members",
   "devSort_newest": "Joined most recently",

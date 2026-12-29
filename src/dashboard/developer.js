@@ -6,6 +6,8 @@
 //                                        the last dev actions
 //   GET  /api/dev/guilds                 every server the bot is in: owner, members, when
 //                                        it joined, features on, commands run
+//   GET  /api/dev/owners                 the names of these servers' owners (?ids=1,2,3), for
+//                                        the servers on screen that list came without
 //   POST /api/dev/guilds/:id/invite      an invite to that server (the server's own vanity
 //                                        link, or one the bot makes or reuses), on request only
 //   POST /api/dev/guilds/:id/plan        { plan: "free" | "pro", days?, note? } gives a server
@@ -47,9 +49,11 @@ export const MAX_GRANT_DAYS = 3650;
 const DAY_MS = 24 * 60 * 60 * 1000;
 // A developer opening the same server again within this time isn't saved again.
 const VIEW_NOTE_MS = 30 * 60 * 1000;
-// Owner names are looked up once in a while, a few at a time.
-const OWNER_NAME_MS = 6 * 60 * 60 * 1000;
+// Server owners' names are looked up again after this long, a few at a time and
+// for at most this many servers per request.
+const OWNER_NAME_MS = 7 * DAY_MS;
 const OWNER_LOOKUPS = 4;
+export const OWNERS_PER_REQUEST = 20;
 // Invites the bot makes last a week, and it tries at most this many channels.
 export const INVITE_MAX_AGE = 7 * 24 * 60 * 60;
 const INVITE_TRIES = 5;
@@ -310,7 +314,6 @@ async function eachLimited(items, limit, work) {
 export function registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, serverGrowth, feeds, devActions, incidents, plans, applications, news = null, accountPrefs = null, aiFlags = null, aiPolicies = null, funnel = null, logger }) {
   const health = new BotHealthStore(db);
   const errorGroups = new ErrorGroupStore(db);
-  const ownerNames = new Map();
 
   // The session of a developer, or undefined after replying 401 or 404.
   async function requireDeveloper(request, reply) {
@@ -325,15 +328,29 @@ export function registerDeveloperRoutes(app, { db, discord, guildSettings, devel
     return session;
   }
 
-  // Names for server owners, from Discord, remembered for a while.
-  async function namesFor(ownerIds) {
-    const now = Date.now();
-    const missing = [...new Set(ownerIds)].filter((id) => id && !(ownerNames.get(id)?.expiresAt > now));
-    await eachLimited(missing, OWNER_LOOKUPS, async (id) => {
-      const user = await discord.user(id).catch(() => null);
-      ownerNames.set(id, { name: user ? (user.global_name ?? user.username) : null, username: user?.username ?? null, expiresAt: now + OWNER_NAME_MS });
+  // The owner of a saved server: { id, name, username, due }. The names are
+  // missing until they were looked up, and null when Discord didn't know the
+  // person. `due`: they are missing or old.
+  const ownerNameDue = (row) => row.ownerNamedAt === null || row.ownerNamedAt <= Date.now() - OWNER_NAME_MS;
+  const ownerJson = (row) => ({
+    id: row.ownerId,
+    ...(row.ownerNamedAt === null ? {} : { name: row.ownerName, username: row.ownerUsername }),
+    due: ownerNameDue(row),
+  });
+
+  // Looks up the owners of these saved servers and keeps their names. Each is
+  // asked for as a member of their own server, which Discord limits per server.
+  // Looking up users by ID has one limit for them all (30 every 30 seconds).
+  async function readOwnerNames(rows) {
+    const servers = new Map(rows.map((row) => [row.ownerId, row.id]));
+    await eachLimited([...servers], OWNER_LOOKUPS, async ([ownerId, guildId]) => {
+      try {
+        const user = (await discord.member(guildId, ownerId))?.user;
+        health.nameOwner(ownerId, { name: user?.global_name ?? user?.username, username: user?.username });
+      } catch {
+        // A look-up that failed says nothing about the name: asked again another time.
+      }
     });
-    return (id) => ownerNames.get(id) ?? null;
   }
 
   // Every server: Discord's own list (always up to date about which servers),
@@ -360,6 +377,7 @@ export function registerDeveloperRoutes(app, { db, discord, guildSettings, devel
         partner: (guild.features ?? []).some((feature) => feature === "PARTNERED" || feature === "VERIFIED"),
         community: (guild.features ?? []).includes("COMMUNITY"),
         ownerId: row?.ownerId ?? null,
+        owner: row?.ownerId ? ownerJson(row) : null,
         joinedAt: row?.joinedAt ?? null,
         shardId: row?.shardId ?? null,
         features: featuresOn(guildSettings.all(guild.id), { feeds: feeds.count(guild.id) }),
@@ -485,13 +503,29 @@ export function registerDeveloperRoutes(app, { db, discord, guildSettings, devel
     if (!session) {
       return reply;
     }
-    const guilds = await guildList();
-    const name = await namesFor(guilds.map((guild) => guild.ownerId));
     return {
-      guilds: guilds.map((guild) => ({ ...guild, owner: guild.ownerId ? { id: guild.ownerId, ...(name(guild.ownerId) ?? {}) } : null })),
+      // Never waits for owners' names, which cost a request to Discord each:
+      // the page asks /api/dev/owners for the servers it is showing.
+      guilds: await guildList(),
       // When the bot last wrote its list (null before it has).
       savedAt: health.guilds().reduce((latest, row) => Math.max(latest, row.updatedAt), 0) || null,
     };
+  });
+
+  // { owners: { <server ID>: owner } } as in the list, with the names that were
+  // due looked up. They stay due when Discord couldn't be asked.
+  app.get("/api/dev/owners", devLimit, async (request, reply) => {
+    const session = await requireDeveloper(request, reply);
+    if (!session) {
+      return reply;
+    }
+    const ids = typeof request.query?.ids === "string" ? request.query.ids.split(",") : [];
+    if (ids.length === 0 || ids.length > OWNERS_PER_REQUEST || !ids.every((id) => DISCORD_ID.test(id))) {
+      return reply.code(400).send({ error: "bad-server" });
+    }
+    const rows = () => ids.map((id) => health.guild(id)).filter((row) => row?.ownerId);
+    await readOwnerNames(rows().filter(ownerNameDue));
+    return { owners: Object.fromEntries(rows().map((row) => [row.id, ownerJson(row)])) };
   });
 
   app.post("/api/dev/guilds/:id/invite", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (request, reply) => {

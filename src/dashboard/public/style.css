@@ -1988,6 +1988,22 @@ a.stat:hover {
   font-size: 0.75rem;
 }
 
+/* The name over the user ID. Its placeholder is as tall as the line it stands for. */
+.dev-owner {
+  display: grid;
+  justify-items: start;
+}
+
+.dev-owner .sk {
+  width: 7em;
+  height: calc(1lh - 8px);
+  margin-block: 4px;
+}
+
+.dev-nameless {
+  margin: 0;
+}
+
 .dev-features {
   display: flex;
   flex-wrap: wrap;

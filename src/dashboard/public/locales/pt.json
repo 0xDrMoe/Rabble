@@ -3194,6 +3194,7 @@
   "devActionView": "{who} abriu o painel de {server}",
   "devShowMore": "Mostrar mais",
   "devSearchServers": "Buscar por servidor, ID ou dono",
+  "devOwnersNameless": "Servidores que ainda não podem ser encontrados pelo nome do dono: {count}. O nome é consultado na primeira vez que o servidor aparece na sua tela.",
   "devSortBy": "Ordenar por",
   "devSort_members": "Mais membros",
   "devSort_newest": "Entrou mais recentemente",

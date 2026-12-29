@@ -3194,6 +3194,7 @@
   "devActionView": "{who} a ouvert le tableau de bord de {server}",
   "devShowMore": "Afficher plus",
   "devSearchServers": "Rechercher par serveur, ID ou propriétaire",
+  "devOwnersNameless": "Serveurs pas encore trouvables par le nom de leur propriétaire : {count}. Le nom est recherché la première fois que le serveur apparaît sur ton écran.",
   "devSortBy": "Trier par",
   "devSort_members": "Plus de membres",
   "devSort_newest": "Ajout le plus récent",
