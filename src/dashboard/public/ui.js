@@ -81,6 +81,8 @@ export const ICONS = {
   minus: '<path d="M5 12h14"/>',
   layout: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 9v12"/>',
   handshake: '<path d="m11 17 2 2a1 1 0 1 0 3-3"/><path d="m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4"/><path d="m21 3 1 11h-2"/><path d="M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3"/><path d="M3 4h8"/>',
+  gamepad: '<path d="M7 6h10a5 5 0 0 1 5 5v4.5a2.5 2.5 0 0 1-4.5 1.5L16 15H8l-1.5 2A2.5 2.5 0 0 1 2 15.5V11a5 5 0 0 1 5-5z"/><path d="M6 10.5h4M8 8.5v4M15.5 11.5h.01M18 9.5h.01"/>',
+  megaphone: '<path d="M3 10v4a1 1 0 0 0 1 1h3l9 4V5L7 9H4a1 1 0 0 0-1 1z"/><path d="M7 15l1.5 5H11l-1.3-3.8"/><path d="M19.5 9.5a4 4 0 0 1 0 5"/>',
 };
 
 // h("button", { class: "primary", onclick }, "Save") → <button class="primary">Save</button>

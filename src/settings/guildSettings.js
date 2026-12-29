@@ -108,6 +108,7 @@ export const Setting = Object.freeze({
   QUOTES: "quotes", // the quote book: on/off, quote channel, who may make, show and manage quotes, the quote reaction and the card look new quotes start with, an object (see quotes/options.js)
   CALENDARS: "eventCalendars", // event calendars and event manager roles, { managerRoleIds, calendars } (see events/options.js)
   TICKET_AI: "ticketAi", // the AI ticket assistant: on/off, triage, staff helpers, close summaries, tags as knowledge, the monthly limit and which panels, an object (see ai/options.js)
+  SERVER_TEMPLATE: "serverTemplate", // what server templates made here and the last one added, { channels, roles, last } (see serverTemplates/state.js)
 });
 
 const KNOWN_SETTINGS = new Set(Object.values(Setting));

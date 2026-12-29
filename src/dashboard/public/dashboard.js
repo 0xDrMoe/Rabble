@@ -25,6 +25,7 @@ import { h, icon, iconChip, mirrorSwitch, svg } from "./ui.js";
 import { createLayoutBoards } from "./layoutBoard.js";
 import { GRID_COLUMNS } from "./layoutModel.js";
 import { createSaveState } from "./saveState.js";
+import { countItems, FEATURE_PAGE, outOfRoom, planItems, suggestedItems, toggleItem } from "./templateSelection.js";
 import {
   aiReady, api, ApiError, automationOn, AUTOMOD_RULES, canManageGuild, card, CHANNEL, channelLabel, channelPrefix, closeMenus, currentUrl, DAY_MS,
   discordPermissionLabel, earlyStageNote, failed, field, fillPermissionSlot, filterKeys, formatCount, formatDate, formatDuration, formatMoney, formatNumber,
@@ -10546,6 +10547,422 @@ export async function showAccess(guildId) {
   }
 }
 
+// --- Server templates -------------------------------------------------------------
+// Ready-made servers: pick a kind, see what it would add here, untick what
+// isn't wanted, add the rest (../routes/serverTemplates.js). The server does the
+// adding, so this page only follows along and can be left.
+
+const TEMPLATE_POLL_MS = 1500;
+// How often in a row asking may fail (a restart, a lost connection) before the page gives up.
+const TEMPLATE_POLL_MISSES = 20;
+const TEMPLATE_COUNT_ICONS = { channels: "hash", categories: "folder", roles: "users", features: "zap" };
+const CHANNEL_KIND_ICONS = { text: "hash", announcement: "megaphone", forum: "message", voice: "volume" };
+// Features that go by another name than their settings page.
+const TEMPLATE_FEATURE_LOOKS = {
+  moderators: { icon: "gavel", tone: "red" },
+  rules: { icon: "book", tone: "purple" },
+  rolePanel: { icon: "bell", tone: "green" },
+  tempVoice: { icon: "volume", tone: "cyan" },
+};
+
+const templateName = (id) => t(`templateName_${id}`);
+function templateFeature(key) {
+  const look = TEMPLATE_FEATURE_LOOKS[key];
+  const page = PAGES.find((entry) => entry.id === FEATURE_PAGE[key]);
+  return { name: t(look ? `templateFeature_${key}` : `page_${page.id}`), icon: (look ?? page).icon, tone: (look ?? page).tone };
+}
+const listOf = (names) => new Intl.ListFormat(state.language, { type: "conjunction" }).format(names);
+// "Channels 17", for each kind there is any of. The label comes first so no
+// language needs a word for one, two and many.
+const templateCounts = (counts) =>
+  h(
+    "ul",
+    { class: "blueprint-counts" },
+    Object.entries(TEMPLATE_COUNT_ICONS)
+      .filter(([key]) => counts[key] > 0)
+      .map(([key, iconName]) => h("li", {}, icon(iconName, "icon small"), t(`templateCount_${key}`), h("strong", {}, formatNumber(counts[key])))),
+  );
+
+export async function showTemplates(guildId) {
+  const data = await loadManagedGuild(guildId);
+  if (!data) {
+    return;
+  }
+  const { templates, run, last } = await api(`/api/guilds/${guildId}/templates`);
+  const asked = templates.find((template) => template.id === new URLSearchParams(location.search).get("template"));
+  if (run?.state !== "running" && asked) {
+    const { plan } = await api(`/api/guilds/${guildId}/templates/${asked.id}`);
+    show(guildLayout(data, "templates", ...templatePreview(data, asked, plan)));
+    return;
+  }
+  const page = (...content) => show(guildLayout(data, "templates", pageHero("templates", t("templatesIntro"), data), ...content));
+  if (run?.state === "running") {
+    page(templateProgress(guildId, run));
+    return;
+  }
+  // The last result stays on the page for a while, until it's hidden.
+  const seen = run && recall("templateRunSeen") === `${guildId}:${run.startedAt}`;
+  page(withGuide("templates", data, run && !seen ? templateResult(guildId, run) : null, templateChooser(guildId, templates, last)));
+}
+
+function templateChooser(guildId, templates, last) {
+  return card(
+    t("templatesPick"),
+    "layout",
+    "pink",
+    h("p", { class: "help" }, t("templatesPickHelp")),
+    last && !last.finished ? h("p", { class: "blueprint-note" }, icon("alert", "icon small"), h("span", {}, t("templateStopped", { name: templateName(last.template) }))) : null,
+    h(
+      "div",
+      { class: "blueprints" },
+      templates.map((template) =>
+        h(
+          "a",
+          { class: `blueprint tone-${template.tone}`, href: `/g/${guildId}/templates?template=${template.id}` },
+          h(
+            "span",
+            { class: "blueprint-name" },
+            iconChip(template.icon, template.tone),
+            h("strong", {}, templateName(template.id)),
+            last?.finished && last.template === template.id ? h("span", { class: "badge badge-green" }, t("templateAdded")) : null,
+          ),
+          h("span", { class: "help" }, t(`templateAbout_${template.id}`)),
+          templateCounts({ channels: template.channels, roles: template.roles, features: template.features.length }),
+          h("span", { class: "blueprint-open" }, t("templateOpen"), icon("chevronRight", "icon small")),
+        ),
+      ),
+    ),
+    h(
+      "ul",
+      { class: "blueprint-promises" },
+      ["templatePromiseAdds", "templatePromiseKeeps", "templatePromiseFree"].map((key) => h("li", {}, icon("check", "icon small"), h("span", {}, t(key)))),
+    ),
+  );
+}
+
+// What a template would add to this server, with a tick box for each new
+// thing. What it already has is listed too, without one.
+function templatePreview(data, template, plan) {
+  const guildId = data.guild.id;
+  const items = planItems(plan);
+  let chosen = suggestedItems(plan);
+  // Roles that will be there and may be handed out: ticked, or made by a template before.
+  const handedOut = (entries) => entries.filter(({ id }) => chosen.has(id) || items.find((item) => item.id === id)?.ours);
+  const redraws = [];
+
+  // One line: a tick box (or why there's none), an icon, a name with badges,
+  // and `about()` (text or an element), read again after every change.
+  const row = (item, { mark, title, badges = [], about, note = null }) => {
+    const box = item.status === "new" ? h("input", { type: "checkbox", onchange: () => pick(item.id, box.checked) }) : null;
+    const help = h("span", { class: "help" });
+    const element = h(
+      box ? "label" : "div",
+      { class: `blueprint-row ${item.status}` },
+      box ?? h("span", { class: "blueprint-mark", "aria-hidden": "true" }, icon(item.status === "kept" ? "check" : "x", "icon small")),
+      mark,
+      h("span", { class: "blueprint-text" }, h("span", { class: "blueprint-title" }, h("strong", {}, h("bdi", {}, title)), badges), help, note),
+    );
+    redraws.push(() => {
+      if (box) {
+        box.checked = chosen.has(item.id);
+        element.classList.toggle("off", !box.checked);
+      }
+      help.replaceChildren(about?.() ?? "");
+      help.hidden = !help.textContent;
+    });
+    return element;
+  };
+  const badge = (key, tone = "") => h("span", { class: `badge ${tone}`.trim() }, t(key));
+  const kept = (item) => (item.status === "kept" ? badge("templateKept", "badge-green") : null);
+  const noteLine = (text, tone = "") => h("span", { class: `blueprint-note ${tone}`.trim() }, icon("alert", "icon small"), h("span", {}, text));
+
+  const channelRow = (item) =>
+    row(item, {
+      mark: h("span", { class: "blueprint-kind", role: "img", "aria-label": t(`templateKind_${item.kind}`), title: t(`templateKind_${item.kind}`) }, icon(CHANNEL_KIND_ICONS[item.kind], "icon small")),
+      title: item.name,
+      badges: [kept(item), item.status === "new" && item.access === "read" ? badge("templateReadOnly") : null],
+      // English in every language, so its full stop isn't moved in Arabic.
+      about: () => (item.topic ? h("bdi", {}, item.topic) : ""),
+    });
+  const channelGroup = (category) =>
+    h(
+      "section",
+      { class: "blueprint-group" },
+      h(
+        "h3",
+        {},
+        icon(category.access === "staff" ? "lock" : "folder", "icon small"),
+        h("span", {}, category.name),
+        category.status === "kept" ? badge("templateKept", "badge-green") : category.access === "staff" ? badge("templateTeamOnly", "badge-amber") : null,
+      ),
+      category.channels.map(channelRow),
+    );
+
+  const roleAbout = (item) => {
+    if (item.status === "kept") {
+      return "";
+    }
+    if (item.moderator) {
+      return [t("templateRole_moderator"), item.permissions.length > 0 ? t("templateRoleCan", { permissions: listOf(item.permissions.map(warnPermissionName)) }) : null].filter(Boolean).join(" ");
+    }
+    return item.tickets ? t("templateRole_tickets") : item.level ? t("templateRole_level", { level: formatNumber(item.level) }) : t("templateRole_ping");
+  };
+  const roleRow = (item) =>
+    row(item, {
+      mark: roleDot({ color: item.color ? Number.parseInt(item.color.slice(1), 16) : 0 }),
+      title: item.name,
+      badges: [kept(item), item.status === "new" && item.mentionable ? badge("templateRolePingable") : null],
+      about: () => roleAbout(item),
+    });
+
+  // Where a feature works: "#welcome", or the voice channel's name.
+  const placeOf = (item) => (item.key === "tempVoice" ? item.channel : `#${item.channel}`);
+  const featureAbout = (item) => {
+    if (item.status === "kept") {
+      return t("templateKeptFeature");
+    }
+    const values = { channel: placeOf(item) };
+    if (item.key === "moderators") {
+      values.role = `@${item.detail}`;
+    }
+    if (item.key === "tickets") {
+      values.types = listOf(item.detail);
+    }
+    if (item.key === "rolePanel") {
+      values.roles = listOf(handedOut(item.detail).map(({ role }) => role));
+    }
+    if (item.key === "leveling") {
+      const rewards = handedOut(item.detail)
+        .sort((a, b) => a.level - b.level)
+        .map(({ role, level }) => t("templateReward", { role, level: formatNumber(level) }));
+      return [t("templateFeatureAbout_leveling"), rewards.length > 0 ? t("templateRewards", { rewards: listOf(rewards) }) : null].filter(Boolean).join(" ");
+    }
+    // Nothing to name while its roles are unticked.
+    return item.key === "rolePanel" && !values.roles ? t("templateFeatureAbout_rolePanelNone") : t(`templateFeatureAbout_${item.key}`, values);
+  };
+  const featureNote = (item) => {
+    if (item.reason) {
+      const permissions = listOf(item.reason.missing.map(warnPermissionName));
+      return noteLine(item.reason.channel ? t("templateBlockedChannel", { channel: item.reason.channel, permissions }) : t("templateBlocked", { permissions }), "danger");
+    }
+    return {
+      onboarding: () => noteLine(t("rolePanelsOnboardingTip")),
+      existingChannel: () => noteLine(t("templateNote_existingChannel", { channel: placeOf(item) })),
+      existingRole: () => noteLine(t("templateNote_existingRole", { role: `@${item.detail}` })),
+    }[item.note]?.();
+  };
+  const featureRow = (item) => {
+    const look = templateFeature(item.key);
+    return row(item, { mark: iconChip(look.icon, look.tone, "sm"), title: look.name, badges: [kept(item)], about: () => featureAbout(item), note: featureNote(item) });
+  };
+
+  // The bar at the bottom: how much is ticked, and the button.
+  const summary = h("div", { class: "blueprint-summary", role: "status" });
+  const add = h("button", { class: "primary", type: "button", onclick: () => addTicked() }, icon("plus", "icon small"), t("templateAdd"));
+  function refresh() {
+    redraws.forEach((redraw) => redraw());
+    const full = outOfRoom(plan, chosen);
+    // Why the button is off, or how much it adds.
+    const problem = plan.missing.length > 0 ? t("templateMissingTitle") : full ? t(`templateFull_${full}`, { left: formatNumber(plan.room[full]) }) : null;
+    summary.replaceChildren(
+      problem
+        ? h("span", { class: "danger-text" }, problem)
+        : chosen.size > 0
+          ? templateCounts(countItems(plan, chosen))
+          : h("span", {}, t(items.some((item) => item.status === "new") ? "templateNothingTicked" : "templateNothingNew")),
+    );
+    add.disabled = Boolean(data.devView) || Boolean(problem) || chosen.size === 0;
+  }
+  function pick(id, on) {
+    chosen = toggleItem(plan, chosen, id, on);
+    refresh();
+  }
+  async function addTicked() {
+    const counts = countItems(plan, chosen);
+    const lines = Object.keys(TEMPLATE_COUNT_ICONS)
+      .filter((key) => counts[key] > 0)
+      .map((key) => `${t(`templateCount_${key}`)}: ${formatNumber(counts[key])}`);
+    if (!confirm([t("templateConfirm", { server: data.guild.name }), lines.join("\n"), t("templateConfirmNote")].join("\n\n"))) {
+      return;
+    }
+    setBusy(add, true);
+    try {
+      await api(`/api/guilds/${guildId}/templates/${template.id}`, { method: "POST", body: { items: [...chosen] } });
+      navigate(`/g/${guildId}/templates`);
+    } catch (error) {
+      failed(error);
+      setBusy(add, false);
+      refresh();
+      if (error instanceof ApiError && error.status === 409) {
+        // The server isn't as it was when this was drawn: draw it again.
+        route();
+      }
+    }
+  }
+
+  const missing =
+    plan.missing.length > 0
+      ? h(
+          "section",
+          { class: "card perm-warn", role: "status" },
+          h("h2", { class: "card-title" }, iconChip("alert", "amber"), t("templateMissingTitle")),
+          h("p", {}, t("templateMissing", { permissions: listOf(plan.missing.map(warnPermissionName)) })),
+          h("p", { class: "perm-warn-foot" }, h("span", { class: "help" }, t("permWarnHelp")), h("button", { class: "button ghost small", type: "button", onclick: () => route() }, t("permWarnRecheck"))),
+        )
+      : null;
+  const content = [
+    hero(templateName(template.id), t(`templateAbout_${template.id}`), template.tone, { iconName: template.icon, eyebrow: t("page_templates") }),
+    h("p", {}, h("a", { class: "back", href: `/g/${guildId}/templates` }, t("templateBack"))),
+    missing,
+    h(
+      "div",
+      { class: "blueprint-preview" },
+      card(
+        t("templateCount_channels"),
+        "hash",
+        template.tone,
+        h("p", { class: "help" }, t("templateChannelsHelp")),
+        items.some((item) => item.wants) ? h("p", { class: "blueprint-note" }, icon("alert", "icon small"), h("span", {}, t("templateNotCommunity"))) : null,
+        plan.categories.map(channelGroup),
+      ),
+      h(
+        "div",
+        { class: "blueprint-side" },
+        card(t("templateCount_features"), "zap", template.tone, h("p", { class: "help" }, t("templateFeaturesHelp")), plan.features.map(featureRow)),
+        plan.roles.length > 0 ? card(t("templateCount_roles"), "users", template.tone, h("p", { class: "help" }, t("templateRolesHelp")), plan.roles.map(roleRow)) : null,
+      ),
+    ),
+    h("div", { class: "save-bar blueprint-bar" }, summary, add),
+  ];
+  refresh();
+  return content;
+}
+
+// A template being added, and how far it is.
+function templateProgress(guildId, run) {
+  const title = t("templateRunning", { name: templateName(run.template) });
+  const fill = fillBar("progress-fill", 0);
+  const bar = h("div", { class: "progress", role: "progressbar", "aria-label": title }, fill);
+  const step = h("p", { class: "blueprint-step" });
+  const update = ({ done, total, current }) => {
+    const percent = total > 0 ? Math.round((done / total) * 100) : 0;
+    fill.style.setProperty("--fill", `${percent}%`);
+    bar.setAttribute("aria-valuenow", String(percent));
+    const name = current?.id.startsWith("feature:") ? templateFeature(current.id.slice("feature:".length)).name : current?.name;
+    step.textContent = [t("templateStep", { done: formatNumber(done), total: formatNumber(total) }), name].filter(Boolean).join(" · ");
+  };
+  update(run);
+  const box = card(title, "layout", "pink", bar, step, h("p", { class: "help" }, t("templateRunningHelp")));
+  followTemplate(guildId, box, update);
+  return box;
+}
+
+// Asks how far it is while `box` is on the page, then shows the result.
+async function followTemplate(guildId, box, update) {
+  for (let misses = 0; ; ) {
+    await new Promise((resolve) => setTimeout(resolve, TEMPLATE_POLL_MS));
+    if (!box.isConnected) {
+      return;
+    }
+    try {
+      const { run } = await api(`/api/guilds/${guildId}/template-run`);
+      if (!box.isConnected) {
+        return;
+      }
+      if (run?.state !== "running") {
+        route();
+        return;
+      }
+      misses = 0;
+      update(run);
+    } catch (error) {
+      misses += 1;
+      const passes = !(error instanceof ApiError) || error.status === 429 || error.status >= 500;
+      if (!passes || misses >= TEMPLATE_POLL_MISSES) {
+        failed(error);
+        return;
+      }
+    }
+  }
+}
+
+// What came of it: what was made, what wasn't and why, and what's left to do by hand.
+function templateResult(guildId, run) {
+  const name = templateName(run.template);
+  const crashed = run.state === "failed";
+  const partly = run.failed.length > 0;
+  const added = (id) => run.added.find((item) => item.id === id)?.name;
+  const moderator = added("role:moderator");
+  const support = added("role:supportTeam");
+  const uploads = added("channel:uploads");
+  const next = [
+    moderator ? { text: t("templateNext_moderator", { role: `@${moderator}` }) } : null,
+    support ? { text: t("templateNext_tickets", { role: `@${support}` }) } : null,
+    run.features.includes("rules") ? { text: t("templateNext_rules"), page: "embeds" } : null,
+    uploads ? { text: t("templateNext_feeds", { channel: `#${uploads}` }), page: "feeds" } : null,
+    run.made?.categories > 0 ? { text: t("templateNext_order") } : null,
+  ].filter(Boolean);
+  const nameOf = (item) => (item.id.startsWith("feature:") ? templateFeature(item.id.slice("feature:".length)).name : item.name);
+  const box = card(
+    t(crashed ? "templateCrashed" : partly ? "templateDonePartly" : "templateDone", { name }),
+    crashed || partly ? "alert" : "check",
+    crashed || partly ? "amber" : "green",
+    crashed ? h("p", { class: "help" }, t("templateCrashedHelp")) : null,
+    run.made && Object.values(run.made).some((count) => count > 0) ? h("div", { class: "blueprint-made" }, h("span", { class: "muted" }, t("templateMade")), templateCounts(run.made)) : null,
+    run.features.length > 0
+      ? h(
+          "div",
+          { class: "blueprint-made" },
+          h("span", { class: "muted" }, t("templateSwitchedOn")),
+          h(
+            "ul",
+            { class: "blueprint-links" },
+            run.features.map((key) =>
+              h("li", {}, FEATURE_PAGE[key] ? h("a", { class: "button chip-link", href: `/g/${guildId}/${FEATURE_PAGE[key]}` }, templateFeature(key).name) : h("span", { class: "badge" }, templateFeature(key).name)),
+            ),
+          ),
+        )
+      : null,
+    partly
+      ? [
+          h("h3", {}, t("templateNotAdded")),
+          h("ul", { class: "blueprint-list" }, run.failed.map((item) => h("li", {}, h("strong", {}, nameOf(item)), " ", h("span", { class: "muted" }, t(`templateFail_${item.reason}`))))),
+        ]
+      : null,
+    next.length > 0
+      ? [
+          h("h3", {}, t("templateNext")),
+          h(
+            "ol",
+            { class: "blueprint-list" },
+            next.map(({ text, page }) => h("li", {}, text, page ? [" ", h("a", { href: `/g/${guildId}/${page}` }, t("templateOpenPage", { page: t(`page_${page}`) }))] : null)),
+          ),
+        ]
+      : null,
+    h(
+      "div",
+      { class: "toolbar" },
+      crashed || partly ? h("a", { class: "button primary small", href: `/g/${guildId}/templates?template=${run.template}` }, t("templateRetry")) : null,
+      h("a", { class: "button ghost small", href: `https://discord.com/channels/${guildId}`, target: "_blank", rel: "noopener noreferrer" }, icon("external", "icon small"), t("templateOpenDiscord")),
+      h("span", { class: "grow" }),
+      h(
+        "button",
+        {
+          class: "ghost small",
+          type: "button",
+          onclick: () => {
+            remember("templateRunSeen", `${guildId}:${run.startedAt}`);
+            box.remove();
+          },
+        },
+        t("templateHide"),
+      ),
+    ),
+  );
+  box.setAttribute("role", "status");
+  return box;
+}
+
 // --- Overview ----------------------------------------------------------------
 
 // Just back from adding the bot (GET /invite ends at /g/<id>?added=1): Discord
@@ -11191,7 +11608,10 @@ function setupCard(data, { open = false } = {}) {
       h("h2", { class: "card-title grow" }, iconChip("check", "green"), t("setupTitle")),
       h("span", { class: "count-pill" }, progress),
       canManageGuild(data) && !data.devView
-        ? h("button", { type: "button", class: "button primary small", onclick: () => openQuickSetup(data, () => route()) }, t("quickOpen"))
+        ? [
+            h("button", { type: "button", class: "button primary small", onclick: () => openQuickSetup(data, () => route()) }, t("quickOpen")),
+            h("a", { class: "button ghost small", href: `/g/${guild.id}/templates` }, icon("layout", "icon small"), t("templateSetup")),
+          ]
         : null,
       folded
         ? h("button", { type: "button", class: "button ghost small", onclick: () => redraw({ open: true }) }, t("setupShow"))
@@ -11310,6 +11730,7 @@ function openQuickSetup(data, onSaved) {
         },
       },
       h("div", { class: "quick-head" }, butterfly("quick-fly"), h("div", {}, h("h2", { id: "quickSetupTitle" }, t("quickTitle", { name: guild.name })), h("p", { class: "muted" }, t("quickIntro")))),
+      h("p", { class: "quick-template" }, icon("layout", "icon small"), h("span", {}, t("quickTemplate"), " ", h("a", { href: `/g/${guild.id}/templates`, onclick: () => dialog.close() }, t("quickTemplateOpen")))),
       question(1, "quickLogsTitle", "quickLogsHelp", logs),
       question(2, "quickModsTitle", "quickModsHelp", mods),
       question(3, "quickAutomodTitle", "quickAutomodHelp", automod),

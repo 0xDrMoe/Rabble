@@ -13,6 +13,7 @@
 //   /g/<id>/overview      a server's numbers at a glance, and which features are on
 //   /g/<id>/guide         how to use the bot and every feature (?part=, or ?topic=)
 //   /guide                the same guide for everyone, no login (also /guide)
+//   /g/<id>/templates     ready-made servers: pick one, or preview what it would add (?template=)
 //   /g/<id>/activity      every change made on the dashboard (?before=)
 //   /g/<id>/cases         moderation cases (?q=&action=&user=&moderator=&from=&to=)
 //   /g/<id>/members       find a member (?q=), or one member's history (?user=)
@@ -92,6 +93,7 @@ const showVoiceTime = dashboardPage("showVoiceTime");
 const showCountry = dashboardPage("showCountry");
 const showAccess = dashboardPage("showAccess");
 const showOverview = dashboardPage("showOverview");
+const showTemplates = dashboardPage("showTemplates");
 const showCases = dashboardPage("showCases");
 const showMembers = dashboardPage("showMembers");
 const showTickets = dashboardPage("showTickets");
@@ -170,6 +172,7 @@ const NAV = [
     pages: [
       { id: "overview", icon: "home", tone: "blue" },
       { id: "guide", icon: "book", tone: "green" },
+      { id: "templates", icon: "layout", tone: "pink", manage: true },
       { id: "activity", icon: "activity", tone: "purple", manage: true },
       { id: "problems", icon: "alert", tone: "amber", manage: true },
       { id: "counters", icon: "chart", tone: "blue", manage: true },
@@ -4462,6 +4465,7 @@ function updatePageMeta() {
 
 const SHOW_PAGE = {
   overview: showOverview,
+  templates: showTemplates,
   activity: showActivity,
   problems: showProblems,
   antinuke: showAntiNuke,

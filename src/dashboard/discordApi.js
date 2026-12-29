@@ -459,6 +459,14 @@ export function createDiscordApi({ config, fetch = globalThis.fetch, rest }) {
       return channel;
     },
 
+    // Makes any kind of channel (server templates); `body` is Discord's own.
+    // Needs Manage Channels. `reason` goes in the audit log.
+    async createChannel(guildId, body, reason) {
+      const channel = await bot.post(Routes.guildChannels(guildId), { body, reason });
+      channels.forget(guildId);
+      return channel;
+    },
+
     // Deletes a channel the bot made (a stats counter). `reason` goes in the audit log.
     async deleteChannel(guildId, channelId, reason) {
       await bot.delete(Routes.channel(channelId), { reason });

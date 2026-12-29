@@ -34,6 +34,7 @@ Rabble is an all-in-one Discord bot and web dashboard by Cedar Tech Solutions, m
 | [Sticky messages](#sticky-messages) | `/sticky`, or the dashboard's Sticky messages page | Manage Messages (dashboard: Manage Server or a dashboard role that can change settings) |
 | [Media-only channels](#media-only-channels) | `/mediaonly`, or the dashboard's Automod page | Manage Channels (dashboard: Manage Server or a dashboard role that can change settings) |
 | [Branding](#branding) | The dashboard's Branding page | Manage Server or a dashboard role that can change settings |
+| [Server templates](#server-templates) | The dashboard's Templates page | Manage Server or a dashboard role that can change settings |
 | [Settings backup](#settings-backup) | The dashboard's Backup page | Manage Server or a dashboard role that can change settings (anti-nuke: the server owner) |
 | [Highlights](#highlights) | `/highlight` | Everyone |
 | [AFK](#afk) | `/afk` | Everyone |
@@ -668,6 +669,19 @@ The dashboard's **Branding** page gives the bot its own look in one server, usin
 - Setting a nickname needs the bot's **Change Nickname** permission. Discord rate-limits profile changes; the page shows how long to wait when it hits the limit.
 - Changes are listed on the Activity page and in the logs channel. Branding isn't part of settings backups, since most of it lives on Discord.
 
+### Server templates
+
+The dashboard's **Templates** page sets a server up in one go: pick **Gaming**, **Creator**, **Community** or **Support**, see every channel, category, role and feature it would add there, untick what isn't wanted, and Rabble adds the rest. Free for every server.
+
+- **It only adds.** Nothing a server has is renamed, moved, changed or deleted. A channel or role that's already there (by the setting that uses it, by the ID a template made it with, or by its name, in any spelling and with or without emoji) counts as the template's and isn't made again. A feature with saved settings is left alone, on or off.
+- **What starts unticked:** a feature that would post in a channel the server made itself, the role panel on a Community server (Discord's Onboarding does that better), and moderator rights for an existing role that can't ban anyone yet.
+- **Permissions:** the Moderator role only gets what both Rabble and the person adding the template may do, and nobody gets the role. A role that only shares a name with one of the template's is never handed out or let into staff channels. Staff channels and logs are hidden from members, and an existing log channel or staff category is only used if members can't see it.
+- **Discord's rules:** announcement channels and forums need a Community server and are text channels elsewhere. The preview says so when a server is full, or when Rabble lacks a permission.
+- **Adding it** happens in the background, one step at a time (at most 4 servers at once), so the page can be left. It ends with what was made, what wasn't and why, and what's left to do by hand. One failure doesn't stop the rest; three in a row do. A restart stops it after the current step. What was made is saved as it goes, so adding the template again carries on. It's one entry on the Activity page, where the settings it changed can be undone.
+- **Adding a template or changing one:** everything is in `src/serverTemplates/templates.js`, plus its `templateName_<id>` and `templateAbout_<id>` strings. A channel's or role's `key` is how servers remember it, so don't reuse one for something else. `tests/serverTemplates.test.js` checks each template and adds it to a pretend server that refuses what Discord refuses.
+- Channel names, role names, ticket types and starter rules are in English; the page and the bot's own messages follow the chosen language.
+- Code: `src/serverTemplates/` (`plan.js` compares, `apply.js` makes), `src/dashboard/routes/serverTemplates.js`, and `src/dashboard/public/templateSelection.js` for the ticks, shared by the page and the server.
+
 ### Settings backup
 
 The dashboard's **Backup** page saves every setting of a server to a `.json` file, and restores one later or on another server.
@@ -1112,6 +1126,7 @@ src/
   logs/                  Logs channel, server log, posting to log channels, and a channel per log type (logRoutes.js)
   moderation/            Moderation: cases (SQLite), checks, actions, mod log, temporary bans
   settings/              Per-server settings (saved in data/bot.db)
+  serverTemplates/       Server templates: the ready-made setups (templates.js), what one would add to a server (plan.js), making it (apply.js), channel permissions (overwrites.js) and what was made (state.js)
   storage/               The SQLite database: opening it and schema migrations
   dashboard/             Web dashboard: server.js (start), app.js (routes), Discord login, sessions, settings backup and restore (backup.js)
     public/              The dashboard page (plain HTML, CSS and JavaScript, no build step) and its locales
