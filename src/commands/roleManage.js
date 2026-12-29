@@ -32,6 +32,7 @@ import { LogColor } from "../logs/logTemplate.js";
 import { randomBytes } from "node:crypto";
 import { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, escapeMarkdown, MessageFlags, PermissionFlagsBits } from "discord.js";
 import { hexToInt, intToHex, parseColor } from "../colors/colors.js";
+import { GRADIENT_FEATURE } from "../colors/colorService.js";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
 import { LogRoute } from "../logs/logRoutes.js";
@@ -39,7 +40,7 @@ import { buildActionLogEmbed, noModLog } from "../moderation/modLog.js";
 import { auditReason } from "../moderation/moderationService.js";
 import { permissionName } from "../permissions/botAccess.js";
 import { MODERATOR_PERMISSION_BITS } from "../permissions/moderatorPermissions.js";
-import { isPermissionError, isRoleLimitError } from "../utils/discordErrors.js";
+import { isMissingFeatureError, isPermissionError, isRoleLimitError } from "../utils/discordErrors.js";
 import { withDescription } from "./moderation.js";
 
 // Discord's limits.
@@ -262,13 +263,16 @@ export function createRoleManager({ modLog = noModLog, forcedLanguage, memberLoa
     });
   }
 
-  // Runs a change on Discord; a missing permission becomes a reply.
+  // Runs a change on Discord; a missing permission or server feature becomes a reply.
   async function attempt(answer, change) {
     try {
       return { value: await change() };
     } catch (error) {
       if (isRoleLimitError(error)) {
         return { outcome: await answer(Status.FAILED, "roleCreateLimit", { max: MAX_ROLES }) };
+      }
+      if (isMissingFeatureError(error)) {
+        return { outcome: await answer(Status.FAILED, "roleManageNeedsFeature") };
       }
       if (!isPermissionError(error)) {
         throw error;
@@ -627,10 +631,7 @@ export function createRoleManager({ modLog = noModLog, forcedLanguage, memberLoa
     if (guild.roles.cache.size >= MAX_ROLES) {
       return answer(Status.REFUSED, "roleCreateLimit", { max: MAX_ROLES });
     }
-    const colors = source.colors?.primaryColor !== undefined
-      ? { primaryColor: source.colors.primaryColor, secondaryColor: source.colors.secondaryColor ?? null, tertiaryColor: source.colors.tertiaryColor ?? null }
-      : { primaryColor: source.color ?? 0 };
-    const { value: role, outcome } = await attempt(answer, () =>
+    const copy = (colors) =>
       guild.roles.create({
         name,
         colors,
@@ -638,8 +639,25 @@ export function createRoleManager({ modLog = noModLog, forcedLanguage, memberLoa
         mentionable: Boolean(source.mentionable),
         permissions: bits,
         reason: auditReason(interaction.user, `Copy of ${source.name}`),
-      }),
-    );
+      });
+    // A server that loses its boosts keeps the gradient roles it has, but
+    // can't make another. The copy then gets the main colour only.
+    const { primaryColor = source.color ?? 0, secondaryColor = null, tertiaryColor = null } = source.colors ?? {};
+    const gradient = secondaryColor !== null;
+    let keptGradient = gradient && Boolean(guild.features?.includes(GRADIENT_FEATURE));
+    const { value: role, outcome } = await attempt(answer, async () => {
+      if (keptGradient) {
+        try {
+          return await copy({ primaryColor, secondaryColor, tertiaryColor });
+        } catch (error) {
+          if (!isMissingFeatureError(error)) {
+            throw error;
+          }
+          keptGradient = false;
+        }
+      }
+      return copy({ primaryColor });
+    });
     if (outcome) {
       return outcome;
     }
@@ -647,8 +665,9 @@ export function createRoleManager({ modLog = noModLog, forcedLanguage, memberLoa
     await log(guild, interaction.user, `**Role copied** · ${mention(source)} → ${mention(role)}`, [
       `Name: ${plainName(name)}`,
       `Permissions: ${copied.length > 0 ? copied.join(", ") : "none"}`,
+      gradient && !keptGradient ? "Gradient: left out, this server can't use gradient colours" : null,
     ]);
-    return answer(Status.SUCCESS, "roleCloned", { source: mention(source), role: mention(role) });
+    return answer(Status.SUCCESS, gradient && !keptGradient ? "roleClonedOneColor" : "roleCloned", { source: mention(source), role: mention(role) });
   }
 
   async function list(interaction, { language }) {

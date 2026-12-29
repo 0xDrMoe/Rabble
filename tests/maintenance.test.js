@@ -48,6 +48,19 @@ describe("database backups", () => {
     expect((await readdir(backups)).every((name) => name.startsWith("bot-"))).toBe(true);
   });
 
+  it("copies the database while the bot is in the middle of a write", async () => {
+    const backups = join(dir, "backups");
+    // SQLite won't start a backup over a connection with a write open.
+    db.exec("BEGIN IMMEDIATE");
+    db.prepare("INSERT INTO guild_settings (guild_id, key, value) VALUES (?, ?, ?)").run(OTHER_GUILD_ID, "language", '"fr"');
+    const { file } = await backupDatabase(db, { dir: backups, now: NOON });
+    db.exec("COMMIT");
+    const copy = new DatabaseSync(file, { readOnly: true });
+    // What was saved when the copy began, without the unfinished write.
+    expect(copy.prepare("SELECT guild_id FROM guild_settings").all().map((row) => row.guild_id)).toEqual([GUILD_ID]);
+    copy.close();
+  });
+
   it("never keeps a broken copy under a backup's name", async () => {
     const backups = join(dir, "backups");
     const broken = async (_db, file) => writeFile(file, "not a database");

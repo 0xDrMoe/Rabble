@@ -24,9 +24,6 @@ export const COMMANDS_REPORT = "commands";
 const HOUR_MS = 60 * 60 * 1000;
 // Problem counts cover the last day, an hour at a time.
 const PROBLEM_HOURS = 24;
-// The latest errors kept for the Developer page, and how long each message may be.
-const RECENT_ERRORS = 20;
-const MAX_MESSAGE = 200;
 
 // A discord.js Guild as a bot_guilds row.
 export function guildRow(guild) {
@@ -125,11 +122,10 @@ export class BotHealthStore {
 }
 
 // Counts the warnings and errors the bot logs (utils/logger.js onProblem), an
-// hour at a time over the last day, and keeps the latest error messages.
-// In memory only: the counts start again when the bot restarts.
+// hour at a time over the last day. In memory only: the counts start again
+// when the bot restarts. Which errors they were is in logs/errorGroups.js.
 export function createProblemCounter({ now = () => Date.now() } = {}) {
   const hours = new Map();
-  const recent = [];
   let errorsSinceStart = 0;
   let warningsSinceStart = 0;
 
@@ -142,15 +138,12 @@ export function createProblemCounter({ now = () => Date.now() } = {}) {
   };
 
   return {
-    record(level, message) {
-      const at = now();
-      const hour = Math.floor(at / HOUR_MS);
+    record(level) {
+      const hour = Math.floor(now() / HOUR_MS);
       const bucket = hours.get(hour) ?? { errors: 0, warnings: 0 };
       if (level === "error") {
         bucket.errors += 1;
         errorsSinceStart += 1;
-        recent.unshift({ at, message: String(message).slice(0, MAX_MESSAGE) });
-        recent.length = Math.min(recent.length, RECENT_ERRORS);
       } else {
         bucket.warnings += 1;
         warningsSinceStart += 1;
@@ -159,7 +152,7 @@ export function createProblemCounter({ now = () => Date.now() } = {}) {
       prune(hour);
     },
 
-    // { errors24h, warnings24h, errorsSinceStart, warningsSinceStart, perHour: [{ hour, errors, warnings }] (oldest first), recent }
+    // { errors24h, warnings24h, errorsSinceStart, warningsSinceStart, perHour: [{ hour, errors, warnings }] (oldest first) }
     snapshot() {
       const hour = Math.floor(now() / HOUR_MS);
       prune(hour);
@@ -174,7 +167,6 @@ export function createProblemCounter({ now = () => Date.now() } = {}) {
         errorsSinceStart,
         warningsSinceStart,
         perHour,
-        recent: [...recent],
       };
     },
   };

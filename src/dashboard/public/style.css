@@ -1884,23 +1884,12 @@ a.stat:hover {
   background: var(--surface-3);
 }
 
-.dev-errors,
 .dev-list {
   display: grid;
   gap: 8px;
   margin: 0 0 12px;
   padding: 0;
   list-style: none;
-}
-
-.dev-errors li {
-  display: grid;
-  gap: 2px;
-  font-size: 0.9rem;
-}
-
-.dev-errors code {
-  overflow-wrap: anywhere;
 }
 
 .dev-list li {
@@ -15520,7 +15509,7 @@ dialog.quick-setup {
   }
 }
 
-/* The Developer page's error groups (dashboard.js devOverviewContent). */
+/* The Developer page's errors (dashboard.js devErrorList). */
 .dev-subtitle {
   margin: 16px 0 2px;
   font-size: 1rem;
@@ -15535,10 +15524,36 @@ dialog.quick-setup {
 
 .dev-error-groups li {
   display: grid;
-  gap: 2px;
-  padding: 8px 2px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 4px 12px;
+  padding: 10px 2px;
   border-bottom: 1px solid var(--border);
   font-size: 0.875rem;
+}
+
+/* Clear sits next to the first line; the rest has the card's full width. */
+.dev-error-groups li > * {
+  grid-column: 1 / -1;
+}
+
+.dev-error-groups li > .dev-error-what {
+  grid-column: 1;
+}
+
+.dev-error-groups li > button {
+  grid-area: 1 / 2;
+}
+
+.dev-error-what {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+}
+
+.dev-error-tools {
+  margin: 12px 0 0;
 }
 
 .dev-error-groups li:last-child {

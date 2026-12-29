@@ -14,6 +14,7 @@ import {
   InviteRefused,
   inviteToGuild,
 } from "../src/dashboard/developer.js";
+import { ErrorGroupStore } from "../src/logs/errorGroups.js";
 import { BotHealthStore, createProblemCounter, guildRow, healthReport } from "../src/stats/botHealth.js";
 import { BotStatsStore } from "../src/stats/botStats.js";
 import { CommandUsageStore } from "../src/stats/commandUsage.js";
@@ -229,31 +230,34 @@ describe("the bot's health report and server list", () => {
     });
   });
 
-  it("counts warnings and errors by hour and keeps the latest error messages", () => {
+  it("counts warnings and errors by hour", () => {
     let clock = Date.UTC(2026, 11, 2, 10, 30);
     const counter = createProblemCounter({ now: () => clock });
-    counter.record("error", "Couldn't post a log");
-    counter.record("warn", "Slow");
+    counter.record("error");
+    counter.record("warn");
     clock += 25 * 60 * 60 * 1000;
-    counter.record("error", "x".repeat(500));
+    counter.record("error");
     const snapshot = counter.snapshot();
     expect(snapshot).toMatchObject({ errors24h: 1, warnings24h: 0, errorsSinceStart: 2, warningsSinceStart: 1 });
     expect(snapshot.perHour).toHaveLength(24);
     expect(snapshot.perHour.at(-1)).toMatchObject({ errors: 1 });
-    expect(snapshot.recent.map((entry) => entry.message.length)).toEqual([200, "Couldn't post a log".length]);
   });
 
-  it("hears the logger's warnings and errors, without their details", () => {
+  it("hears the logger's warnings and errors, with only what is safe to keep of their details", () => {
     const heard = [];
-    const stop = onProblem((level, message) => heard.push([level, message]));
+    const stop = onProblem((...problem) => heard.push(problem));
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     const logger = createLogger("debug");
     logger.info("fine");
-    logger.error("Broke", { userId: "123" });
+    logger.error("Broke", { userId: "123", place: "/ban" });
+    logger.warn("Slow", { userId: "123" });
     stop();
     logger.error("Not heard");
     errors.mockRestore();
-    expect(heard).toEqual([["error", "Broke"]]);
+    expect(heard).toEqual([
+      ["error", "Broke", { place: "/ban", reason: "", lines: "", ref: "" }],
+      ["warn", "Slow", undefined],
+    ]);
   });
 
   it("reports memory, versions, shards and members", () => {
@@ -386,6 +390,8 @@ describe("the Developer section of the dashboard", () => {
     ["GET", "/api/dev/overview"],
     ["GET", "/api/dev/guilds"],
     ["GET", "/api/dev/actions"],
+    ["DELETE", "/api/dev/errors/1"],
+    ["POST", "/api/dev/errors/clear"],
     ["POST", `/api/dev/guilds/${MANAGED}/invite`],
   ];
 
@@ -412,6 +418,32 @@ describe("the Developer section of the dashboard", () => {
     const cookies = await login();
     expect((await get(cookies, "/api/me")).json().developer).toBe(true);
     expect((await get(cookies, "/api/dev/overview")).statusCode).toBe(200);
+  });
+
+  it("lists the errors with where and why, and clears them once fixed", async () => {
+    await start([DEV_ID]);
+    const errors = new ErrorGroupStore(db);
+    errors.add({ source: "bot", message: "Couldn't back up the database", firstAt: 100, lastAt: 100 });
+    errors.add({ source: "bot", message: "Command crashed", place: "/role clone", reason: "TypeError: boom", ref: "E-7F3A9C", firstAt: 200, lastAt: 200 });
+    errors.add({ source: "dashboard", message: "Dashboard request failed", place: "GET /api/guilds/:id", firstAt: 300, lastAt: 300 });
+    const cookies = await login();
+    const listed = async () => {
+      const { errorGroups, errorGroupsTotal } = (await get(cookies, "/api/dev/overview")).json();
+      expect(errorGroupsTotal).toBe(errorGroups.length);
+      return errorGroups;
+    };
+    const [, crash] = await listed();
+    expect(crash).toMatchObject({ message: "Command crashed", place: "/role clone", reason: "TypeError: boom", ref: "E-7F3A9C", count: 1 });
+
+    expect((await send(cookies, "DELETE", `/api/dev/errors/${crash.id}`)).json()).toEqual({ cleared: 1 });
+    expect((await send(cookies, "DELETE", `/api/dev/errors/${crash.id}`)).json()).toEqual({ cleared: 0 });
+    expect((await send(cookies, "DELETE", "/api/dev/errors/x")).statusCode).toBe(404);
+    expect((await listed()).map((group) => group.lastAt)).toEqual([300, 100]);
+
+    expect((await send(cookies, "POST", "/api/dev/errors/clear", { until: "all" })).statusCode).toBe(400);
+    errors.add({ source: "bot", message: "Came in later", firstAt: 400, lastAt: 400 });
+    expect((await send(cookies, "POST", "/api/dev/errors/clear", { until: 300 })).json()).toEqual({ cleared: 2 });
+    expect((await listed()).map((group) => group.message)).toEqual(["Came in later"]);
   });
 
   it("shows bot-wide numbers and every server to a developer", async () => {

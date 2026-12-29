@@ -429,10 +429,12 @@ export function registerDeveloperRoutes(app, { db, discord, guildSettings, devel
       upgrades: funnel ? funnel.report({ days: 30 }) : null,
       // The bot process (written with its heartbeat every HEARTBEAT_MS).
       bot: report ? { ...report, reportedAt: healthRow.updatedAt, fresh: reportFresh } : null,
+      // The errors of the bot and the dashboard across restarts, latest first,
+      // and how many there are in all (logs/errorGroups.js).
+      errorGroups: errorGroups.list(ERROR_GROUPS_SHOWN),
+      errorGroupsTotal: errorGroups.total(),
       // Nightly database backups (storage/backups.js) and whether Discord has
       // the current slash commands (commands/registration.js); both written by the bot.
-      // Errors counted per message across restarts, bot and dashboard (logs/errorGroups.js).
-      errorGroups: errorGroups.list(ERROR_GROUPS_SHOWN),
       backup: healthEntry(BACKUP_REPORT),
       commandSync: healthEntry(COMMANDS_REPORT),
       heartbeatMs: HEARTBEAT_MS,
@@ -446,6 +448,33 @@ export function registerDeveloperRoutes(app, { db, discord, guildSettings, devel
       incidents: incidents ? incidents.list().filter((incident) => incident.status !== "resolved" || !incident.cause).map(({ id, title, status, auto, startedAt, cause }) => ({ id, title, status, auto, startedAt, needsCause: status === "resolved" && !cause })) : [],
       actions: devActions.page({ limit: 8 }).map((action) => ({ ...action, guildName: guilds.find((guild) => guild.id === action.guildId)?.name ?? null })),
     };
+  });
+
+  // Clears one error from the overview once it's fixed; one that happens again
+  // comes back as a new error.
+  app.delete("/api/dev/errors/:id", devLimit, async (request, reply) => {
+    const session = await requireDeveloper(request, reply);
+    if (!session) {
+      return reply;
+    }
+    if (!/^\d{1,12}$/.test(request.params.id)) {
+      return reply.code(404).send({ error: "not-found" });
+    }
+    // 0 when someone else cleared it first: gone either way.
+    return { cleared: errorGroups.remove(Number(request.params.id)) ? 1 : 0 };
+  });
+
+  // Clears every error last seen up to { until }, the latest one on the page.
+  app.post("/api/dev/errors/clear", devLimit, async (request, reply) => {
+    const session = await requireDeveloper(request, reply);
+    if (!session) {
+      return reply;
+    }
+    const until = request.body?.until;
+    if (!Number.isSafeInteger(until)) {
+      return reply.code(400).send({ error: "invalid" });
+    }
+    return { cleared: errorGroups.clear(until) };
   });
 
   app.get("/api/dev/guilds", devLimit, async (request, reply) => {

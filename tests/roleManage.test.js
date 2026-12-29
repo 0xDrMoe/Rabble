@@ -357,6 +357,32 @@ describe("/role management subcommands", () => {
     expect(guild.roles.create).toHaveBeenCalledTimes(1);
   });
 
+  it("copies a gradient role with its main colour where the server can't make gradients", async () => {
+    const colors = { primaryColor: 0xff5f6d, secondaryColor: 0xffc371, tertiaryColor: null };
+    const cloneIt = () => command.execute(interactionFor("clone", { role: fakeRole({ colors }) }));
+
+    // No boosts: the gradient isn't even asked for.
+    expect(await cloneIt()).toMatchObject({ status: Status.SUCCESS, key: "roleClonedOneColor" });
+    expect(created).toHaveLength(1);
+    expect(created[0].colors).toEqual({ primaryColor: 0xff5f6d });
+    expect(logged()[0].description).toContain("Gradient: left out");
+
+    // The server has the feature: an exact copy.
+    guild.features = ["ENHANCED_ROLE_COLORS"];
+    expect(await cloneIt()).toMatchObject({ status: Status.SUCCESS, key: "roleCloned" });
+    expect(created[1].colors).toEqual(colors);
+
+    // Discord refuses the gradient anyway ("Missing guild feature").
+    guild.roles.create.mockRejectedValueOnce(discordError(670006));
+    expect(await cloneIt()).toMatchObject({ status: Status.SUCCESS, key: "roleClonedOneColor" });
+    expect(created[2].colors).toEqual({ primaryColor: 0xff5f6d });
+  });
+
+  it("says so when Discord refuses a change for a missing server feature", async () => {
+    guild.roles.create.mockRejectedValue(discordError(670006));
+    expect(await command.execute(interactionFor("clone", { role: fakeRole() }))).toMatchObject({ status: Status.FAILED, key: "roleManageNeedsFeature" });
+  });
+
   it("lists the roles from the top down, with a file when they don't fit", async () => {
     guild.roles.cache = new Map([
       [GUILD_ID, fakeRole({ id: GUILD_ID, name: "@everyone", position: 0 })],

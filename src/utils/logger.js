@@ -1,14 +1,18 @@
 // A small logger that prints one line per message and never prints the bot token.
 
+import { problemDetail } from "./problemDetail.js";
+
 const LEVELS = { debug: 10, info: 20, warn: 30, error: 40 };
 
 // Discord bot tokens look like three dot-separated base64 chunks.
 const TOKEN_PATTERN = /[\w-]{23,28}\.[\w-]{6,7}\.[\w-]{27,40}/g;
 
 const secrets = new Set();
-// Called with (level, message) for every warning and error printed, so the bot
-// can count them for its developers (stats/botHealth.js). Only the message,
-// never the details: those can hold names and message text.
+// Called with (level, message, detail) for every warning and error printed, so
+// they can be counted for the bot's developers (stats/botHealth.js,
+// logs/errorGroups.js). The line's own details can hold names and message
+// text, so they stay here: `detail` is what is safe to keep of an error's
+// (problemDetail.js), and undefined for a warning.
 const problemListeners = new Set();
 
 export function onProblem(listener) {
@@ -68,9 +72,10 @@ export function createLogger(minimumLevel = parseLogLevel(process.env.LOG_LEVEL)
     const line = redact(`${time} ${level.toUpperCase().padEnd(5)} ${message}${formatDetails(details)}`);
     if (level === "warn" || level === "error") {
       console.error(line);
+      const detail = level === "error" && problemListeners.size > 0 ? problemDetail(details, redact) : undefined;
       for (const listener of problemListeners) {
         try {
-          listener(level, redact(String(message)));
+          listener(level, redact(String(message)), detail);
         } catch {
           // A listener must never stop logging.
         }

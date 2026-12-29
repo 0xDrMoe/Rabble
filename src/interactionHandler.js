@@ -13,6 +13,7 @@ import { MessageFlags, PermissionFlagsBits } from "discord.js";
 import { pickLanguage, translate } from "./i18n/i18n.js";
 import { noActionLog, result, Status } from "./logs/actionLog.js";
 import { commandVerdict, withGrant } from "./permissions/commandRules.js";
+import { commandUsageName } from "./stats/commandUsage.js";
 import { isExpiredInteractionError } from "./utils/discordErrors.js";
 import { errorReference } from "./utils/errorReference.js";
 import { guardAcknowledgement } from "./utils/ackWatchdog.js";
@@ -111,7 +112,7 @@ export function createInteractionHandler({ commands, logger, forcedLanguage, act
         return;
       }
     } catch (error) {
-      logger.error("Autocomplete crashed", { command: interaction.commandName, error });
+      logger.error("Autocomplete crashed", { place: `/${interaction.commandName}`, error });
     }
     if (!interaction.responded) {
       await interaction.respond([]).catch(() => {});
@@ -165,7 +166,7 @@ export function createInteractionHandler({ commands, logger, forcedLanguage, act
       const ref = errorReference();
       logger.error("Command crashed", {
         ref,
-        command: interaction.commandName,
+        place: commandUsageName(interaction),
         guildId: interaction.guildId,
         userId: interaction.user.id,
         error,
@@ -210,6 +211,7 @@ export function createInteractionHandler({ commands, logger, forcedLanguage, act
       const ref = errorReference();
       logger.error("Button or form crashed", {
         ref,
+        place: component.label,
         customId: interaction.customId,
         guildId: interaction.guildId,
         userId: interaction.user.id,

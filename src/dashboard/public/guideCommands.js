@@ -714,7 +714,7 @@ export const COMMAND_PARTS = [
           },
           {
             usage: "/role clone role [name]",
-            what: "Makes a copy of a role with the same colour, settings and permissions, at the bottom of the role list. Members and the icon aren't copied.",
+            what: "Makes a copy of a role with the same colour, settings and permissions, at the bottom of the role list. Members and the icon aren't copied, and a gradient becomes one colour in a server that can't use gradients.",
             options: [
               ["role", "The role to copy. Any role except @everyone."],
               ["name", "The copy's name. Left out, the same name is used."],
