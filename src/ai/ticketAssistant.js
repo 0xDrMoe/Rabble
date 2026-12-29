@@ -259,6 +259,8 @@ export function createTicketAssistant({
   ai = noAiClient,
   knowledge,
   usage,
+  // Told the server's ID after each request (stats/featureUse.js counts them).
+  onRequest = null,
   credits = null,
   flags = noFlagReporter,
   approvals = noApprovals,
@@ -290,6 +292,7 @@ export function createTicketAssistant({
   // Counts a request and takes the credits its tokens cost.
   const record = (guildId, used) => {
     usage.record(guildId, used, now());
+    onRequest?.(guildId);
     credits?.spend(guildId, creditsFor(used, ai.model), now());
   };
   // The caps no setting raises (the numbers are at the top of this file).

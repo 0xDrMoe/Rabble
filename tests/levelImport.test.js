@@ -202,6 +202,7 @@ describe("saving an import", () => {
 });
 
 describe("dashboard level import", () => {
+  const imports = () => db.prepare("SELECT feature, uses FROM feature_use WHERE guild_id = ?").all(GUILD_ID).map((row) => ({ ...row }));
   const URL_ORIGIN = "https://dash.example.com";
   const USER_ID = "300000000000000009";
   const config = { token: ["a".repeat(24), "b".repeat(6), "c".repeat(27)].join("."), clientId: "100000000000000001", clientSecret: "client-secret", url: URL_ORIGIN, port: 3080, sessionSecret: "x".repeat(40) };
@@ -280,12 +281,15 @@ describe("dashboard level import", () => {
       rewards: { add: [{ level: 5, roleId: ROLE_5, name: "Chatty" }], skipped: [{ level: 10, why: "role" }] },
     });
     expect(levels.get(GUILD_ID, A)).toBeUndefined();
+    // Only a saved import counts as using the feature, not a preview.
+    expect(imports()).toEqual([]);
 
     const saved = await send(cookies, { source: "mee6", dryRun: false });
     expect(saved.statusCode).toBe(200);
     expect(readMee6).toHaveBeenCalledTimes(1);
     expect(levels.get(GUILD_ID, A)).toMatchObject({ xp: 1500, userTag: "ada" });
     expect(levels.get(GUILD_ID, B).xp).toBe(9000);
+    expect(imports()).toEqual([{ feature: "levelImport", uses: 1 }]);
     expect(normalizeLeveling(guildSettings.get(GUILD_ID, Setting.LEVELING)).rewards).toEqual([{ level: 5, roleId: ROLE_5 }]);
   });
 

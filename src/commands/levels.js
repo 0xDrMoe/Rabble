@@ -43,6 +43,7 @@ import { Period, periodAllowed, PERIODS, periodStart } from "../leveling/levelSt
 import { fetchMee6, IMPORT_LIMITS, ImportFailed, ImportProblem, planImport, planRewards, readImportFile } from "../leveling/levelImport.js";
 import { isModeratorRole } from "../permissions/moderatorPermissions.js";
 import { Setting } from "../settings/guildSettings.js";
+import { CountedFeature } from "../stats/featureUse.js";
 import { accentColor, withBrandFooter } from "../branding/branding.js";
 import { cardLookFor, CardKind } from "../images/cardLook.js";
 import { hexColor, renderRankCard } from "../images/cards.js";
@@ -195,7 +196,7 @@ const IMPORT_COOLDOWN_MS = 60 * 1000;
 const IMPORT_FILE_TIMEOUT_MS = 15_000;
 
 // `importMee6` and `fetchFile` are replaceable for tests.
-export function createLevelCommands({ levels, leveling, guildSettings, forcedLanguage, logger, now = Date.now, renderCard = renderRankCard, importMee6 = fetchMee6, fetchFile = fetch }) {
+export function createLevelCommands({ levels, leveling, guildSettings, forcedLanguage, logger, featureUse = null, now = Date.now, renderCard = renderRankCard, importMee6 = fetchMee6, fetchFile = fetch }) {
   const configFor = (guildId) => normalizeLeveling(guildSettings.get(guildId, Setting.LEVELING));
   const lastImport = new Map(); // guildId -> when /levels import last ran
 
@@ -255,6 +256,7 @@ export function createLevelCommands({ levels, leveling, guildSettings, forcedLan
       limit: limitOf(guildId, "levelRewards"),
     });
     levels.importXp(guildId, plan.rows);
+    featureUse?.count(guildId, CountedFeature.LEVEL_IMPORT);
     if (rewards.add.length > 0) {
       await guildSettings.set(guildId, Setting.LEVELING, { ...config, rewards: [...config.rewards, ...rewards.add].sort((a, b) => a.level - b.level) });
     }

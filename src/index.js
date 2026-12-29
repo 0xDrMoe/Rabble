@@ -55,6 +55,7 @@ import { BotStatsStore, HEARTBEAT_MS } from "./stats/botStats.js";
 import { createHeartbeat } from "./stats/heartbeat.js";
 import { IncidentStore } from "./stats/incidents.js";
 import { commandUsageName, CommandUsageStore } from "./stats/commandUsage.js";
+import { CountedFeature, FeatureUseStore } from "./stats/featureUse.js";
 import { isSetupCommand, ServerGrowthStore } from "./stats/serverGrowth.js";
 import { createStatsUpdater } from "./stats/statsUpdater.js";
 import { createMemberLoader } from "./guilds/memberCache.js";
@@ -383,6 +384,8 @@ async function start() {
   settingsReload.unref();
   // Keeps SQLite's query plans good as tables grow.
   const commandUsage = new CommandUsageStore(db);
+  // Uses of the newer features, as counts for the Developer page.
+  const featureUse = new FeatureUseStore(db);
   // Servers added, set up and removed each week, for the Developer page.
   const serverGrowth = new ServerGrowthStore(db);
   const dbHousekeeping = setInterval(() => {
@@ -391,6 +394,7 @@ async function start() {
     }
     optimizeDatabase(db);
     countSafely("command usage cleanup", () => commandUsage.prune());
+    countSafely("feature use cleanup", () => featureUse.prune());
     countSafely("problems cleanup", () => botProblems.prune());
     countSafely("error groups cleanup", () => errorGroups.prune());
     countSafely("old applications cleanup", () => applicationStore.prune());
@@ -482,6 +486,7 @@ async function start() {
     ai: createAiClient({ apiKey: config.ai?.apiKey, model: config.ai?.model }),
     knowledge: new KnowledgeStore(db),
     usage: new AiUsageStore(db),
+    onRequest: (guildId) => featureUse.count(guildId, CountedFeature.AI),
     credits: new AiCreditStore(db, { subscriptions: plans.subscriptions }),
     // Each time a safeguard steps in, for the developers (Developer page, AI safety).
     flags: createFlagReporter({ store: new AiFlagStore(db), alert: (text) => errorAlerts?.send(text), logger }),
@@ -614,6 +619,7 @@ async function start() {
     : createDeveloperCheck({ discord: { application: () => client.rest.get(Routes.currentApplication()) }, developerIds: config.developerIds, logger });
   const commands = createCommands({
     logger,
+    featureUse,
     // Anti-nuke also counts roles deleted with /role delete.
     onModeratorAction: (guild, moderatorId, action) => antiNuke?.record(guild, moderatorId, action),
     guildSettings,
