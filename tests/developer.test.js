@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { ChannelType, PermissionFlagsBits } from "discord.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ConfigError, developerIds } from "../src/config.js";
@@ -13,6 +14,7 @@ import {
   inviteChannels,
   InviteRefused,
   inviteToGuild,
+  OWNERS_PER_REQUEST,
 } from "../src/dashboard/developer.js";
 import { ErrorGroupStore } from "../src/logs/errorGroups.js";
 import { BotHealthStore, createProblemCounter, guildRow, healthReport } from "../src/stats/botHealth.js";
@@ -208,7 +210,22 @@ describe("the bot's health report and server list", () => {
     store.removeGuild(MEMBER_ONLY);
     expect(store.guilds().map((guild) => guild.id)).toEqual([MANAGED, NOT_IN]);
     store.syncGuilds([row(NOT_IN, "C2", 6)], 200);
-    expect(store.guilds()).toEqual([{ id: NOT_IN, name: "C2", icon: null, ownerId: OWNER_ID, memberCount: 6, joinedAt: 5, shardId: 0, updatedAt: 200 }]);
+    expect(store.guilds()).toEqual([
+      { id: NOT_IN, name: "C2", icon: null, ownerId: OWNER_ID, ownerName: null, ownerUsername: null, ownerNamedAt: null, memberCount: 6, joinedAt: 5, shardId: 0, updatedAt: 200 },
+    ]);
+  });
+
+  it("keeps an owner's name with every server of theirs, until it has another owner", () => {
+    const store = new BotHealthStore(db);
+    const row = (id, ownerId) => ({ id, name: id, icon: null, ownerId, memberCount: 1, joinedAt: 5, shardId: 0 });
+    store.syncGuilds([row(MANAGED, OWNER_ID), row(MEMBER_ONLY, OTHER_ID), row(NOT_IN, OWNER_ID)], 100);
+    store.nameOwner(OWNER_ID, { name: "The Owner", username: "owner" }, 150);
+    const names = () => store.guilds().map(({ id, ownerName, ownerUsername, ownerNamedAt }) => [id, ownerName, ownerUsername, ownerNamedAt]);
+    const named = ["The Owner", "owner", 150];
+    expect(names()).toEqual([[MANAGED, ...named], [MEMBER_ONLY, null, null, null], [NOT_IN, ...named]]);
+    // The bot writes its whole list again: one server changed hands.
+    store.syncGuilds([row(MANAGED, OWNER_ID), row(MEMBER_ONLY, OTHER_ID), row(NOT_IN, OTHER_ID)], 200);
+    expect(names()).toEqual([[MANAGED, ...named], [MEMBER_ONLY, null, null, null], [NOT_IN, null, null, null]]);
   });
 
   it("saves and reads the health report", () => {
@@ -389,6 +406,7 @@ describe("the Developer section of the dashboard", () => {
   const DEV_ROUTES = [
     ["GET", "/api/dev/overview"],
     ["GET", "/api/dev/guilds"],
+    ["GET", `/api/dev/owners?ids=${MANAGED}`],
     ["GET", "/api/dev/actions"],
     ["DELETE", "/api/dev/errors/1"],
     ["POST", "/api/dev/errors/clear"],
@@ -408,6 +426,7 @@ describe("the Developer section of the dashboard", () => {
     }
     expect((await get(cookies, "/api/me")).json().developer).toBe(false);
     expect(discord.createInvite).not.toHaveBeenCalled();
+    expect(discord.member).not.toHaveBeenCalled();
     // And no read-only look at servers they don't manage.
     expect((await get(cookies, `/api/guilds/${NOT_IN}`)).statusCode).toBe(403);
   });
@@ -473,9 +492,75 @@ describe("the Developer section of the dashboard", () => {
 
     const { guilds } = (await get(cookies, "/api/dev/guilds")).json();
     expect(guilds.map((guild) => guild.id)).toEqual([MANAGED, MEMBER_ONLY, NOT_IN]);
-    expect(guilds[0]).toMatchObject({ community: true, features: ["automod"], commands30d: 1, owner: { id: OWNER_ID, name: "The Owner" } });
+    expect(guilds[0]).toMatchObject({ community: true, features: ["automod"], commands30d: 1, owner: { id: OWNER_ID, due: true } });
     expect(guilds[1]).toMatchObject({ ownerId: null, owner: null, joinedAt: null });
     expect(guilds[2]).toMatchObject({ partner: true });
+  });
+
+  describe("server owners' names", () => {
+    const WEEK_MS = 7 * 86_400_000;
+    const named = { id: OWNER_ID, name: "The Owner", username: "owner", due: false };
+    let cookies;
+    let health;
+
+    const list = async () => Object.fromEntries((await get(cookies, "/api/dev/guilds")).json().guilds.map((guild) => [guild.id, guild.owner]));
+    const lookUp = async (...ids) => (await get(cookies, `/api/dev/owners?ids=${ids.join(",")}`)).json().owners;
+
+    beforeEach(async () => {
+      await start([DEV_ID]);
+      health = new BotHealthStore(db);
+      const row = (id, ownerId) => ({ id, name: id, icon: null, ownerId, memberCount: 5, joinedAt: 1, shardId: 0 });
+      health.syncGuilds([row(MANAGED, OWNER_ID), row(MEMBER_ONLY, OTHER_ID), row(NOT_IN, OWNER_ID)]);
+      discord.member.mockImplementation(async (guildId, userId) => (userId === OWNER_ID ? { user: { id: userId, username: "owner", global_name: "The Owner" } } : null));
+      cookies = await login();
+    });
+
+    it("lists the servers without asking Discord for a single name", async () => {
+      expect(await list()).toEqual({ [MANAGED]: { id: OWNER_ID, due: true }, [MEMBER_ONLY]: { id: OTHER_ID, due: true }, [NOT_IN]: { id: OWNER_ID, due: true } });
+      expect(discord.member).not.toHaveBeenCalled();
+      expect(discord.user).not.toHaveBeenCalled();
+    });
+
+    it("asks once per owner, only for the servers it is asked about", async () => {
+      expect(await lookUp(MANAGED, NOT_IN)).toEqual({ [MANAGED]: named, [NOT_IN]: named });
+      expect(discord.member).toHaveBeenCalledTimes(1);
+      expect(await list()).toEqual({ [MANAGED]: named, [MEMBER_ONLY]: { id: OTHER_ID, due: true }, [NOT_IN]: named });
+      // Never by user ID: Discord allows only 30 of those every 30 seconds, for everything the dashboard does.
+      expect(discord.user).not.toHaveBeenCalled();
+    });
+
+    it("keeps a name for a week, also when the dashboard restarts", async () => {
+      await lookUp(MANAGED);
+      await app.close();
+      app = await buildDashboard({ config: { ...config, developerIds: [DEV_ID] }, db, discord, guildSettings, store: new CaseStore(db), logger: fakeLogger() });
+      expect(await lookUp(MANAGED)).toEqual({ [MANAGED]: named });
+      expect(discord.member).toHaveBeenCalledTimes(1);
+
+      health.nameOwner(OWNER_ID, { name: "Old name", username: "old" }, Date.now() - WEEK_MS);
+      expect((await list())[MANAGED]).toEqual({ id: OWNER_ID, name: "Old name", username: "old", due: true });
+      expect(await lookUp(MANAGED)).toEqual({ [MANAGED]: named });
+      expect(discord.member).toHaveBeenCalledTimes(2);
+    });
+
+    it("remembers that Discord doesn't know someone, but not that it couldn't be asked", async () => {
+      expect(await lookUp(MEMBER_ONLY)).toEqual({ [MEMBER_ONLY]: { id: OTHER_ID, name: null, username: null, due: false } });
+      health.nameOwner(OWNER_ID, { name: "Old name", username: "old" }, Date.now() - WEEK_MS);
+      discord.member.mockRejectedValueOnce(discordError(50001));
+      expect(await lookUp(MANAGED)).toEqual({ [MANAGED]: { id: OWNER_ID, name: "Old name", username: "old", due: true } });
+      expect(await lookUp(MANAGED)).toEqual({ [MANAGED]: named });
+    });
+
+    it("takes a page of servers at a time, and only server IDs", async () => {
+      for (const ids of ["", "nope", `${MANAGED},`, Array(OWNERS_PER_REQUEST + 1).fill(MANAGED).join(",")]) {
+        expect((await get(cookies, `/api/dev/owners?ids=${ids}`)).statusCode, ids).toBe(400);
+      }
+      expect((await get(cookies, "/api/dev/owners")).statusCode).toBe(400);
+      // A server the bot isn't in.
+      expect(await lookUp("900000000000000777")).toEqual({});
+      expect(discord.member).not.toHaveBeenCalled();
+      // The page asks for as many as the route takes.
+      expect(readFileSync(new URL("../src/dashboard/public/dashboard.js", import.meta.url), "utf8")).toContain(`const DEV_OWNERS_BATCH = ${OWNERS_PER_REQUEST};`);
+    });
   });
 
   it("makes an invite only when asked, and records it", async () => {

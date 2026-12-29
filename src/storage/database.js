@@ -1795,6 +1795,9 @@ const MIGRATIONS = [
     writeFirstIncident(db);
     splitFirstIncident(db);
   },
+  // 106: the name of each server's owner, looked up when the Developer
+  // section's list first shows the server, and when (dashboard/developer.js).
+  (db) => addColumns(db, "bot_guilds", { owner_name: "TEXT", owner_username: "TEXT", owner_named_at: "INTEGER" }),
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

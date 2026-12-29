@@ -3194,6 +3194,7 @@
   "devActionView": "{who} ha aperto il pannello di {server}",
   "devShowMore": "Mostra altro",
   "devSearchServers": "Cerca per server, ID o proprietario",
+  "devOwnersNameless": "Server che non si possono ancora trovare con il nome del proprietario: {count}. Il nome viene cercato la prima volta che il server appare sullo schermo.",
   "devSortBy": "Ordina per",
   "devSort_members": "Più membri",
   "devSort_newest": "Aggiunto più di recente",

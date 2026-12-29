@@ -4,7 +4,8 @@
 //   - bot_guilds: every server the bot is in, as the bot last saw it (name,
 //     icon, owner, member count, when the bot joined, which shard). The bot
 //     rewrites the whole list when it connects and every GUILD_SYNC_MS, and
-//     changes single rows when it joins, leaves or a server is renamed.
+//     changes single rows when it joins, leaves or a server is renamed. The
+//     owner's name is the one part the dashboard adds (developer.js).
 //   - bot_health: one health report, written with each heartbeat: memory,
 //     uptime, shards and their ping, versions, and how many warnings and
 //     errors were logged (messages only, never their details). An incident
@@ -49,6 +50,11 @@ const fromRow = (row) => ({
   memberCount: row.member_count ?? null,
   joinedAt: row.joined_at ?? null,
   shardId: row.shard_id ?? null,
+  // As last looked up, at ownerNamedAt (null: never). A null name then means
+  // Discord didn't know the person.
+  ownerName: row.owner_name ?? null,
+  ownerUsername: row.owner_username ?? null,
+  ownerNamedAt: row.owner_named_at ?? null,
   updatedAt: row.updated_at,
 });
 
@@ -66,7 +72,11 @@ export class BotHealthStore {
         ON CONFLICT (guild_id) DO UPDATE SET
           name = excluded.name, icon = excluded.icon, owner_id = excluded.owner_id,
           member_count = excluded.member_count, joined_at = COALESCE(excluded.joined_at, joined_at),
-          shard_id = excluded.shard_id, updated_at = excluded.updated_at`),
+          shard_id = excluded.shard_id, updated_at = excluded.updated_at,
+          owner_name = CASE WHEN owner_id IS excluded.owner_id THEN owner_name END,
+          owner_username = CASE WHEN owner_id IS excluded.owner_id THEN owner_username END,
+          owner_named_at = CASE WHEN owner_id IS excluded.owner_id THEN owner_named_at END`),
+      nameOwner: this.#db.prepare("UPDATE bot_guilds SET owner_name = ?, owner_username = ?, owner_named_at = ? WHERE owner_id = ?"),
       remove: this.#db.prepare("DELETE FROM bot_guilds WHERE guild_id = ?"),
       removeOlder: this.#db.prepare("DELETE FROM bot_guilds WHERE updated_at < ?"),
       all: this.#db.prepare("SELECT * FROM bot_guilds ORDER BY member_count DESC, guild_id"),
@@ -85,6 +95,12 @@ export class BotHealthStore {
 
   removeGuild(guildId) {
     this.#statements.remove.run(guildId);
+  }
+
+  // Saves an owner's name (null: Discord doesn't know them) for every server
+  // of theirs. It goes with the server, or when the server gets a new owner.
+  nameOwner(ownerId, { name = null, username = null } = {}, now = Date.now()) {
+    this.#statements.nameOwner.run(name, username, now, ownerId);
   }
 
   // Replaces the whole list with `rows`: servers not in it are gone.

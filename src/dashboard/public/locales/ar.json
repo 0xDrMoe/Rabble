@@ -3194,6 +3194,7 @@
   "devActionView": "فتح {who} لوحة {server}",
   "devShowMore": "عرض المزيد",
   "devSearchServers": "ابحث بالخادم أو المعرّف أو المالك",
+  "devOwnersNameless": "خوادم لا يمكن العثور عليها باسم المالك بعد: {count}. يُجلب الاسم أول مرة يظهر فيها الخادم على شاشتك.",
   "devSortBy": "ترتيب حسب",
   "devSort_members": "الأكثر أعضاءً",
   "devSort_newest": "الأحدث انضمامًا",

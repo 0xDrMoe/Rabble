@@ -3194,6 +3194,7 @@
   "devActionView": "{who} hat das Dashboard von {server} geöffnet",
   "devShowMore": "Mehr anzeigen",
   "devSearchServers": "Nach Server, ID oder Eigentümer suchen",
+  "devOwnersNameless": "Server, die sich noch nicht über den Namen ihres Eigentümers finden lassen: {count}. Der Name wird abgefragt, wenn der Server zum ersten Mal auf deinem Bildschirm ist.",
   "devSortBy": "Sortieren nach",
   "devSort_members": "Meiste Mitglieder",
   "devSort_newest": "Zuletzt beigetreten",
