@@ -238,6 +238,28 @@ describe("the first incident (6 December 2026)", () => {
   });
   afterEach(() => closeDatabase(db));
 
+  // The incidents after this version has opened a database that was at
+  // `version`: it ran on 6 December, and `change` is what happened to it since.
+  function upgraded(version, change) {
+    const folder = mkdtempSync(join(tmpdir(), "rabble-incident-"));
+    const file = join(folder, "bot.db");
+    try {
+      const old = openDatabase(file);
+      new BotStatsStore(old).started(BEGAN - 86_400_000);
+      writeFirstIncident(old, BEGAN + 86_400_000);
+      change?.(old);
+      old.exec(`PRAGMA user_version = ${version}`);
+      closeDatabase(old);
+      const current = openDatabase(file);
+      expect(current.prepare("PRAGMA user_version").get().user_version).toBe(SCHEMA_VERSION);
+      const incidents = new IncidentStore(current).list();
+      closeDatabase(current);
+      return incidents;
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  }
+
   it("isn't written on a database that wasn't running then", () => {
     expect(writeFirstIncident(db, BEGAN + 86_400_000)).toBe(false);
     new BotStatsStore(db).started(BEGAN + 3_600_000);
@@ -260,29 +282,25 @@ describe("the first incident (6 December 2026)", () => {
   });
 
   it("has what was done moved out of its cause, unless someone reworded it", () => {
-    const folder = mkdtempSync(join(tmpdir(), "rabble-incident-"));
-    const file = join(folder, "bot.db");
-    const upgraded = (change) => {
-      const old = openDatabase(file);
-      new BotStatsStore(old).started(BEGAN - 86_400_000);
-      writeFirstIncident(old, BEGAN + 86_400_000);
-      change?.(old);
-      old.exec("PRAGMA user_version = 103");
-      closeDatabase(old);
-      const current = openDatabase(file);
-      expect(current.prepare("PRAGMA user_version").get().user_version).toBe(SCHEMA_VERSION);
-      const [incident] = new IncidentStore(current).list();
-      closeDatabase(current);
-      return incident;
-    };
-    try {
-      const incident = upgraded();
-      expect(incident.cause).toMatch(/^A mistake in the 3\.4\.0 update .*Discord\.$/);
-      expect(incident.fix).toMatch(/^Version 3\.4\.1 fixed it\./);
-      expect(upgraded((old) => old.exec("UPDATE incidents SET cause = 'A bad update.', fix = NULL"))).toMatchObject({ cause: "A bad update.", fix: null });
-    } finally {
-      rmSync(folder, { recursive: true, force: true });
-    }
+    const [incident] = upgraded(103);
+    expect(incident.cause).toMatch(/^A mistake in the 3\.4\.0 update .*Discord\.$/);
+    expect(incident.fix).toMatch(/^Version 3\.4\.1 fixed it\./);
+    expect(upgraded(103, (old) => old.exec("UPDATE incidents SET cause = 'A bad update.', fix = NULL"))).toEqual([expect.objectContaining({ cause: "A bad update.", fix: null })]);
+  });
+
+  it("is back where it was deleted, next to what happened since, and never twice", () => {
+    const later = BEGAN + 20 * 86_400_000;
+    const list = upgraded(104, (old) => {
+      const incidents = new IncidentStore(old);
+      incidents.remove(incidents.list()[0].id);
+      incidents.create({ title: "Music is silent", note: "Looking at it.", now: later });
+    });
+    expect(list.map((incident) => incident.startedAt)).toEqual([later, BEGAN]);
+    expect(list[1]).toMatchObject({ title: "Rabble was offline after an update", status: IncidentStatus.RESOLVED, resolvedAt: BEGAN + 65 * MINUTE });
+    expect(list[1].cause).toMatch(/Discord\.$/);
+    expect(list[1].fix).toMatch(/^Version 3\.4\.1 fixed it\./);
+    expect(needsWriteUp(list[1])).toBe(false);
+    expect(upgraded(104)).toHaveLength(1);
   });
 
   it("stays in monitoring when the half hour isn't up, for the watcher to finish", () => {

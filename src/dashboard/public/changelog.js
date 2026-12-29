@@ -17,6 +17,11 @@
 
 export const CHANGELOG = [
   {
+    version: "3.94.1",
+    date: "2026-12-29",
+    changes: [{ title: "Fixed", items: ["Fixed an issue with a past incident missing from the status page."] }],
+  },
+  {
     version: "3.94.0",
     date: "2026-12-29",
     changes: [

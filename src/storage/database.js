@@ -1787,7 +1787,13 @@ const MIGRATIONS = [
   (db) => {
     addColumns(db, "incidents", { fix: "TEXT" });
     addColumns(db, "incident_updates", { facts: "TEXT" });
-    db.prepare("UPDATE incidents SET cause = ?, fix = ? WHERE cause = ?").run(FIRST_INCIDENT.cause, FIRST_INCIDENT.fix, `${FIRST_INCIDENT.cause} ${FIRST_INCIDENT.fix}`);
+    splitFirstIncident(db);
+  },
+  // 105: the first incident is back where it had been deleted, so the outage
+  // of 6 December 2026 isn't a day of downtime with "no incidents".
+  (db) => {
+    writeFirstIncident(db);
+    splitFirstIncident(db);
   },
 ];
 
@@ -1795,11 +1801,11 @@ export const SCHEMA_VERSION = MIGRATIONS.length;
 
 // The outage of 6 December 2026 (the bot didn't start after the 3.4.0 update,
 // fixed in 3.4.1), as the first incident on the /status page. Only where the
-// bot was already running then, and only once. The times are close, not
-// exact: nothing recorded them, so a developer can correct them on the
-// Developer page. If the bot hasn't restarted since, its start time is when
-// it came back. What was done goes in with the cause here: its own column
-// only comes with migration 104, which moves it there.
+// bot was already running then, and only while no incident covers that hour.
+// The times are close, not exact: nothing recorded them, so a developer can
+// correct them on the Developer page. If the bot hasn't restarted since, its
+// start time is when it came back. What was done goes in with the cause here:
+// its own column only comes with migration 104 (splitFirstIncident).
 const FIRST_INCIDENT = {
   cause: "A mistake in the 3.4.0 update (the event calendar release) stopped the bot while it was starting up, so it never connected to Discord.",
   fix: "Version 3.4.1 fixed it. Every release is now checked by starting the whole bot first, so a mistake like this is caught before it goes out.",
@@ -1809,7 +1815,8 @@ export function writeFirstIncident(db, now = Date.now()) {
   const began = Date.UTC(2026, 11, 6, 3, 0);
   const value = (name) => db.prepare("SELECT value FROM bot_stats WHERE name = ?").get(name)?.value;
   const trackedSince = value("uptime_since");
-  if (trackedSince === undefined || trackedSince >= began || now <= began || db.prepare("SELECT 1 FROM incidents LIMIT 1").get()) {
+  const covered = db.prepare("SELECT 1 FROM incidents WHERE started_at < ? AND (resolved_at IS NULL OR resolved_at > ?) LIMIT 1").get(began + 60 * MINUTE, began);
+  if (trackedSince === undefined || trackedSince >= began || now <= began || covered) {
     return false;
   }
   const started = value("started_at");
@@ -1836,6 +1843,12 @@ export function writeFirstIncident(db, now = Date.now()) {
     add.run(id, "resolved", "", "stable", resolved);
   }
   return true;
+}
+
+// Moves what was done about the first incident out of its cause, unless someone reworded it.
+function splitFirstIncident(db) {
+  const { cause, fix } = FIRST_INCIDENT;
+  db.prepare("UPDATE incidents SET cause = ?, fix = ? WHERE cause = ?").run(cause, fix, `${cause} ${fix}`);
 }
 
 // Adds each column a table doesn't have yet ({ name: "TYPE ..." }).
