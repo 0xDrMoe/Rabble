@@ -420,10 +420,10 @@ describe("XP boosts and voice XP", () => {
 });
 
 describe("level commands", () => {
-  function commandSetup({ enabled = true, renderCard = vi.fn(async () => Buffer.from("png")), importMee6, fetchFile, now } = {}) {
+  function commandSetup({ enabled = true, renderCard = vi.fn(async () => Buffer.from("png")), importMee6, fetchFile, now, featureUse } = {}) {
     const t = setup({ config: { enabled } });
     const commands = new Map(
-      createLevelCommands({ levels: t.store, leveling: t.leveling, guildSettings: t.guildSettings, renderCard, logger: fakeLogger(), importMee6, fetchFile, now }).map((command) => [command.name, command]),
+      createLevelCommands({ levels: t.store, leveling: t.leveling, guildSettings: t.guildSettings, renderCard, logger: fakeLogger(), importMee6, fetchFile, now, featureUse }).map((command) => [command.name, command]),
     );
     const interaction = ({ name, subcommand, options = {}, manageGuild = true, userId = ADMIN_ID } = {}) => ({
       commandName: name,
@@ -472,8 +472,9 @@ describe("level commands", () => {
       problems: [],
       rewards: [{ level: 5, roleId: ROLE_5, name: "Five" }, { level: 9, roleId: "700000000000000777", name: "Gone" }],
     }));
+    const featureUse = { count: vi.fn() };
     const fetchFile = vi.fn(async () => ({ ok: true, text: async () => `userId,level\n${MEMBER_ID},1\n${ADMIN_ID},3\n` }));
-    const t = commandSetup({ importMee6, fetchFile, now: () => time });
+    const t = commandSetup({ importMee6, fetchFile, now: () => time, featureUse });
     t.store.setXp(GUILD_ID, ADMIN_ID, 400);
 
     const first = await t.run({ name: "levels", subcommand: "import" });
@@ -493,6 +494,8 @@ describe("level commands", () => {
     time += 61_000;
     const elsewhere = { url: "https://example.com/levels.csv", name: "levels.csv", size: 60 };
     expect((await t.run({ name: "levels", subcommand: "import", options: { file: elsewhere } })).outcome.key).toBe("levelsImportProblem_bad-file");
+    // The two that worked count; the one that failed doesn't.
+    expect(featureUse.count.mock.calls).toEqual([[GUILD_ID, "levelImport"], [GUILD_ID, "levelImport"]]);
     expect(fetchFile).toHaveBeenCalledTimes(1);
     time += 61_000;
     expect((await t.run({ name: "levels", subcommand: "import", manageGuild: false })).outcome.key).toBe("modNoPermission");

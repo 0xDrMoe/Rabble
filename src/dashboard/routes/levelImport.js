@@ -8,6 +8,7 @@ import { normalizeLeveling } from "../../leveling/config.js";
 import { fetchMee6, IMPORT_LIMITS, IMPORT_MODES, IMPORT_SOURCES, ImportFailed, ImportMode, ImportProblem, ImportSource, planImport, planRewards, readImportFile } from "../../leveling/levelImport.js";
 import { isModeratorRole } from "../../permissions/moderatorPermissions.js";
 import { limitOf } from "../../plans/plans.js";
+import { CountedFeature } from "../../stats/featureUse.js";
 import { Setting } from "../../settings/guildSettings.js";
 import { apiMessage } from "../apiMessages.js";
 
@@ -30,7 +31,7 @@ const PROBLEM_MESSAGES = {
 // Options: discord, levels (LevelStore), guildSettings, and from
 // buildDashboard requireGuild, logAction and saveSettings. `readMee6` is
 // replaceable for tests.
-export function registerLevelImportRoutes(app, { discord, levels, guildSettings, requireGuild, logAction, saveSettings, readMee6 = fetchMee6, now = Date.now }) {
+export function registerLevelImportRoutes(app, { discord, levels, guildSettings, requireGuild, logAction, saveSettings, featureUse = null, readMee6 = fetchMee6, now = Date.now }) {
   const fetched = new Map(); // guildId -> { at, data }
   const running = new Set(); // servers with an import under way
 
@@ -107,6 +108,7 @@ export function registerLevelImportRoutes(app, { discord, levels, guildSettings,
       }
 
       levels.importXp(guildId, plan.rows);
+      featureUse?.count(guildId, CountedFeature.LEVEL_IMPORT);
       fetched.delete(guildId);
       if (rewardPlan.add.length > 0) {
         await saveSettings(guildId, guild, { [Setting.LEVELING]: { ...config, rewards: [...config.rewards, ...rewardPlan.add].sort((a, b) => a.level - b.level) } });

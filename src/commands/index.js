@@ -106,6 +106,7 @@ import { createServerAuditCommands } from "./serverAudit.js";
 // `automation` (channels/automation.js) gives /automate show the counting score.
 // `voiceTime` (voice/voiceTime.js) with `voiceTimeStore` (voice/voiceTimeStore.js)
 // runs /voicetime and the time in voice on /userinfo.
+// `featureUse` (stats/featureUse.js) counts level imports for the Developer page.
 // `growth` (members/growthStore.js) with `inviteTracker` (logs/inviteTracker.js)
 // runs /invites, `dehoist` (moderation/dehoist.js) /dehoist run, and
 // `legalContact` (LEGAL_CONTACT) is where /mydata sends people. `colors`
@@ -139,6 +140,7 @@ export function createCommands({
   // Checks the files a ticket form passes on against the flagged media rule.
   automod,
   levels,
+  featureUse,
   leveling,
   tempVoice,
   voiceTime,
@@ -260,7 +262,7 @@ export function createCommands({
     createTimeCommand({ timeZones, forcedLanguage }),
     createMyDataCommand({ contact: legalContact, forcedLanguage, privacyUrl: dashboardUrl ? `${dashboardUrl}/privacy` : undefined, accountPrefs }),
     createBirthdayCommand({ guildSettings, store: birthdays, forcedLanguage }),
-    ...createLevelCommands({ levels, leveling, guildSettings, forcedLanguage, logger }),
+    ...createLevelCommands({ levels, leveling, guildSettings, forcedLanguage, logger, featureUse }),
     ...createMusicCommands({ guildSettings, forcedLanguage, logger, music, playlists: musicPlaylists }),
     // Right-click apps: Report message, User info, Moderation history.
     ...createContextMenus({ guildSettings, reports, moderation, forcedLanguage, logger, timeZones, voiceTime, dashboardUrl, messageSearch }),

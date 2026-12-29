@@ -215,6 +215,7 @@ import { isBotGoneError } from "../utils/discordErrors.js";
 import { errorReference } from "../utils/errorReference.js";
 import { serverCheckup } from "./checkup.js";
 import { CommandUsageStore } from "../stats/commandUsage.js";
+import { CountedFeature, FeatureUseStore } from "../stats/featureUse.js";
 import { canManage, createDiscordApi, DiscordApiError } from "./discordApi.js";
 import { listMembers, memberSummary, parseListQuery } from "./memberList.js";
 import { voiceTimeOn } from "../voice/voiceTime.js";
@@ -556,6 +557,8 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   const scheduledMessages = new ScheduledMessageStore(db);
   const activity = new ActivityStore(db);
   const commandUsage = new CommandUsageStore(db);
+  // How many servers use the newer features, for the Developer page. The bot clears old counts.
+  const featureUse = new FeatureUseStore(db);
   // Servers added, set up and removed each week, for the Developer page.
   const serverGrowth = new ServerGrowthStore(db);
   const inviteJoins = new GrowthStore(db);
@@ -1507,7 +1510,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   // The Developer section's routes (developer.js): bot developers only.
   // Incidents: the public list, the developers' controls and the outage watcher (routes/incidents.js).
   registerIncidentRoutes(app, { incidents, botStats, botHealth: new BotHealthStore(db), developers, devActions, requireSession, logger });
-  registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, serverGrowth, feeds, devActions, incidents, plans, applications: proApplications, news, accountPrefs, aiFlags, aiPolicies, funnel: proFunnel, logger });
+  registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, serverGrowth, feeds, devActions, incidents, plans, applications: proApplications, news, accountPrefs, aiFlags, aiPolicies, funnel: proFunnel, featureUse, logger });
 
   app.get("/api/guilds/:id", async (request, reply) => {
     const access = await requireGuild(request, reply);
@@ -3665,6 +3668,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       return reply.code(404).send({ error: "no-message", ...apiMessage("reactionImportNoMessage") });
     }
     const draft = draftFromMessage(message, { roles: context.roles, canGive: (role) => !apiRoleProblem(role, context) });
+    featureUse.count(guildId, CountedFeature.REACTION_MOVE);
     return { draft: { ...draft, channelId: context.channelIds.has(where.channelId) ? where.channelId : "" } };
   });
 
@@ -4327,7 +4331,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   });
 
   registerQuoteRoutes(app, { quotes, guildSettings, discord, logger, requireGuild, logAction });
-  registerLevelImportRoutes(app, { discord, levels, guildSettings, requireGuild, logAction, saveSettings, readMee6: fetchLevelsFromMee6 });
+  registerLevelImportRoutes(app, { discord, levels, guildSettings, requireGuild, logAction, saveSettings, featureUse, readMee6: fetchLevelsFromMee6 });
   registerEventRoutes(app, { events: calendarEvents, guildSettings, discord, logger, requireGuild, caseNumber, logAction });
 
   // Makes a pack's roles one after another in the background (Discord paces

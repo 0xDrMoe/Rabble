@@ -311,7 +311,7 @@ async function eachLimited(items, limit, work) {
 
 // Registers the /api/dev routes. `requireSession` is app.js's (401 without a
 // login). `developers` from createDeveloperCheck.
-export function registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, serverGrowth, feeds, devActions, incidents, plans, applications, news = null, accountPrefs = null, aiFlags = null, aiPolicies = null, funnel = null, logger }) {
+export function registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, serverGrowth, feeds, devActions, incidents, plans, applications, news = null, accountPrefs = null, aiFlags = null, aiPolicies = null, funnel = null, featureUse = null, logger }) {
   const health = new BotHealthStore(db);
   const errorGroups = new ErrorGroupStore(db);
 
@@ -441,6 +441,8 @@ export function registerDeveloperRoutes(app, { db, discord, guildSettings, devel
         : null,
       biggest: [...guilds].sort((a, b) => (b.memberCount ?? 0) - (a.memberCount ?? 0)).slice(0, 5).map(({ id, name, icon, memberCount }) => ({ id, name, icon, memberCount })),
       featureUse: [...features.entries()].sort((a, b) => b[1] - a[1]).map(([id, count]) => ({ id, count })),
+      // The newer features: servers that set each one up and that used it lately (stats/featureUse.js).
+      newFeatures: featureUse ? featureUse.report(guilds.map((guild) => guild.id), guildSettings, { days: 30, now }) : null,
       commands: commandUsage.overall({ days: 30, limit: 10 }),
       // Servers added, set up within a week and removed, per week (stats/serverGrowth.js).
       growth: serverGrowth ? serverGrowth.report({ weeks: 12, now }) : null,

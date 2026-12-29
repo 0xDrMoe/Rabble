@@ -140,8 +140,12 @@ describe("dashboard reaction-role import", () => {
     expect(read.statusCode).toBe(200);
     expect(read.json().draft).toMatchObject({ channelId: CHANNEL, title: "Roles", roles: [{ roleId: RED, emoji: "🔴" }], refused: [MODS] });
     expect(discord.message).toHaveBeenCalledWith(CHANNEL, MESSAGE);
+    // Counted once, for the message that could be read.
+    const counted = () => db.prepare("SELECT guild_id, feature, uses FROM feature_use").all().map((row) => ({ ...row }));
+    expect(counted()).toEqual([{ guild_id: GUILD, feature: "reactionMove", uses: 1 }]);
 
     discord.message.mockResolvedValueOnce(null);
     expect((await send(cookies, `https://discord.com/channels/${GUILD}/${CHANNEL}/${MESSAGE}`)).statusCode).toBe(404);
+    expect(counted()[0].uses).toBe(1);
   });
 });

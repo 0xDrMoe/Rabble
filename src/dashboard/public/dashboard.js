@@ -1313,6 +1313,40 @@ function devOverviewContent(data, { requests, refresh }) {
       : devMeters(data.featureUse.map((entry) => ({ label: t(`page_${entry.id}`), value: entry.count })), data.servers),
   );
 
+  // The newer features: how many servers set each one up and used it lately
+  // (stats/featureUse.js). Something done once, like an import, has no "set up".
+  const newFeatures = data.newFeatures;
+  const newFeaturesCard = card(
+    t("devNewFeaturesTitle"),
+    "sparkles",
+    "green",
+    h("p", { class: "help" }, t("devNewFeaturesHelp", { count: formatNumber(data.servers), days: newFeatures?.days ?? 30 })),
+    !newFeatures
+      ? h("p", { class: "muted empty" }, t("devNoFeatures"))
+      : h(
+          "div",
+          { class: "table-wrap" },
+          h(
+            "table",
+            { class: "table dev-new-features" },
+            h("thead", {}, h("tr", {}, h("th", {}, t("devNewFeaturesName")), h("th", { class: "num" }, t("devNewFeaturesOn")), h("th", { class: "num" }, t("devNewFeaturesUsed")))),
+            h(
+              "tbody",
+              {},
+              newFeatures.features.map((entry) =>
+                h(
+                  "tr",
+                  {},
+                  h("td", {}, t(`newFeature_${entry.id}`)),
+                  h("td", { class: "num" }, entry.on === null ? dash : formatNumber(entry.on)),
+                  h("td", { class: "num" }, h("span", { class: entry.used > 0 ? "badge badge-green" : "badge" }, formatNumber(entry.used))),
+                ),
+              ),
+            ),
+          ),
+        ),
+  );
+
   const biggestCard = card(
     t("devBiggestTitle"),
     "trophy",
@@ -1489,7 +1523,7 @@ function devOverviewContent(data, { requests, refresh }) {
     jump,
     devSection("glance", null, tiles),
     devSection("health", t("devSectionHealthHelp"), h("div", { class: "dev-grid" }, uptimeCard, incidentsCard, errorsCard)),
-    devSection("use", t("devSectionUseHelp"), h("div", { class: "dev-grid wide" }, growthCard, upgradesCard, commandsCard, featureCard, biggestCard)),
+    devSection("use", t("devSectionUseHelp"), h("div", { class: "dev-grid wide" }, growthCard, upgradesCard, commandsCard, newFeaturesCard, featureCard, biggestCard)),
     devSection("system", t("devSectionSystemHelp"), h("div", { class: "dev-grid wide" }, processCard, maintenanceCard)),
     devSection("team", t("devSectionTeamHelp"), h("div", { class: "dev-grid" }, newsCard, requests, actionsCard)),
   ].filter(Boolean);

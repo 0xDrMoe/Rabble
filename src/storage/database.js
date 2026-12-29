@@ -1798,6 +1798,18 @@ const MIGRATIONS = [
   // 106: the name of each server's owner, looked up when the Developer
   // section's list first shows the server, and when (dashboard/developer.js).
   (db) => addColumns(db, "bot_guilds", { owner_name: "TEXT", owner_username: "TEXT", owner_named_at: "INTEGER" }),
+  // 107: how often a server used a feature that leaves no other trace of when
+  // (stats/featureUse.js), per day, for the Developer page. Counts, never who.
+  `
+  CREATE TABLE IF NOT EXISTS feature_use (
+    guild_id TEXT    NOT NULL,
+    feature  TEXT    NOT NULL,
+    day      INTEGER NOT NULL,
+    uses     INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (guild_id, feature, day)
+  );
+  CREATE INDEX IF NOT EXISTS feature_use_by_day ON feature_use (feature, day);
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
