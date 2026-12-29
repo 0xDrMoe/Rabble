@@ -18,7 +18,7 @@
 // Command pages also have command, related and usages (see guideCommands.js).
 
 import { COMMAND_PARTS } from "./guideCommands.js";
-import { PLAN_LIMITS, PLAN_PRICES, PRO_PRICES, SERVERS_PER_PLAN } from "./planLimits.js";
+import { limitWords, PLAN_LIMITS, PLAN_PRICES, PRO_PRICES, SERVERS_PER_PLAN } from "./planLimits.js";
 import { VARIABLE_CONTEXTS, VARIABLES, contextsUsing } from "./variables.js";
 
 // A Pro price in US dollars, "$4.99".
@@ -341,8 +341,8 @@ const FEATURE_PARTS = [
           ["/softban member [reason] [delete-messages]", "Bans and unbans at once, to wipe their recent messages. Good for spam bots and hacked accounts. (Ban Members)"],
           ["/ban user [reason] [duration] [delete-messages]", "Bans anyone, by mention or ID. Add `duration` (up to `365d`) and the bot lifts it by itself. (Ban Members)"],
           ["/unban user [reason]", "Lifts a ban. Paste the user ID. (Ban Members)"],
-          ["/purge any amount", "Deletes up to 500 recent messages here. Other subcommands keep to one member (`user`), one kind (`bots`, `humans`, `links`, `invites`, `images`, `files`, `embeds`, `mentions`, `text`), their text (`match`, `not`, `startswith`, `endswith`), a range (`after`, `before`, `between`) or repeats (`duplicates`); `reactions` clears reactions, and `everywhere` deletes one member's newest messages in every channel at once. (Manage Messages)"],
-          ["/massban users [reason] [delete-messages]", "Bans up to 200 user IDs or mentions at once, after you confirm. One case each, one summary in the mod log. Good after a raid. (Ban Members)"],
+          ["/purge any amount", `Deletes recent messages here, up to ${limitWords("purgeMessages")}. ` + "Other subcommands keep to one member (`user`), one kind (`bots`, `humans`, `links`, `invites`, `images`, `files`, `embeds`, `mentions`, `text`), their text (`match`, `not`, `startswith`, `endswith`), a range (`after`, `before`, `between`) or repeats (`duplicates`); `reactions` clears reactions, and `everywhere` deletes one member's newest messages in every channel at once. (Manage Messages)"],
+          ["/massban users [reason] [delete-messages]", `Bans many user IDs or mentions at once, up to ${limitWords("massBan")}, after you confirm. One case each, one summary in the mod log. Good after a raid. (Ban Members)`],
           ["/nuke [channel] [reason]", "Resets a channel: makes a fresh copy with the same settings and deletes the old one, after you confirm. The bot's own settings move to the copy. (Manage Channels)"],
         ],
         example: [
@@ -550,7 +550,7 @@ const FEATURE_PARTS = [
         icon: "ticket",
         tone: "cyan",
         page: "tickets",
-        summary: "Members click **🎫 Open a ticket** and get a private thread with the staff. Good for reports, appeals, applications and anything that shouldn't be public. A server can have up to 10 panels, each in its own channel with its own look, staff and ticket types.",
+        summary: "Members click **🎫 Open a ticket** and get a private thread with the staff. Good for reports, appeals, applications and anything that shouldn't be public. A server can have several panels, each in its own channel with its own look, staff and ticket types.",
         who: "Admins post panels. Ticket staff (the staff roles of the ticket's panel or type, the mod role, or Manage Threads) handle tickets. Members open and close their own.",
         commands: [
           ["/tickets panel channel [staff-role] [title] [message]", "Posts a panel in that channel, as set up on the Tickets page. A channel that already has a panel gets it posted again; any other channel gets a new panel. A title or message given here is saved for next time. **Admins.**"],
@@ -574,10 +574,10 @@ const FEATURE_PARTS = [
           ["/tickets log-event event enabled", "Switches one kind of ticket log entry off or on. **Admins.**"],
         ],
         steps: [
-          "**Pick or add a panel** at the top of the **Tickets** page. Each panel is its own message in its own channel (say **Support** in #support and **Applications** in #apply), up to 10 per server.",
+          `**Pick or add a panel** at the top of the **Tickets** page. Each panel is its own message in its own channel (say **Support** in #support and **Applications** in #apply), up to ${limitWords("ticketPanels", "per server")}.`,
           "**Design it** with a live preview: colour, author, title, text, image, thumbnail and footer, and the button's label, emoji and colour.",
           "**Choose who's involved:** any number of **staff roles** (brought into each ticket and allowed to handle it; none means the mod role) and, if you like, **who can open tickets** (only members with one of those roles; empty means everyone).",
-          "**Add ticket types** if one button isn't enough: up to 25 per panel (say 🐞 Bug report, 🚩 Report a player, 💬 Other), shown as buttons five to a row or as one dropdown. Each can have its own button colour, staff roles, who can open it, intro message, thread name and up to 5 questions. Leave a type's roles empty to use the panel's.",
+          `**Add ticket types** if one button isn't enough: up to ${limitWords("ticketCategories", "per panel")}, say 🐞 Bug report, 🚩 Report a player and 💬 Other, shown as buttons five to a row or as one dropdown. Each can have its own button colour, staff roles, who can open it, intro message, thread name and up to 5 questions. Leave a type's roles empty to use the panel's.`,
           "**Ask questions up front.** A question can be one line, a paragraph, a list to pick one or several from (2 to 10 choices), or a place to upload up to 5 files. Each is optional or required, with a hint and (for typed answers) a length limit. A pick-one list of up to 5 choices shows them all at once; a longer one folds into a dropdown. The answers are in the ticket's first message and uploaded files are posted right under it, so staff don't have to ask.",
           "**Post it** by picking its channel and saving, or with `/tickets panel`. Saving later updates the posted panel in place; picking another channel moves it.",
           "**Pick a ticket log** with `/tickets log` or on the **Logging** page, so opened and closed tickets (with transcripts) land in one place.",
@@ -992,7 +992,7 @@ const FEATURE_PARTS = [
         who: "Admins for autoroles and roles on rejoin. Role panels: anyone who can manage the dashboard, or **Manage Roles** for `/rolepanel` in Discord.",
         native: "**Onboarding comes first.** On a Community server, Discord's own Onboarding (*Server Settings → Onboarding*) is the best way to give roles to new members and let them pick channels and interests. Autoroles and role panels are for servers that don't use it.",
         commands: [
-          ["/welcome autorole role [bots]", "Gives every new member that role, or stops (up to 10). `bots:True` gives it to new bots instead."],
+          ["/welcome autorole role [bots]", `Gives every new member that role, or stops. Up to ${limitWords("autoroles")}. ` + "`bots:True` gives it to new bots instead."],
           ["/welcome persist enabled", "Gives members their roles back when they leave and rejoin."],
           ["/welcome card enabled", "Adds a picture card with the new member's avatar, name and member number to the welcome message."],
           ["/rolepanel setup [panel]", "Opens a private editor: create a panel, add many roles at once, set emojis and button text, then save."],
@@ -1105,7 +1105,7 @@ const FEATURE_PARTS = [
           "A role deleted by hand stays on the list as missing; `/color sync` makes it again and copies name and colour changes made in Discord's role settings.",
           "Gradient colors need Discord's enhanced role styles (boost level 2).",
           "Pasting several colors: one per line, like `Sky #4fc3f7`. A second hex code makes a gradient, and a line with only a hex code is named after the closest colour (like *Red*). Up to 25 at a time; nothing is made until every line is fine.",
-          "Up to 100 colors and 5 panels per server. The picture leaves out characters its font can't draw, like emoji.",
+          `Up to ${limitWords("colorRoles", "colors")} and 5 panels per server. The picture leaves out characters its font can't draw, like emoji.`,
           "**Trying a color first:** `/colorpreview color:#ff8800` shows a swatch and your name in that color on Discord's dark and light backgrounds, and says how easily it reads on each. It takes a hex code, `255, 136, 0`, a name like `teal`, or `random`; add `gradient` for a two-color gradient. It never gives a role, and it also works in DMs and in servers without Rabble for people who added Rabble to their own account.",
         ],
       },
@@ -1217,7 +1217,7 @@ const FEATURE_PARTS = [
         example: ["/calendar create channel:#events timezone:Europe/Berlin", "/event create title:Game night date:2027-01-15 time:20:00 reminder:1h ping:@Events"],
         tips: [
           "The calendar message always shows the current month. If someone deletes it, the bot posts it again.",
-          "Free: 1 calendar, 15 upcoming events, three themes, RSVPs and channel reminders. Pro: 3 calendars, 60 events, six more themes, your own accent colour, repeating events, limited spots with a waitlist, DM reminders and matching Discord events.",
+          `Free: ${PLAN_LIMITS.calendars.free} calendar, ${PLAN_LIMITS.calendarEvents.free} upcoming events, three themes, RSVPs and channel reminders. Pro: ${PLAN_LIMITS.calendars.pro} calendars, ${PLAN_LIMITS.calendarEvents.pro} events, six more themes, your own accent colour, repeating events, limited spots with a waitlist, DM reminders and matching Discord events.`,
           "A matching Discord event needs the bot to have **Manage Events** and **Create Events**.",
         ],
       },
@@ -1231,7 +1231,7 @@ const FEATURE_PARTS = [
         who: "Everyone can use `/rank` and `/leaderboard`. Admins set it up on the **Leveling** page or with `/levels`.",
         commands: [
           ["/rank [member]", "Level, XP, progress and leaderboard place."],
-          ["/leaderboard [period] [page]", "Top members, 10 per page: all time, this week or this month."],
+          ["/leaderboard [period] [page]", `Top members, 10 per page: all time, this week, this month, or the last ${PLAN_LIMITS.leaderboardDays.pro} days with Pro.`],
           ["/levels on", "Turns leveling on. **Admins.**"],
           ["/levels off", "Pauses it. XP is kept. **Admins.**"],
           ["/levels announce where [channel]", "Level-ups in the chat, one channel, by DM, or nowhere."],
@@ -1278,7 +1278,7 @@ const FEATURE_PARTS = [
         ],
         example: ["/stats add counter:Members name:👥 Members: {members}"],
         tips: [
-          "Up to 5. Discord only allows two renames every 10 minutes, so names catch up within about 5 minutes, and only change when the number does.",
+          `Up to ${limitWords("statCounters")}. Discord only allows two renames every 10 minutes, so names catch up within about 5 minutes, and only change when the number does.`,
           "If a counter's channel can't be made, the bot tries again after a growing pause (up to an hour). The Server stats page shows why.",
           "Deleting the channel in Discord removes the counter too.",
         ],
@@ -1363,7 +1363,7 @@ const FEATURE_PARTS = [
           ["/music lyrics [query]", "The song's lyrics, only for you. Comes with Pro."],
           ["/music grab", "DMs you the song playing."],
           ["/music settings [dj-role] [no-dj-role] [dj-only] [vote-skip] [max-length] [stay] [volume] [queue-size] [announce] [leave-after] [channel-status]", "Shows or changes the server's music settings. **Admins.**"],
-          ["/playlist create name", "Makes one of your own playlists (up to 25, 200 songs each)."],
+          ["/playlist create name", `Makes one of your own playlists. Up to ${limitWords("playlists")}, each with up to ${limitWords("playlistSongs", "songs")}.`],
           ["/playlist add name [query] [queue]", "Saves the song playing, a song or link, or the whole queue."],
           ["/playlist play name [shuffle] [next]", "Adds one of your playlists to the queue."],
           ["/playlist remove name position", "Takes a song out of a playlist."],
@@ -1488,7 +1488,7 @@ const FEATURE_PARTS = [
         ],
         example: ["/remind set about:Tournament check-in in:2h", "/time set timezone:Europe/Berlin", "/remind set about:Raid night at:20:00"],
         tips: [
-          "Posted in the same channel and pings only you; if the bot can't post there, it DMs. 1 minute to 365 days ahead, up to 25 each.",
+          `Posted in the same channel and pings only you; if the bot can't post there, it DMs. 1 minute to 365 days ahead, up to ${limitWords("remindersPerMember", "each")}.`,
           "Each reminder comes with **Snooze 10 min**, **Snooze 1 hour** and **Tomorrow** buttons. Only you can press them, for up to a day after it arrives.",
           "A repeating reminder comes back at the same time every day, week or month (monthly keeps the day, or the month's last day) with a 🛑 **Stop** button instead of snoozes. `/remind cancel` stops it too.",
           "Right-click (or long-press) any message, then **Apps** > **Remind me**, to get a DM about that message later with a link back to it.",
@@ -1703,7 +1703,7 @@ const FEATURE_PARTS = [
         ],
         example: ["/tag name:download user:@Player", "/tags add name:bug-report"],
         tips: [
-          "Names are lowercase letters, numbers and dashes, up to 50 per server.",
+          `Names are lowercase letters, numbers and dashes. A server can have up to ${limitWords("tags")}.`,
           "The saved text never pings anyone. Only the member picked with `user` is pinged.",
           "**Buttons and limits** on the **Custom commands** page adds up to 3 buttons under an answer: a link, a button that gives or takes a role, or a button that shows another custom command privately.",
           "The same fold limits an answer to chosen roles or channels. Staff who manage custom commands can always post it.",
@@ -1729,7 +1729,7 @@ const FEATURE_PARTS = [
         tips: [
           "`match` is anywhere in the message (default), whole words, the whole message, or the start. Case and spaces don't matter.",
           "Replies can use `{user}`, `{server}` and `{channel}`, and never ping.",
-          "Each answers at most once every 30 seconds per channel, never answers bots, and stays quiet when automod acted. Up to 25.",
+          `Each answers at most once every 30 seconds per channel, never answers bots, and stays quiet when automod acted. Up to ${limitWords("autoResponders", "per server")}.`,
           "The **Auto-responders** page has templates (say hello back, where to get roles, the rules, the invite link, how to report, quiet chat). **Use** adds one to the list so you can edit it before saving.",
         ],
       },
@@ -1751,7 +1751,7 @@ const FEATURE_PARTS = [
         tips: [
           "**Test** on a scheduled message posts it once now (with a test line on top). It still posts at its own time.",
           "The Scheduled page picks the time in your own time zone, which is easier than counting hours.",
-          "`in` is 1 minute to 1 year, `every` at least 1 hour, up to 25. Missed repeats are skipped, not posted all at once.",
+          "`in` is 1 minute to 1 year, `every` at least 1 hour (15 minutes with Pro). " + `Up to ${limitWords("scheduledMessages", "per server")}. Missed repeats are skipped, not posted all at once.`,
           "`@everyone` and role mentions only ping if whoever scheduled it has **Mention Everyone**.",
         ],
       },
@@ -1826,7 +1826,7 @@ const FEATURE_PARTS = [
         ],
         tips: [
           "**Test** on a feed posts its message for a made-up post and pings its roles, so you can check the wording, the channel and the ping. @everyone is shown but not pinged.",
-          "At most three new items are posted at a time, and a server can follow up to 10 feeds (50 with Pro). A YouTube channel posting in one channel counts once, whichever of its types are on.",
+          `At most three new items are posted at a time, and a server can follow up to ${limitWords("feeds", "feeds")}. A YouTube channel posting in one channel counts once, whichever of its types are on.`,
           "Want Shorts in a different channel from videos? Add the YouTube channel twice, once per channel, with different boxes ticked.",
           "Twitch and Kick post once each time the channel goes live. Each works once the bot's owner adds its keys; until then adding one says it's off.",
           "A live alert (Twitch, Kick or a YouTube live stream) comes with a card under your message: the stream's title, game, viewers and picture, and a **Watch** button. The card follows the stream while it's on, and when the stream ends it says so and how long it lasted. The card needs **Embed Links** in the channel; without it the alert is posted as plain text with its link.",
@@ -1874,7 +1874,7 @@ const FEATURE_PARTS = [
           "The script holds a secret. Anyone who has it can post in the channel, so keep it private. **New secret** replaces it; paste the new script into the form after.",
           "**Test** posts a made-up response and pings the form's roles, so you can check the ping works. Ticked boxes show as a list, file uploads as Google Drive links.",
           "The responder's email is only shown when the form collects emails and **Show the responder's email** is on. Mentions in answers never ping.",
-          "Up to 10 form feeds per server, and 20 responses a minute per form.",
+          `Up to ${PLAN_LIMITS.formFeeds.pro} form feeds per server, and 20 responses a minute per form.`,
         ],
       },
       {

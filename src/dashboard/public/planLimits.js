@@ -131,6 +131,14 @@ export function limitFor(plan, key) {
   return normalizePlan(plan) === Plan.PRO ? entry.pro : entry.free;
 }
 
+// A limit in the Guide's words: "10 (50 with Pro)", or with what's counted,
+// "10 feeds (50 with Pro)". Write limits with this, never by hand, so the words
+// can't fall behind the numbers above.
+export function limitWords(key, counted = "") {
+  const words = (plan) => limitFor(plan, key).toLocaleString("en-US");
+  return `${words(Plan.FREE)}${counted ? ` ${counted}` : ""} (${words(Plan.PRO)} with Pro)`;
+}
+
 // Every limit on a plan, { feeds: 10, tags: 25, ... }.
 export const limitsFor = (plan) => Object.fromEntries(LIMIT_KEYS.map((key) => [key, limitFor(plan, key)]));
 

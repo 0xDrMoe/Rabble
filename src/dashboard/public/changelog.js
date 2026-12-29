@@ -17,6 +17,11 @@
 
 export const CHANGELOG = [
   {
+    version: "3.94.7",
+    date: "2026-12-29",
+    changes: [{ title: "Fixed", items: ["Fixed an issue with the limits shown in the Guide and in some help texts."] }],
+  },
+  {
     version: "3.94.6",
     date: "2026-12-29",
     changes: [
