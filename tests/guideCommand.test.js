@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { buildGuideCommandData, buildGuidePages, createGuideCommand, createHelpCommand, findGuidePage, renderGuidePage } from "../src/commands/guide.js";
 import { rememberCommands } from "../src/commands/commandMentions.js";
 import { GUIDE } from "../src/dashboard/public/guide.js";
+import { limitWords } from "../src/dashboard/public/planLimits.js";
 import { SUPPORTED_LANGUAGES } from "../src/i18n/i18n.js";
 import { cardSize, MAX_CARD_PARTS, MAX_CARD_TEXT, MAX_FOLDS, plainLayout } from "../src/messages/cards.js";
 import { foldsOf, partsOf, rowsBelow, textOf } from "./helpers/cards.js";
@@ -211,7 +212,7 @@ describe("/guide pages", () => {
     const items = foldsOf(renderGuidePage(findGuidePage("cmdpurge")));
     const any = items.find((item) => item.label === "/purge any amount");
     expect(any.description).toBe("Deletes the last messages, whatever they are.");
-    expect(any.text).toBe("• `amount`: How many to delete, 1 to 500.");
+    expect(any.text).toBe(`• \`amount\`: How many to delete, up to ${limitWords("purgeMessages")}.`);
   });
 
   it("points a command page to the feature it belongs to", () => {

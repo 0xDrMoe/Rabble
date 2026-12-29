@@ -10,11 +10,14 @@
 // usages ([{ usage, what, options: [[option, what it takes]] }]).
 // Text can use `code`, **bold** and *italic*, like the rest of the guide.
 
+import { limitWords, PLAN_LIMITS } from "./planLimits.js";
+
 const REASON = "Why, up to 512 characters. Shown in the mod log and Discord's audit log, and sent to the member by DM. Always give one.";
 const MEMBER = "The member. Pick them from the list or type their name.";
 const USER_OR_ID = "The person: pick a member, or paste a user ID for someone who left.";
 const CHANNEL_HERE = "The channel. Leave it out for the channel you're in.";
 const DURATION = "Like `30s`, `10m`, `2h`, `1d` or `2w`, or combined like `1h30m`. A bare number means minutes.";
+const AMOUNT = `How many to delete, up to ${limitWords("purgeMessages")}. Leave it empty for 100.`;
 
 export const COMMAND_PARTS = [
   {
@@ -247,97 +250,97 @@ export const COMMAND_PARTS = [
           {
             usage: "/purge any amount",
             what: "Deletes the last messages, whatever they are.",
-            options: [["amount", "How many to delete, 1 to 500."]],
+            options: [["amount", `How many to delete, up to ${limitWords("purgeMessages")}.`]],
           },
           {
             usage: "/purge user member [amount]",
             what: "Deletes one member's messages.",
-            options: [["member", "Whose messages to delete."], ["amount", "How many to delete, 1 to 500. Leave it empty for 100."]],
+            options: [["member", "Whose messages to delete."], ["amount", AMOUNT]],
           },
           {
             usage: "/purge bots [amount] [member]",
             what: "Messages from bots and webhooks.",
-            options: [["amount", "How many to delete, 1 to 500. Leave it empty for 100."], ["member", "Only this member's messages."]],
+            options: [["amount", AMOUNT], ["member", "Only this member's messages."]],
           },
           {
             usage: "/purge humans [amount] [member]",
             what: "Messages from people, not bots.",
-            options: [["amount", "How many to delete, 1 to 500. Leave it empty for 100."], ["member", "Only this member's messages."]],
+            options: [["amount", AMOUNT], ["member", "Only this member's messages."]],
           },
           {
             usage: "/purge links [amount] [member]",
             what: "Messages with a link in them.",
-            options: [["amount", "How many to delete, 1 to 500. Leave it empty for 100."], ["member", "Only this member's messages."]],
+            options: [["amount", AMOUNT], ["member", "Only this member's messages."]],
           },
           {
             usage: "/purge invites [amount] [member]",
             what: "Messages with a Discord server invite.",
-            options: [["amount", "How many to delete, 1 to 500. Leave it empty for 100."], ["member", "Only this member's messages."]],
+            options: [["amount", AMOUNT], ["member", "Only this member's messages."]],
           },
           {
             usage: "/purge images [amount] [member]",
             what: "Messages with an image or GIF, attached or embedded.",
-            options: [["amount", "How many to delete, 1 to 500. Leave it empty for 100."], ["member", "Only this member's messages."]],
+            options: [["amount", AMOUNT], ["member", "Only this member's messages."]],
           },
           {
             usage: "/purge files [amount] [member]",
             what: "Messages with any file or sticker.",
-            options: [["amount", "How many to delete, 1 to 500. Leave it empty for 100."], ["member", "Only this member's messages."]],
+            options: [["amount", AMOUNT], ["member", "Only this member's messages."]],
           },
           {
             usage: "/purge embeds [amount] [member]",
             what: "Messages with an embed (link previews, bot cards).",
-            options: [["amount", "How many to delete, 1 to 500. Leave it empty for 100."], ["member", "Only this member's messages."]],
+            options: [["amount", AMOUNT], ["member", "Only this member's messages."]],
           },
           {
             usage: "/purge mentions [amount] [member]",
             what: "Messages that mention a member, a role, @everyone or @here.",
-            options: [["amount", "How many to delete, 1 to 500. Leave it empty for 100."], ["member", "Only this member's messages."]],
+            options: [["amount", AMOUNT], ["member", "Only this member's messages."]],
           },
           {
             usage: "/purge text [amount] [member]",
             what: "Plain text messages, with no files, stickers or embeds.",
-            options: [["amount", "How many to delete, 1 to 500. Leave it empty for 100."], ["member", "Only this member's messages."]],
+            options: [["amount", AMOUNT], ["member", "Only this member's messages."]],
           },
           {
             usage: "/purge match text [amount] [member]",
             what: "Messages that contain the text.",
-            options: [["text", "The text to look for, in any case, up to 100 characters."], ["amount", "How many to delete, 1 to 500. Leave it empty for 100."], ["member", "Only this member's messages."]],
+            options: [["text", "The text to look for, in any case, up to 100 characters."], ["amount", AMOUNT], ["member", "Only this member's messages."]],
           },
           {
             usage: "/purge not text [amount] [member]",
             what: "Messages that don't contain the text.",
-            options: [["text", "The text to look for, in any case, up to 100 characters."], ["amount", "How many to delete, 1 to 500. Leave it empty for 100."], ["member", "Only this member's messages."]],
+            options: [["text", "The text to look for, in any case, up to 100 characters."], ["amount", AMOUNT], ["member", "Only this member's messages."]],
           },
           {
             usage: "/purge startswith text [amount] [member]",
             what: "Messages that start with the text.",
-            options: [["text", "The text to look for, in any case, up to 100 characters."], ["amount", "How many to delete, 1 to 500. Leave it empty for 100."], ["member", "Only this member's messages."]],
+            options: [["text", "The text to look for, in any case, up to 100 characters."], ["amount", AMOUNT], ["member", "Only this member's messages."]],
           },
           {
             usage: "/purge endswith text [amount] [member]",
             what: "Messages that end with the text.",
-            options: [["text", "The text to look for, in any case, up to 100 characters."], ["amount", "How many to delete, 1 to 500. Leave it empty for 100."], ["member", "Only this member's messages."]],
+            options: [["text", "The text to look for, in any case, up to 100 characters."], ["amount", AMOUNT], ["member", "Only this member's messages."]],
           },
           {
             usage: "/purge after message [amount] [member]",
             what: "Deletes the messages sent after a message, newest first.",
-            options: [["message", "The message ID, or its link (right-click ➜ Copy Message Link). It must be in this channel, and it stays."], ["amount", "How many to delete, 1 to 500. Leave it empty for all of them (up to 500)."], ["member", "Only this member's messages."]],
+            options: [["message", "The message ID, or its link (right-click ➜ Copy Message Link). It must be in this channel, and it stays."], ["amount", `How many to delete. Leave it empty for all of them, up to ${limitWords("purgeMessages")}.`], ["member", "Only this member's messages."]],
           },
           {
             usage: "/purge before message [amount] [member]",
             what: "Deletes the messages sent just before a message, newest first.",
-            options: [["message", "The message ID, or its link (right-click ➜ Copy Message Link). It must be in this channel, and it stays."], ["amount", "How many to delete, 1 to 500. Leave it empty for 100."], ["member", "Only this member's messages."]],
+            options: [["message", "The message ID, or its link (right-click ➜ Copy Message Link). It must be in this channel, and it stays."], ["amount", AMOUNT], ["member", "Only this member's messages."]],
           },
           {
             usage: "/purge between start end [member]",
-            what: "Deletes everything between two messages (up to 500). The order doesn't matter, and both messages stay.",
+            what: `Deletes everything between two messages, up to ${limitWords("purgeMessages", "messages")}. The order doesn't matter, and both messages stay.`,
             options: [["start", "The message ID, or its link (right-click ➜ Copy Message Link). It must be in this channel, and it stays."], ["end", "The message ID, or its link (right-click ➜ Copy Message Link). It must be in this channel, and it stays."], ["member", "Only this member's messages."]],
           },
           {
             usage: "/purge duplicates [amount] [member]",
             what: "Deletes repeated messages: the same person posting the same text or files again. The first copy stays.",
-            options: [["amount", "How many recent messages to check, 1 to 500. Leave it empty for 100."], ["member", "Only this member's messages."]],
+            options: [["amount", `How many recent messages to check, up to ${limitWords("purgeMessages")}. Leave it empty for 100.`], ["member", "Only this member's messages."]],
           },
           {
             usage: "/purge reactions [amount] [member]",
@@ -347,10 +350,10 @@ export const COMMAND_PARTS = [
           {
             usage: "/purge everywhere member [amount]",
             what: "Deletes one member's newest messages in every channel at once, found with Discord's message search. For cleaning up after a hacked account or a spammer you aren't banning.",
-            options: [["member", "Whose messages to delete."], ["amount", "How many of their newest messages to delete, 1 to 500. Leave it empty for 100."]],
+            options: [["member", "Whose messages to delete."], ["amount", `How many of their newest messages to delete, up to ${limitWords("purgeMessages")}. Leave it empty for 100.`]],
           },
         ],
-        example: ["/purge any amount:50", "/purge user member:@SpamBot", "/purge invites", "/purge match text:free nitro", "/purge after message:https://discord.com/channels/…", "/purge duplicates amount:200", "/purge everywhere member:@HackedAccount"],
+        example: ["/purge any amount:50", "/purge user member:@SpamBot", "/purge invites", "/purge match text:free nitro", "/purge after message:https://discord.com/channels/…", "/purge duplicates amount:50", "/purge everywhere member:@HackedAccount"],
         tips: [
           "Every kind but `any` takes a `member` too: `/purge links member:@Player` deletes only their links.",
           "Filtered purges look through up to the last 1,000 messages. Pinned messages are always kept.",
@@ -374,7 +377,7 @@ export const COMMAND_PARTS = [
             usage: "/massban users [reason] [delete-messages]",
             what: "Shows how many accounts it found with Confirm and Cancel buttons (valid for 5 minutes). Confirm bans them all in one go.",
             options: [
-              ["users", "User IDs or mentions, separated by spaces, commas or new lines. Up to 200. People who already left work too."],
+              ["users", `User IDs or mentions, separated by spaces, commas or new lines. Up to ${limitWords("massBan")}. People who already left work too.`],
               ["reason", REASON],
               ["delete-messages", "Also delete their recent messages: none, the last hour, 24 hours or 7 days."],
             ],
@@ -938,12 +941,12 @@ export const COMMAND_PARTS = [
         tone: "cyan",
         page: "tickets",
         related: "tickets",
-        summary: "Posts ticket panels (up to 10 per server, each in its own channel) and handles tickets: private threads or channels between a member and the staff.",
+        summary: "Posts ticket panels (each in its own channel) and handles tickets: private threads or channels between a member and the staff.",
         who: "`panel`, `off`, `log` and `log-event` need an admin (**Manage Server**). The rest needs ticket staff: a staff role of the ticket's panel or category, the mod role, or **Manage Threads**. Members can close their own ticket.",
         usages: [
           {
             usage: "/tickets panel channel [staff-role] [title] [message]",
-            what: "Posts a panel in that channel, with the look, staff roles, who can open and ticket types saved on the **Tickets** page. If that channel already has a panel, it's posted again in place; otherwise a new panel is added (the first one becomes the main panel). Each panel keeps its own settings. **Admins.**",
+            what: `Posts a panel in that channel, with the look, staff roles, who can open and ticket types saved on the **Tickets** page. If that channel already has a panel, it's posted again in place; otherwise a new panel is added (the first one becomes the main panel), up to ${limitWords("ticketPanels", "per server")}. Each panel keeps its own settings. **Admins.**`,
             options: [
               ["channel", "Where the panel goes. Tickets from it open as private threads in this channel, or as channels of their own (set on the Tickets page)."],
               ["staff-role", "Sets this panel's staff role: who answers its tickets and is pinged when one opens. Left out, the panel keeps the staff roles it has (the mod role when it has none). Add more staff roles on the Tickets page."],
@@ -1030,7 +1033,7 @@ export const COMMAND_PARTS = [
           {
             usage: "/tickets auto-close hours",
             what: "Closes tickets that go quiet. After this many hours without a message the ticket gets a warning; if it stays quiet it closes 12 hours later (or after the same number of hours, if that's shorter). Any message resets it. **Admins.**",
-            options: [["hours", "Hours without a message before the warning, from 1 to 720. `0` switches auto-close off."]],
+            options: [["hours", `Hours without a message before the warning, up to ${limitWords("autoCloseHours")}. ` + "`0` switches auto-close off."]],
           },
           {
             usage: "/tickets ratings enabled",
@@ -1055,7 +1058,7 @@ export const COMMAND_PARTS = [
         tips: [
           "The ticket log also records changes made in Discord itself: renaming or archiving a thread, mentioning someone into it, people leaving. Give the bot **View Audit Log** to show who did them.",
           "Archiving a ticket's thread closes it; with *keep it for staff*, unarchiving reopens it (unless the member has opened another).",
-          "Everything else is set up on the **Tickets** page, with a live preview: the embed (colour, author, image, thumbnail, footer), buttons or a dropdown, up to 25 ticket types with their own questions, staff role, intro message and thread name, and whether staff are pinged. Saving updates the posted panel.",
+          `Everything else is set up on the **Tickets** page, with a live preview: the embed (colour, author, image, thumbnail, footer), buttons or a dropdown, up to ${limitWords("ticketCategories", "ticket types")} with their own questions, staff role, intro message and thread name, and whether staff are pinged. Saving updates the posted panel.`,
           "One open ticket per member, up to 50 per server.",
           "**Don't delete tickets by hand**, or the transcript is lost. Close them, and the bot deletes them once the transcript is saved.",
         ],
@@ -1145,12 +1148,12 @@ export const COMMAND_PARTS = [
           },
           {
             usage: "/settings automod word word",
-            what: "Adds a banned word or phrase, or removes it if it's already listed. Up to 200.",
+            what: `Adds a banned word or phrase, or removes it if it's already listed. Up to ${limitWords("bannedWords")}.`,
             options: [["word", "Up to 60 characters. Put `*` at the start or end to also catch longer words, like `scam*`. Accents and l33t spelling are caught anyway."]],
           },
           {
             usage: "/settings automod allow-site site",
-            what: "Allows links to a website when the links rule is on, or stops allowing it. Up to 100.",
+            what: `Allows links to a website when the links rule is on, or stops allowing it. Up to ${limitWords("allowedDomains")}.`,
             options: [["site", "The website, like `youtube.com`. Its subdomains are allowed too."]],
           },
           {
@@ -1605,7 +1608,7 @@ export const COMMAND_PARTS = [
           },
           {
             usage: "/welcome autorole role [bots]",
-            what: "Gives every new member that role, or stops giving it if it's already one. Up to 10.",
+            what: `Gives every new member that role, or stops giving it if it's already one. Up to ${limitWords("autoroles")}.`,
             options: [
               ["role", "A role below the bot's, without staff or admin permissions."],
               ["bots", "`True` gives it to new bots instead of new members (a separate list)."],
@@ -1687,7 +1690,7 @@ export const COMMAND_PARTS = [
           },
           {
             usage: "/rolepanel create channel title [description] [mode] [layout]",
-            what: "Posts a new, empty panel. Add roles with `/rolepanel setup` or `/rolepanel add`. Up to 10 panels.",
+            what: "Posts a new, empty panel. Add roles with `/rolepanel setup` or `/rolepanel add`. " + `Up to ${limitWords("rolePanels", "panels")}.`,
             options: [
               ["channel", "Where to post the panel."],
               ["title", "The panel's title, up to 100 characters, like *Pick your platform*."],
@@ -1784,7 +1787,7 @@ export const COMMAND_PARTS = [
           { usage: "/color delete color", what: "Takes the color off the list and deletes its role (unless it came from `/color existing`). **Color managers.**", options: [["color", "Which color."]] },
           {
             usage: "/color pack pack",
-            what: "Adds a ready-made set of colors. Names the list already has are skipped, and it stops at 100 colors. **Color managers.**",
+            what: `Adds a ready-made set of colors. Names the list already has are skipped, and it stops at ${limitWords("colorRoles", "colors")}. **Color managers.**`,
             options: [["pack", "Classic (41, a rainbow in deep, normal and light shades plus greys), Pastel (12), Neon, Earth, Jewel (10 each), Monochrome, Spring, Summer, Autumn or Winter (8 each)."]],
           },
           {
@@ -2013,7 +2016,7 @@ export const COMMAND_PARTS = [
             usage: "/leaderboard [period] [page]",
             what: "Lists members by XP, with your own place at the bottom.",
             options: [
-              ["period", "All time (the default), this week (the last 7 days) or this month (the last 30 days)."],
+              ["period", `All time (the default), this week (the last 7 days), this month (the last 30 days) or the last ${PLAN_LIMITS.leaderboardDays.pro} days (with Pro).`],
               ["page", "Which page, 10 members each. 1 by default."],
             ],
           },
@@ -2062,7 +2065,7 @@ export const COMMAND_PARTS = [
           },
           {
             usage: "/levels reward-add level role",
-            what: "Gives a role when members reach a level. Up to 25 rewards.",
+            what: `Gives a role when members reach a level. Up to ${limitWords("levelRewards", "rewards")}.`,
             options: [
               ["level", "The level, 1 to 500."],
               ["role", "The role. Below the bot's, without staff or admin permissions."],
@@ -2147,7 +2150,7 @@ export const COMMAND_PARTS = [
         usages: [
           {
             usage: "/stats add counter [name] [category]",
-            what: "Creates a locked voice channel that shows the count. Up to 5.",
+            what: `Creates a locked voice channel that shows the count. Up to ${limitWords("statCounters")}.`,
             options: [
               ["counter", "Members, humans (without bots), bots, server boosts, channels or roles."],
               ["name", "Your own name, up to 60 characters, like `🎮 Players: {members}`. Can use `{members}`, `{humans}`, `{bots}`, `{boosts}`, `{tier}`, `{channels}` and `{roles}`."],
@@ -2359,7 +2362,7 @@ export const COMMAND_PARTS = [
               ["max-length", "The longest song that can be added, in minutes, 0 to 720. 0 (the default) means no limit."],
               ["stay", "`True` keeps the bot in the voice channel 24/7, even when the queue is done or nobody is listening. Comes with Pro."],
               ["volume", "The volume a new session starts at, 1 to 150 (%). 80 by default."],
-              ["queue-size", "How many songs the queue holds, 10 to 500. 200 by default."],
+              ["queue-size", `How many songs the queue holds, from 10 up to ${limitWords("musicQueue")}. 200 by default.`],
               ["announce", "`False` stops the **Now playing** message for every song."],
               ["leave-after", "Minutes the bot stays when the queue is done or nobody is listening, 0 to 60. 3 by default."],
               ["channel-status", "`False` stops the bot showing the song playing as the voice channel's status."],
@@ -2380,7 +2383,7 @@ export const COMMAND_PARTS = [
         summary: "Your own saved playlists: save songs once and play them on any server with Rabble.",
         who: "Everyone. Playlists belong to you; nobody else can see or change them.",
         usages: [
-          { usage: "/playlist create name", what: "Makes a new, empty playlist. Up to 25 playlists.", options: [["name", "A name, up to 50 characters."]] },
+          { usage: "/playlist create name", what: `Makes a new, empty playlist. Up to ${limitWords("playlists", "playlists")}.`, options: [["name", "A name, up to 50 characters."]] },
           {
             usage: "/playlist play name [shuffle] [next]",
             what: "Adds the playlist to the queue and joins your voice channel.",
@@ -2392,7 +2395,7 @@ export const COMMAND_PARTS = [
           },
           {
             usage: "/playlist add name [query] [queue]",
-            what: "Saves songs to a playlist, up to 200 songs. With no query, saves the song playing.",
+            what: `Saves songs to a playlist, up to ${limitWords("playlistSongs", "songs")}. With no query, saves the song playing.`,
             options: [
               ["name", "One of your playlists."],
               ["query", "A song name or link to save instead (a SoundCloud, Bandcamp or Spotify playlist link saves every song)."],
@@ -2507,7 +2510,7 @@ export const COMMAND_PARTS = [
         usages: [
           {
             usage: "/remind set about [in] [at] [private] [repeat]",
-            what: "Sets a reminder. Give `in` or `at`. Up to 25 each.",
+            what: "Sets a reminder. Give `in` or `at`. " + `Up to ${limitWords("remindersPerMember", "each")}.`,
             options: [
               ["about", "What to remind you about, up to 500 characters."],
               ["in", `When, from now: 1 minute to 365 days. ${DURATION}`],
@@ -2664,7 +2667,7 @@ export const COMMAND_PARTS = [
         usages: [
           {
             usage: "/tags add name",
-            what: "Opens a form to write a new saved answer, with room for several lines. Up to 50.",
+            what: `Opens a form to write a new saved answer, with room for several lines. Up to ${limitWords("tags")}.`,
             options: [["name", "Its name, up to 32 characters: lowercase letters, numbers and dashes, like `download` or `bug-report`."]],
           },
           {
@@ -2727,7 +2730,7 @@ export const COMMAND_PARTS = [
         usages: [
           {
             usage: "/autoresponder set trigger [match] [channel]",
-            what: "Opens a form for the reply. A trigger that already exists is changed. Up to 25.",
+            what: `Opens a form for the reply. A trigger that already exists is changed. Up to ${limitWords("autoResponders")}.`,
             options: [
               ["trigger", "The words that set it off, up to 60 characters. Case and spaces don't matter."],
               ["match", "Anywhere in the message (the default), as whole words, the whole message, or the start of the message."],
@@ -2765,11 +2768,11 @@ export const COMMAND_PARTS = [
         usages: [
           {
             usage: "/schedule add channel in [every]",
-            what: "Opens a form to write the message. Up to 25 scheduled.",
+            what: `Opens a form to write the message. Up to ${limitWords("scheduledMessages", "scheduled")}.`,
             options: [
               ["channel", "Where to post it."],
               ["in", `When to post it first, from now: 1 minute to 1 year. ${DURATION}`],
-              ["every", "Repeat it this often, at least `1h`, like `1d` or `1w`. Leave it out to post once."],
+              ["every", "Repeat it this often, at least `1h` (`15m` with Pro), like `1d` or `1w`. Leave it out to post once."],
             ],
           },
           {
@@ -2803,7 +2806,7 @@ export const COMMAND_PARTS = [
         usages: [
           {
             usage: "/feed add type source channel [role] [message] [videos] [shorts] [live]",
-            what: "Follows something. Only items that appear after you add it are posted. Up to 10 feeds (50 with Pro); a YouTube channel counts once.",
+            what: `Follows something. Only items that appear after you add it are posted. Up to ${limitWords("feeds", "feeds")}; a YouTube channel counts once.`,
             options: [
               ["type", "A YouTube channel (videos, Shorts and live streams), a Twitch or Kick channel, a Bluesky or Mastodon account, a subreddit, GitHub releases, or an RSS or Atom feed."],
               [
@@ -2963,7 +2966,7 @@ export const COMMAND_PARTS = [
         usages: [
           {
             usage: "/calendar create channel [name] [timezone] [theme]",
-            what: "Posts a new calendar in a channel. Free servers have 1, Pro servers 3.",
+            what: `Posts a new calendar in a channel. Free servers have ${PLAN_LIMITS.calendars.free}, Pro servers ${PLAN_LIMITS.calendars.pro}.`,
             options: [
               ["channel", "The channel the calendar lives in."],
               ["name", "The calendar's name, up to 40 characters. Left out: Events."],
@@ -3031,7 +3034,7 @@ export const COMMAND_PARTS = [
         usages: [
           {
             usage: "/event create title date time [duration] [calendar] [description] [location] [reminder] [ping] [repeat] [capacity] [discord-event]",
-            what: "Adds an event. Free servers have 15 upcoming events, Pro servers 60.",
+            what: `Adds an event. Free servers have ${PLAN_LIMITS.calendarEvents.free} upcoming events, Pro servers ${PLAN_LIMITS.calendarEvents.pro}.`,
             options: [
               ["title", "The event's name, up to 100 characters."],
               ["date", "The day as year-month-day, like `2027-01-15`, in the calendar's time zone."],
@@ -3183,7 +3186,7 @@ export const COMMAND_PARTS = [
           "Members click an answer to vote and click it again to take the vote back. With one choice, clicking another answer moves the vote.",
           "The message shows a bar, a share and a count for each answer, and how many members voted.",
           "Polls close on time even after a restart. Deleting a poll's message deletes the poll.",
-          "A server can have 5 polls open at once, or 15 with Pro.",
+          `A server can have ${limitWords("polls", "polls")} open at once.`,
         ],
       },
       {
