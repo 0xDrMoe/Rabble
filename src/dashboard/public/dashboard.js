@@ -25,7 +25,7 @@ import { h, icon, iconChip, mirrorSwitch, svg } from "./ui.js";
 import { createLayoutBoards } from "./layoutBoard.js";
 import { GRID_COLUMNS } from "./layoutModel.js";
 import { createSaveState } from "./saveState.js";
-import { countItems, FEATURE_PAGE, outOfRoom, planItems, suggestedItems, toggleItem } from "./templateSelection.js";
+import { canTick, countItems, emptiedCategories, FEATURE_PAGE, outOfRoom, planItems, suggestedItems, toggleItem } from "./templateSelection.js";
 import {
   aiReady, api, ApiError, automationOn, AUTOMOD_RULES, canManageGuild, card, CHANNEL, channelLabel, channelPrefix, closeMenus, currentUrl, DAY_MS,
   discordPermissionLabel, earlyStageNote, failed, field, fillPermissionSlot, filterKeys, formatCount, formatDate, formatDuration, formatMoney, formatNumber,
@@ -10624,8 +10624,9 @@ export async function showAccess(guildId) {
 
 // --- Server templates -------------------------------------------------------------
 // Ready-made servers: pick a kind, see what it would add here, untick what
-// isn't wanted, add the rest (../routes/serverTemplates.js). The server does the
-// adding, so this page only follows along and can be left.
+// isn't wanted, add the rest (../routes/serverTemplates.js). Undoing one works
+// the same way round (../routes/serverTemplateUndo.js). The server does the
+// work, so this page only follows along and can be left.
 
 const TEMPLATE_POLL_MS = 1500;
 // How often in a row asking may fail (a restart, a lost connection) before the page gives up.
@@ -10664,10 +10665,12 @@ export async function showTemplates(guildId) {
     return;
   }
   const { templates, run, last } = await api(`/api/guilds/${guildId}/templates`);
-  const asked = templates.find((template) => template.id === new URLSearchParams(location.search).get("template"));
+  const query = new URLSearchParams(location.search);
+  const undoing = templates.find((template) => template.id === query.get("undo"));
+  const asked = undoing ?? templates.find((template) => template.id === query.get("template"));
   if (run?.state !== "running" && asked) {
-    const { plan } = await api(`/api/guilds/${guildId}/templates/${asked.id}`);
-    show(guildLayout(data, "templates", ...templatePreview(data, asked, plan)));
+    const { plan } = await api(`/api/guilds/${guildId}/templates/${asked.id}${undoing ? "/undo" : ""}`);
+    show(guildLayout(data, "templates", ...(undoing ? templateUndoPreview : templatePreview)(data, asked, plan)));
     return;
   }
   const page = (...content) => show(guildLayout(data, "templates", pageHero("templates", t("templatesIntro"), data), ...content));
@@ -10680,60 +10683,83 @@ export async function showTemplates(guildId) {
   page(withGuide("templates", data, run && !seen ? templateResult(guildId, run) : null, templateChooser(guildId, templates, last)));
 }
 
+const templateLink = (guildId, id, { undo = false } = {}) => `/g/${guildId}/templates?${undo ? "undo" : "template"}=${id}`;
+
 function templateChooser(guildId, templates, last) {
   return card(
     t("templatesPick"),
     "layout",
     "pink",
     h("p", { class: "help" }, t("templatesPickHelp")),
-    last && !last.finished ? h("p", { class: "blueprint-note" }, icon("alert", "icon small"), h("span", {}, t("templateStopped", { name: templateName(last.template) }))) : null,
+    last && !last.finished ? h("p", { class: "blueprint-note" }, icon("alert", "icon small"), h("span", {}, t(last.undo ? "templateUndoStopped" : "templateStopped", { name: templateName(last.template) }))) : null,
     h(
       "div",
       { class: "blueprints" },
       templates.map((template) =>
         h(
-          "a",
-          { class: `blueprint tone-${template.tone}`, href: `/g/${guildId}/templates?template=${template.id}` },
+          "div",
+          { class: `blueprint tone-${template.tone}` },
           h(
             "span",
             { class: "blueprint-name" },
             iconChip(template.icon, template.tone),
-            h("strong", {}, templateName(template.id)),
-            last?.finished && last.template === template.id ? h("span", { class: "badge badge-green" }, t("templateAdded")) : null,
+            // The whole card opens it (see .blueprint-link).
+            h("a", { class: "blueprint-link", href: templateLink(guildId, template.id) }, templateName(template.id)),
+            template.added ? h("span", { class: "badge badge-green" }, t("templateAdded")) : null,
           ),
           h("span", { class: "help" }, t(`templateAbout_${template.id}`)),
           templateCounts({ channels: template.channels, roles: template.roles, features: template.features.length }),
-          h("span", { class: "blueprint-open" }, t("templateOpen"), icon("chevronRight", "icon small")),
+          h(
+            "span",
+            { class: "blueprint-foot" },
+            h("span", { class: "blueprint-open" }, t("templateOpen"), icon("chevronRight", "icon small")),
+            template.added
+              ? h(
+                  "a",
+                  { class: "button ghost small", href: templateLink(guildId, template.id, { undo: true }), "aria-label": t("templateUndoTitle", { name: templateName(template.id) }) },
+                  icon("undo", "icon small"),
+                  t("templateUndo"),
+                )
+              : null,
+          ),
         ),
       ),
     ),
     h(
       "ul",
       { class: "blueprint-promises" },
-      ["templatePromiseAdds", "templatePromiseKeeps", "templatePromiseFree"].map((key) => h("li", {}, icon("check", "icon small"), h("span", {}, t(key)))),
+      ["templatePromiseAdds", "templatePromiseKeeps", "templatePromiseUndo", "templatePromiseFree"].map((key) => h("li", {}, icon("check", "icon small"), h("span", {}, t(key)))),
     ),
   );
 }
 
-// What a template would add to this server, with a tick box for each new
-// thing. What it already has is listed too, without one.
-function templatePreview(data, template, plan) {
+const templateBadge = (key, tone = "") => h("span", { class: `badge ${tone}`.trim() }, t(key));
+const templateNote = (text, tone = "") => h("span", { class: `blueprint-note ${tone}`.trim() }, icon("alert", "icon small"), h("span", {}, text));
+
+// What adding and undoing have in common: a line for each thing in the plan,
+// with a tick box where there's something to decide, and the bar at the bottom
+// that does what's ticked.
+//   button    { class, icon, label }
+//   problem   (chosen) => why the button is off, if it is
+//   nothing   what the bar says when nothing can be ticked at all
+//   question  (counts) => what to ask before doing it
+//   path      where the ticked items are sent
+function templateTicks(data, plan, { button, problem = () => null, nothing, question, path }) {
   const guildId = data.guild.id;
   const items = planItems(plan);
+  const marks = { kept: "check", stays: "lock" };
   let chosen = suggestedItems(plan);
-  // Roles that will be there and may be handed out: ticked, or made by a template before.
-  const handedOut = (entries) => entries.filter(({ id }) => chosen.has(id) || items.find((item) => item.id === id)?.ours);
   const redraws = [];
 
   // One line: a tick box (or why there's none), an icon, a name with badges,
-  // and `about()` (text or an element), read again after every change.
+  // and `about()` (text or elements), read again after every change.
   const row = (item, { mark, title, badges = [], about, note = null }) => {
-    const box = item.status === "new" ? h("input", { type: "checkbox", onchange: () => pick(item.id, box.checked) }) : null;
+    const box = canTick(item) ? h("input", { type: "checkbox", onchange: () => pick(item.id, box.checked) }) : null;
     const help = h("span", { class: "help" });
     const element = h(
       box ? "label" : "div",
       { class: `blueprint-row ${item.status}` },
-      box ?? h("span", { class: "blueprint-mark", "aria-hidden": "true" }, icon(item.status === "kept" ? "check" : "x", "icon small")),
+      box ?? h("span", { class: "blueprint-mark", "aria-hidden": "true" }, icon(marks[item.status] ?? "x", "icon small")),
       mark,
       h("span", { class: "blueprint-text" }, h("span", { class: "blueprint-title" }, h("strong", {}, h("bdi", {}, title)), badges), help, note),
     );
@@ -10742,20 +10768,107 @@ function templatePreview(data, template, plan) {
         box.checked = chosen.has(item.id);
         element.classList.toggle("off", !box.checked);
       }
-      help.replaceChildren(about?.() ?? "");
+      help.replaceChildren(...[about?.() ?? ""].flat());
       help.hidden = !help.textContent;
     });
     return element;
   };
-  const badge = (key, tone = "") => h("span", { class: `badge ${tone}`.trim() }, t(key));
-  const kept = (item) => (item.status === "kept" ? badge("templateKept", "badge-green") : null);
-  const noteLine = (text, tone = "") => h("span", { class: `blueprint-note ${tone}`.trim() }, icon("alert", "icon small"), h("span", {}, text));
+
+  // The bar: how much is ticked, or why the button is off.
+  const summary = h("div", { class: "blueprint-summary", role: "status" });
+  const go = h("button", { class: button.class, type: "button", onclick: () => send() }, icon(button.icon, "icon small"), button.label);
+  function refresh() {
+    redraws.forEach((redraw) => redraw());
+    const counts = countItems(plan, chosen);
+    const any = Object.values(counts).some((count) => count > 0);
+    const wrong = plan.missing.length > 0 ? t("templateMissingTitle") : problem(chosen);
+    summary.replaceChildren(wrong ? h("span", { class: "danger-text" }, wrong) : any ? templateCounts(counts) : h("span", {}, items.some(canTick) ? t("templateNothingTicked") : nothing));
+    go.disabled = Boolean(data.devView) || Boolean(wrong) || !any;
+  }
+  function pick(id, on) {
+    chosen = toggleItem(plan, chosen, id, on);
+    refresh();
+  }
+  async function send() {
+    const counts = countItems(plan, chosen);
+    const lines = Object.keys(TEMPLATE_COUNT_ICONS)
+      .filter((key) => counts[key] > 0)
+      .map((key) => `${t(`templateCount_${key}`)}: ${formatNumber(counts[key])}`);
+    if (!confirm(question(lines.join("\n")).join("\n\n"))) {
+      return;
+    }
+    setBusy(go, true);
+    try {
+      await api(path, { method: "POST", body: { items: [...chosen] } });
+      navigate(`/g/${guildId}/templates`);
+    } catch (error) {
+      failed(error);
+      setBusy(go, false);
+      refresh();
+      if (error instanceof ApiError && error.status === 409) {
+        // The server isn't as it was when this was drawn: draw it again.
+        route();
+      }
+    }
+  }
+
+  return {
+    row,
+    chosen: () => chosen,
+    // Runs `redraw` after every change too.
+    onChange: (redraw) => redraws.push(redraw),
+    refresh,
+    bar: h("div", { class: "save-bar blueprint-bar" }, summary, go),
+  };
+}
+
+// The page around both previews. `needs` is the text that names what Rabble
+// isn't allowed to do yet.
+function templatePage(data, template, plan, { title, intro, needs, channels, side, bar }) {
+  const missing =
+    plan.missing.length > 0
+      ? h(
+          "section",
+          { class: "card perm-warn", role: "status" },
+          h("h2", { class: "card-title" }, iconChip("alert", "amber"), t("templateMissingTitle")),
+          h("p", {}, t(needs, { permissions: listOf(plan.missing.map(warnPermissionName)) })),
+          h("p", { class: "perm-warn-foot" }, h("span", { class: "help" }, t("permWarnHelp")), h("button", { class: "button ghost small", type: "button", onclick: () => route() }, t("permWarnRecheck"))),
+        )
+      : null;
+  return [
+    hero(title, intro, template.tone, { iconName: template.icon, eyebrow: t("page_templates") }),
+    h("p", {}, h("a", { class: "back", href: `/g/${data.guild.id}/templates` }, t("templateBack"))),
+    missing,
+    h("div", { class: "blueprint-preview" }, channels, h("div", { class: "blueprint-side" }, side)),
+    bar,
+  ];
+}
+
+const channelKindIcon = (item) => h("span", { class: "blueprint-kind", role: "img", "aria-label": t(`templateKind_${item.kind}`), title: t(`templateKind_${item.kind}`) }, icon(CHANNEL_KIND_ICONS[item.kind], "icon small"));
+
+// What a template would add to this server, with a tick box for each new
+// thing. What it already has is listed too, without one.
+function templatePreview(data, template, plan) {
+  const items = planItems(plan);
+  const ticks = templateTicks(data, plan, {
+    button: { class: "primary", icon: "plus", label: t("templateAdd") },
+    problem: (chosen) => {
+      const full = outOfRoom(plan, chosen);
+      return full && t(`templateFull_${full}`, { left: formatNumber(plan.room[full]) });
+    },
+    nothing: t("templateNothingNew"),
+    question: (counts) => [t("templateConfirm", { server: data.guild.name }), counts, t("templateConfirmNote")],
+    path: `/api/guilds/${data.guild.id}/templates/${template.id}`,
+  });
+  // Roles that will be there and may be handed out: ticked, or made by a template before.
+  const handedOut = (entries) => entries.filter(({ id }) => ticks.chosen().has(id) || items.find((item) => item.id === id)?.ours);
+  const kept = (item) => (item.status === "kept" ? templateBadge("templateKept", "badge-green") : null);
 
   const channelRow = (item) =>
-    row(item, {
-      mark: h("span", { class: "blueprint-kind", role: "img", "aria-label": t(`templateKind_${item.kind}`), title: t(`templateKind_${item.kind}`) }, icon(CHANNEL_KIND_ICONS[item.kind], "icon small")),
+    ticks.row(item, {
+      mark: channelKindIcon(item),
       title: item.name,
-      badges: [kept(item), item.status === "new" && item.access === "read" ? badge("templateReadOnly") : null],
+      badges: [kept(item), item.status === "new" && item.access === "read" ? templateBadge("templateReadOnly") : null],
       // English in every language, so its full stop isn't moved in Arabic.
       about: () => (item.topic ? h("bdi", {}, item.topic) : ""),
     });
@@ -10768,7 +10881,7 @@ function templatePreview(data, template, plan) {
         {},
         icon(category.access === "staff" ? "lock" : "folder", "icon small"),
         h("span", {}, category.name),
-        category.status === "kept" ? badge("templateKept", "badge-green") : category.access === "staff" ? badge("templateTeamOnly", "badge-amber") : null,
+        category.status === "kept" ? templateBadge("templateKept", "badge-green") : category.access === "staff" ? templateBadge("templateTeamOnly", "badge-amber") : null,
       ),
       category.channels.map(channelRow),
     );
@@ -10783,20 +10896,18 @@ function templatePreview(data, template, plan) {
     return item.tickets ? t("templateRole_tickets") : item.level ? t("templateRole_level", { level: formatNumber(item.level) }) : t("templateRole_ping");
   };
   const roleRow = (item) =>
-    row(item, {
+    ticks.row(item, {
       mark: roleDot({ color: item.color ? Number.parseInt(item.color.slice(1), 16) : 0 }),
       title: item.name,
-      badges: [kept(item), item.status === "new" && item.mentionable ? badge("templateRolePingable") : null],
+      badges: [kept(item), item.status === "new" && item.mentionable ? templateBadge("templateRolePingable") : null],
       about: () => roleAbout(item),
     });
 
-  // Where a feature works: "#welcome", or the voice channel's name.
-  const placeOf = (item) => (item.key === "tempVoice" ? item.channel : `#${item.channel}`);
   const featureAbout = (item) => {
     if (item.status === "kept") {
       return t("templateKeptFeature");
     }
-    const values = { channel: placeOf(item) };
+    const values = { channel: templatePlace(item) };
     if (item.key === "moderators") {
       values.role = `@${item.detail}`;
     }
@@ -10818,104 +10929,106 @@ function templatePreview(data, template, plan) {
   const featureNote = (item) => {
     if (item.reason) {
       const permissions = listOf(item.reason.missing.map(warnPermissionName));
-      return noteLine(item.reason.channel ? t("templateBlockedChannel", { channel: item.reason.channel, permissions }) : t("templateBlocked", { permissions }), "danger");
+      return templateNote(item.reason.channel ? t("templateBlockedChannel", { channel: item.reason.channel, permissions }) : t("templateBlocked", { permissions }), "danger");
     }
     return {
-      onboarding: () => noteLine(t("rolePanelsOnboardingTip")),
-      existingChannel: () => noteLine(t("templateNote_existingChannel", { channel: placeOf(item) })),
-      existingRole: () => noteLine(t("templateNote_existingRole", { role: `@${item.detail}` })),
+      onboarding: () => templateNote(t("rolePanelsOnboardingTip")),
+      existingChannel: () => templateNote(t("templateNote_existingChannel", { channel: templatePlace(item) })),
+      existingRole: () => templateNote(t("templateNote_existingRole", { role: `@${item.detail}` })),
     }[item.note]?.();
   };
   const featureRow = (item) => {
     const look = templateFeature(item.key);
-    return row(item, { mark: iconChip(look.icon, look.tone, "sm"), title: look.name, badges: [kept(item)], about: () => featureAbout(item), note: featureNote(item) });
+    return ticks.row(item, { mark: iconChip(look.icon, look.tone, "sm"), title: look.name, badges: [kept(item)], about: () => featureAbout(item), note: featureNote(item) });
   };
 
-  // The bar at the bottom: how much is ticked, and the button.
-  const summary = h("div", { class: "blueprint-summary", role: "status" });
-  const add = h("button", { class: "primary", type: "button", onclick: () => addTicked() }, icon("plus", "icon small"), t("templateAdd"));
-  function refresh() {
-    redraws.forEach((redraw) => redraw());
-    const full = outOfRoom(plan, chosen);
-    // Why the button is off, or how much it adds.
-    const problem = plan.missing.length > 0 ? t("templateMissingTitle") : full ? t(`templateFull_${full}`, { left: formatNumber(plan.room[full]) }) : null;
-    summary.replaceChildren(
-      problem
-        ? h("span", { class: "danger-text" }, problem)
-        : chosen.size > 0
-          ? templateCounts(countItems(plan, chosen))
-          : h("span", {}, t(items.some((item) => item.status === "new") ? "templateNothingTicked" : "templateNothingNew")),
-    );
-    add.disabled = Boolean(data.devView) || Boolean(problem) || chosen.size === 0;
-  }
-  function pick(id, on) {
-    chosen = toggleItem(plan, chosen, id, on);
-    refresh();
-  }
-  async function addTicked() {
-    const counts = countItems(plan, chosen);
-    const lines = Object.keys(TEMPLATE_COUNT_ICONS)
-      .filter((key) => counts[key] > 0)
-      .map((key) => `${t(`templateCount_${key}`)}: ${formatNumber(counts[key])}`);
-    if (!confirm([t("templateConfirm", { server: data.guild.name }), lines.join("\n"), t("templateConfirmNote")].join("\n\n"))) {
-      return;
-    }
-    setBusy(add, true);
-    try {
-      await api(`/api/guilds/${guildId}/templates/${template.id}`, { method: "POST", body: { items: [...chosen] } });
-      navigate(`/g/${guildId}/templates`);
-    } catch (error) {
-      failed(error);
-      setBusy(add, false);
-      refresh();
-      if (error instanceof ApiError && error.status === 409) {
-        // The server isn't as it was when this was drawn: draw it again.
-        route();
-      }
-    }
-  }
-
-  const missing =
-    plan.missing.length > 0
-      ? h(
-          "section",
-          { class: "card perm-warn", role: "status" },
-          h("h2", { class: "card-title" }, iconChip("alert", "amber"), t("templateMissingTitle")),
-          h("p", {}, t("templateMissing", { permissions: listOf(plan.missing.map(warnPermissionName)) })),
-          h("p", { class: "perm-warn-foot" }, h("span", { class: "help" }, t("permWarnHelp")), h("button", { class: "button ghost small", type: "button", onclick: () => route() }, t("permWarnRecheck"))),
-        )
-      : null;
-  const content = [
-    hero(templateName(template.id), t(`templateAbout_${template.id}`), template.tone, { iconName: template.icon, eyebrow: t("page_templates") }),
-    h("p", {}, h("a", { class: "back", href: `/g/${guildId}/templates` }, t("templateBack"))),
-    missing,
-    h(
-      "div",
-      { class: "blueprint-preview" },
-      card(
-        t("templateCount_channels"),
-        "hash",
-        template.tone,
-        h("p", { class: "help" }, t("templateChannelsHelp")),
-        items.some((item) => item.wants) ? h("p", { class: "blueprint-note" }, icon("alert", "icon small"), h("span", {}, t("templateNotCommunity"))) : null,
-        plan.categories.map(channelGroup),
-      ),
-      h(
-        "div",
-        { class: "blueprint-side" },
-        card(t("templateCount_features"), "zap", template.tone, h("p", { class: "help" }, t("templateFeaturesHelp")), plan.features.map(featureRow)),
-        plan.roles.length > 0 ? card(t("templateCount_roles"), "users", template.tone, h("p", { class: "help" }, t("templateRolesHelp")), plan.roles.map(roleRow)) : null,
-      ),
+  const content = templatePage(data, template, plan, {
+    title: templateName(template.id),
+    intro: t(`templateAbout_${template.id}`),
+    needs: "templateMissing",
+    channels: card(
+      t("templateCount_channels"),
+      "hash",
+      template.tone,
+      h("p", { class: "help" }, t("templateChannelsHelp")),
+      items.some((item) => item.wants) ? h("p", { class: "blueprint-note" }, icon("alert", "icon small"), h("span", {}, t("templateNotCommunity"))) : null,
+      plan.categories.map(channelGroup),
     ),
-    h("div", { class: "save-bar blueprint-bar" }, summary, add),
-  ];
-  refresh();
+    side: [
+      card(t("templateCount_features"), "zap", template.tone, h("p", { class: "help" }, t("templateFeaturesHelp")), plan.features.map(featureRow)),
+      plan.roles.length > 0 ? card(t("templateCount_roles"), "users", template.tone, h("p", { class: "help" }, t("templateRolesHelp")), plan.roles.map(roleRow)) : null,
+    ],
+    bar: ticks.bar,
+  });
+  ticks.refresh();
   return content;
 }
 
-// A template being added, and how far it is.
+// Where a feature works: "#welcome", or the voice channel's name.
+const templatePlace = (item) => (item.key === "tempVoice" ? item.channel : `#${item.channel}`);
+
+// What undoing a template would take away: a tick box for each thing it made
+// or switched on that nobody uses, and the reason for whatever stays.
+function templateUndoPreview(data, template, plan) {
+  const guildId = data.guild.id;
+  const name = templateName(template.id);
+  const words = { title: t("templateUndoTitle", { name }), intro: t("templateUndoIntro"), needs: "templateUndoMissing" };
+  if (planItems(plan).length === 0 && plan.categories.length === 0) {
+    const nothing = card(
+      t("templateUndoNothingLeft"),
+      "check",
+      "green",
+      h("p", { class: "help" }, t("templateUndoNothingLeftHelp")),
+      h("div", { class: "toolbar" }, h("a", { class: "button ghost small", href: templateLink(guildId, template.id) }, t("templateOpen"))),
+    );
+    return templatePage(data, template, plan, { ...words, channels: nothing, side: [], bar: null });
+  }
+  const ticks = templateTicks(data, plan, {
+    button: { class: "danger", icon: "undo", label: t("templateUndo") },
+    nothing: t("templateUndoNoneGo"),
+    question: (counts) => [t("templateUndoConfirm", { name, server: data.guild.name }), counts, t("templateUndoConfirmNote")],
+    path: `/api/guilds/${guildId}/templates/${template.id}/undo`,
+  });
+
+  const whyStays = ({ reason }) => [
+    t(`templateStays_${reason.why}`, { count: formatNumber(reason.count ?? 0), channel: reason.name ?? "" }),
+    reason.page ? [" ", h("a", { href: `/g/${guildId}/${reason.page}` }, t("templateOpenPage", { page: t(`page_${reason.page}`) }))] : [],
+  ].flat();
+  const postsIn = (item) => t("templateUndoNote_posts", { count: formatNumber(item.posts) });
+  const row = (item, { mark, title, about = "" }) =>
+    ticks.row(item, {
+      mark,
+      title,
+      badges: [item.status === "stays" ? templateBadge("templateStays") : null],
+      about: () => (item.status === "stays" ? whyStays(item) : about),
+      note: item.note ? templateNote(item.note === "posts" ? postsIn(item) : t(`templateUndoNote_${item.note}`, { role: `@${item.role}` })) : null,
+    });
+  const channelRow = (item) => row(item, { mark: channelKindIcon(item), title: item.name, about: item.posts > 0 && item.note !== "posts" ? postsIn(item) : "" });
+  const roleRow = (item) => row(item, { mark: roleDot({ color: item.color }), title: item.name });
+  const featureRow = (item) => {
+    const look = templateFeature(item.key);
+    return row(item, { mark: iconChip(look.icon, look.tone, "sm"), title: look.name, about: item.role ? `@${item.role}` : item.channel ? templatePlace(item) : "" });
+  };
+  const channelGroup = (category) => {
+    const goes = templateBadge("templateUndoCategory", "badge-red");
+    ticks.onChange(() => (goes.hidden = !emptiedCategories(plan, ticks.chosen()).includes(category)));
+    return h("section", { class: "blueprint-group" }, h("h3", {}, icon("folder", "icon small"), h("span", {}, category.name ?? t("templateUndoLoose")), goes), category.channels.map(channelRow));
+  };
+
+  const part = (key, iconName, help, rows) => (rows.length > 0 ? card(t(`templateCount_${key}`), iconName, template.tone, h("p", { class: "help" }, t(help)), rows) : null);
+  const content = templatePage(data, template, plan, {
+    ...words,
+    channels: part("channels", "hash", "templateUndoChannelsHelp", plan.categories.map(channelGroup)),
+    side: [part("features", "zap", "templateUndoFeaturesHelp", plan.features.map(featureRow)), part("roles", "users", "templateUndoRolesHelp", plan.roles.map(roleRow))],
+    bar: ticks.bar,
+  });
+  ticks.refresh();
+  return content;
+}
+
+// A template being added or undone, and how far it is.
 function templateProgress(guildId, run) {
-  const title = t("templateRunning", { name: templateName(run.template) });
+  const title = t(run.undo ? "templateUndoRunning" : "templateRunning", { name: templateName(run.template) });
   const fill = fillBar("progress-fill", 0);
   const bar = h("div", { class: "progress", role: "progressbar", "aria-label": title }, fill);
   const step = h("p", { class: "blueprint-step" });
@@ -10961,48 +11074,51 @@ async function followTemplate(guildId, box, update) {
   }
 }
 
-// What came of it: what was made, what wasn't and why, and what's left to do by hand.
+// What the page says about a run that's over.
+const TEMPLATE_RUN_WORDS = {
+  added: { done: "templateDone", partly: "templateDonePartly", crashed: "templateCrashed", crashedHelp: "templateCrashedHelp", counts: "templateMade", features: "templateSwitchedOn", failed: "templateNotAdded", retry: "templateRetry" },
+  undone: { done: "templateUndoDone", partly: "templateUndoDonePartly", crashed: "templateUndoCrashed", crashedHelp: "templateUndoCrashedHelp", counts: "templateUndoDeleted", features: "templateUndoSwitchedOff", failed: "templateUndoStill", retry: "templateUndoRetry" },
+};
+
+// What came of it: what was made or deleted, what wasn't and why, and what's
+// left to do by hand.
 function templateResult(guildId, run) {
   const name = templateName(run.template);
+  const words = TEMPLATE_RUN_WORDS[run.undo ? "undone" : "added"];
+  const counts = run.undo ? run.removed : run.made;
   const crashed = run.state === "failed";
-  const partly = run.failed.length > 0;
-  const added = (id) => run.added.find((item) => item.id === id)?.name;
+  const trouble = crashed || run.failed.length > 0;
+  // Undone, but some of it is in use or was left unticked.
+  const partly = run.failed.length > 0 || run.partly === true;
+  const added = (id) => run.added?.find((item) => item.id === id)?.name;
   const moderator = added("role:moderator");
   const support = added("role:supportTeam");
   const uploads = added("channel:uploads");
   const next = [
     moderator ? { text: t("templateNext_moderator", { role: `@${moderator}` }) } : null,
     support ? { text: t("templateNext_tickets", { role: `@${support}` }) } : null,
-    run.features.includes("rules") ? { text: t("templateNext_rules"), page: "embeds" } : null,
+    !run.undo && run.features.includes("rules") ? { text: t("templateNext_rules"), page: "embeds" } : null,
     uploads ? { text: t("templateNext_feeds", { channel: `#${uploads}` }), page: "feeds" } : null,
     run.made?.categories > 0 ? { text: t("templateNext_order") } : null,
   ].filter(Boolean);
   const nameOf = (item) => (item.id.startsWith("feature:") ? templateFeature(item.id.slice("feature:".length)).name : item.name);
+  // "Something it needs wasn't added" makes no sense the other way round.
+  const whyFailed = ({ reason }) => t(run.undo && reason === "needs" ? "templateUndoFail_needs" : `templateFail_${reason}`);
+  const featureChip = (key) => {
+    const page = run.undo ? null : FEATURE_PAGE[key];
+    return page ? h("a", { class: "button chip-link", href: `/g/${guildId}/${page}` }, templateFeature(key).name) : h("span", { class: "badge" }, templateFeature(key).name);
+  };
   const box = card(
-    t(crashed ? "templateCrashed" : partly ? "templateDonePartly" : "templateDone", { name }),
-    crashed || partly ? "alert" : "check",
-    crashed || partly ? "amber" : "green",
-    crashed ? h("p", { class: "help" }, t("templateCrashedHelp")) : null,
-    run.made && Object.values(run.made).some((count) => count > 0) ? h("div", { class: "blueprint-made" }, h("span", { class: "muted" }, t("templateMade")), templateCounts(run.made)) : null,
+    t(crashed ? words.crashed : partly ? words.partly : words.done, { name }),
+    trouble ? "alert" : "check",
+    trouble ? "amber" : "green",
+    crashed ? h("p", { class: "help" }, t(words.crashedHelp)) : null,
+    counts && Object.values(counts).some((count) => count > 0) ? h("div", { class: "blueprint-made" }, h("span", { class: "muted" }, t(words.counts)), templateCounts(counts)) : null,
     run.features.length > 0
-      ? h(
-          "div",
-          { class: "blueprint-made" },
-          h("span", { class: "muted" }, t("templateSwitchedOn")),
-          h(
-            "ul",
-            { class: "blueprint-links" },
-            run.features.map((key) =>
-              h("li", {}, FEATURE_PAGE[key] ? h("a", { class: "button chip-link", href: `/g/${guildId}/${FEATURE_PAGE[key]}` }, templateFeature(key).name) : h("span", { class: "badge" }, templateFeature(key).name)),
-            ),
-          ),
-        )
+      ? h("div", { class: "blueprint-made" }, h("span", { class: "muted" }, t(words.features)), h("ul", { class: "blueprint-links" }, run.features.map((key) => h("li", {}, featureChip(key)))))
       : null,
-    partly
-      ? [
-          h("h3", {}, t("templateNotAdded")),
-          h("ul", { class: "blueprint-list" }, run.failed.map((item) => h("li", {}, h("strong", {}, nameOf(item)), " ", h("span", { class: "muted" }, t(`templateFail_${item.reason}`))))),
-        ]
+    run.failed.length > 0
+      ? [h("h3", {}, t(words.failed)), h("ul", { class: "blueprint-list" }, run.failed.map((item) => h("li", {}, h("strong", {}, nameOf(item)), " ", h("span", { class: "muted" }, whyFailed(item)))))]
       : null,
     next.length > 0
       ? [
@@ -11017,9 +11133,10 @@ function templateResult(guildId, run) {
     h(
       "div",
       { class: "toolbar" },
-      crashed || partly ? h("a", { class: "button primary small", href: `/g/${guildId}/templates?template=${run.template}` }, t("templateRetry")) : null,
+      crashed || partly ? h("a", { class: `button ${trouble ? "primary" : "ghost"} small`, href: templateLink(guildId, run.template, { undo: run.undo }) }, t(words.retry)) : null,
       h("a", { class: "button ghost small", href: `https://discord.com/channels/${guildId}`, target: "_blank", rel: "noopener noreferrer" }, icon("external", "icon small"), t("templateOpenDiscord")),
       h("span", { class: "grow" }),
+      run.undo ? null : h("a", { class: "button ghost small", href: templateLink(guildId, run.template, { undo: true }) }, icon("undo", "icon small"), t("templateUndo")),
       h(
         "button",
         {
@@ -18983,18 +19100,22 @@ export async function showCounters(guildId) {
 
 // --- Activity ----------------------------------------------------------------------
 
-// A line of a dashboard change: **bold** as bold, and channel and role mentions as names.
+// A line of a dashboard change, as Discord shows it: channels and roles by
+// name, **bold**, *none* and `code`.
 function activityText(text, data) {
+  const nameOf = (list, id, prefix, unknown) => {
+    const found = list.find((entry) => entry.id === id);
+    return found ? `${prefix}${found.name}` : t(unknown);
+  };
   const named = text
-    .replace(/<#(\d{17,20})>/g, (mention, id) => {
-      const channel = data.channels.find((entry) => entry.id === id);
-      return channel ? `#${channel.name}` : mention;
-    })
-    .replace(/<@&(\d{17,20})>/g, (mention, id) => {
-      const role = data.roles.find((entry) => entry.id === id);
-      return role ? `@${role.name}` : mention;
-    });
-  return named.split(/\*\*(.+?)\*\*/g).map((part, index) => (index % 2 === 1 ? h("strong", {}, part) : part));
+    .replace(/<#(\d{17,20})>/g, (mention, id) => nameOf(data.channels, id, "#", "activityUnknownChannel"))
+    .replace(/<@&(\d{17,20})>/g, (mention, id) => nameOf(data.roles, id, "@", "activityUnknownRole"));
+  return named.split(/(\*\*.+?\*\*|\*none\*|`[^`]+`)/g).map((part, index) => {
+    if (index % 2 === 0) {
+      return part;
+    }
+    return part.startsWith("**") ? h("strong", {}, part.slice(2, -2)) : part.startsWith("*") ? h("em", {}, part.slice(1, -1)) : h("code", {}, part.slice(1, -1));
+  });
 }
 
 // Undo on a settings change: puts back what it replaced, then reloads the page.

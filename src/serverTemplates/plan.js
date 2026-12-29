@@ -414,7 +414,7 @@ export function planTemplate({ template, guildId, guild, channels, me, botId, se
   };
 }
 
-function kindOf(channel) {
+export function kindOf(channel) {
   switch (channel.type) {
     case GuildVoice:
     case GuildStageVoice:

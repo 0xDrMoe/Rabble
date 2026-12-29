@@ -8,42 +8,13 @@
 // again: it finds what it made and adds the rest. One thing failing doesn't
 // stop the others, only what needs it.
 
-import { ChannelType, PermissionFlagsBits, RESTJSONErrorCodes } from "discord.js";
+import { ChannelType, PermissionFlagsBits } from "discord.js";
 import { hexToInt } from "../colors/colors.js";
 import { newCategories } from "../dashboard/public/templateSelection.js";
-import { getDiscordErrorCode, isPermissionError } from "../utils/discordErrors.js";
 import { channelOverwrites } from "./overwrites.js";
 import { ItemStatus, membersCanSee } from "./plan.js";
+import { createSteps, Failure, failureOf } from "./steps.js";
 import { ChannelKind } from "./templates.js";
-
-// Something is wrong for good when this many in a row fail.
-export const MAX_FAILURES_IN_A_ROW = 3;
-
-// Why something couldn't be made, for the page's own words (templateFail_<reason>).
-export const Failure = Object.freeze({
-  FULL: "full", // the server has as many as Discord allows
-  PERMISSION: "permission", // Rabble isn't allowed to
-  REFUSED: "refused", // Discord didn't accept it
-  NEEDS: "needs", // something it needs couldn't be made
-  STOPPED: "stopped", // too much went wrong before it, or the dashboard was closing
-  UNKNOWN: "unknown",
-});
-
-const FULL_CODES = new Set([
-  RESTJSONErrorCodes.MaximumNumberOfGuildRolesReached,
-  RESTJSONErrorCodes.MaximumNumberOfGuildChannelsReached,
-  RESTJSONErrorCodes.MaximumNumberOfServerCategoriesReached,
-]);
-
-export function failureOf(error) {
-  if (FULL_CODES.has(getDiscordErrorCode(error))) {
-    return Failure.FULL;
-  }
-  if (isPermissionError(error) || error?.status === 403) {
-    return Failure.PERMISSION;
-  }
-  return error?.status === 400 ? Failure.REFUSED : Failure.UNKNOWN;
-}
 
 const TYPE_OF_KIND = {
   [ChannelKind.TEXT]: ChannelType.GuildText,
@@ -62,10 +33,7 @@ const bitsOf = (names) => names.reduce((bits, name) => bits | PermissionFlagsBit
 //   setUp          { [Feature]: async (made) => {} }, each switching a feature on (see below)
 //   remember       async (kind, key, id): saves the ID of what was made ("channels" or "roles")
 //   reason         for the server's audit log
-//   onStep         ({ done, total, id, name }), called before each step and at the end
-//   shouldStop     () => true once the dashboard is closing
-//   pauseMs        a breather between steps, so setting up one server doesn't use up
-//                  the requests every other server's dashboard needs
+//   onStep, shouldStop, pauseMs   see steps.js
 // Returns { made: { channels, categories, roles }, added: [{ id, name }] (the
 // channels and roles among them), features: [key], failed: [{ id, name, reason }],
 // stopped }. Doesn't throw when something fails.
@@ -79,9 +47,9 @@ export async function applyTemplate({
   setUp,
   remember,
   reason,
-  onStep = () => {},
-  shouldStop = () => false,
-  pauseMs = 0,
+  onStep,
+  shouldStop,
+  pauseMs,
   logger,
 }) {
   const { guildId, botId, botBits } = server;
@@ -95,60 +63,17 @@ export async function applyTemplate({
   const made = { channels: 0, categories: 0, roles: 0 };
   const added = [];
   const features = [];
-  const failed = [];
-  const failedIds = new Set();
-  // Kinds Discord said the server is full of: not worth asking again.
-  const full = new Set();
-  let failuresInARow = 0;
-  let stopped = false;
 
   const roles = template.roles.map((spec) => ({ spec, item: plan.roles.find((item) => item.key === spec.key) })).filter(({ item }) => item && chosen.has(item.id));
   const wanted = plan.features.filter((feature) => chosen.has(feature.id));
   const total = roles.length + newCategories(plan, chosen).length + planned.filter((item) => chosen.has(item.id)).length + wanted.length;
-  let done = 0;
-
-  // Marks the next step as started, for the progress bar.
-  const begin = (item) => {
-    onStep({ done, total, id: item.id, name: item.name ?? null });
-    done += 1;
-  };
-  const fail = (item, why) => {
-    failed.push({ id: item.id, name: item.name ?? null, reason: why });
-    failedIds.add(item.id);
-  };
-  const skip = (item, why) => {
-    begin(item);
-    fail(item, why);
-  };
-
-  // Runs one step and returns what it made, or undefined once it's noted why not.
-  async function step(item, kind, work) {
-    if (pauseMs > 0 && done > 0 && !stopped && !full.has(kind)) {
-      await new Promise((resolve) => setTimeout(resolve, pauseMs));
-    }
-    // Asked after the breather, so nothing more is made once the dashboard is closing.
-    stopped ||= shouldStop() || failuresInARow >= MAX_FAILURES_IN_A_ROW;
-    if (stopped || full.has(kind)) {
-      skip(item, stopped ? Failure.STOPPED : Failure.FULL);
-      return undefined;
-    }
-    begin(item);
-    try {
-      const result = await work();
-      failuresInARow = 0;
-      return result ?? true;
-    } catch (error) {
-      const why = failureOf(error);
-      logger?.warn("Couldn't add part of a server template", { guildId, template: template.id, item: item.id, error });
-      if (why === Failure.FULL) {
-        full.add(kind);
-      } else {
-        failuresInARow += 1;
-      }
-      fail(item, why);
-      return undefined;
-    }
-  }
+  const steps = createSteps({
+    total,
+    onStep,
+    shouldStop,
+    pauseMs,
+    onError: (item, error) => logger?.warn("Couldn't add part of a server template", { guildId, template: template.id, item: item.id, error }),
+  });
 
   // Forgetting something only means a later run goes by its name instead.
   const keep = async (kind, key, id) => {
@@ -161,7 +86,7 @@ export async function applyTemplate({
 
   // --- Roles, highest first --------------------------------------------------
   for (const { spec, item } of roles) {
-    const role = await step(item, "roles", () =>
+    const role = await steps.run(item, "roles", () =>
       discord.createRole(
         guildId,
         {
@@ -244,7 +169,7 @@ export async function applyTemplate({
     let parentId = existing?.id;
     if (!parentId) {
       const overwrites = overwritesFor(category.access, null);
-      const created = await step(category, "categories", () =>
+      const created = await steps.run(category, "categories", () =>
         discord.createChannel(guildId, { name: spec.name, type: ChannelType.GuildCategory, ...(overwrites ? { permission_overwrites: overwrites } : {}) }, reason),
       );
       if (created) {
@@ -256,11 +181,11 @@ export async function applyTemplate({
     for (const item of items) {
       if (!parentId) {
         // Loose channels at the top of the server would be worse than none.
-        skip(item, stopped ? Failure.STOPPED : Failure.NEEDS);
+        steps.skip(item, Failure.NEEDS);
         continue;
       }
       const channelSpec = spec.channels.find((entry) => entry.key === item.key);
-      const channel = await step(item, "channels", () => createChannel(channelSpec, item.kind, { parentId, overwrites: overwritesFor(channelSpec.access, existing) }));
+      const channel = await steps.run(item, "channels", () => createChannel(channelSpec, item.kind, { parentId, overwrites: overwritesFor(channelSpec.access, existing) }));
       if (channel) {
         made.channels += 1;
         added.push({ id: item.id, name: item.name });
@@ -273,10 +198,8 @@ export async function applyTemplate({
 
   // --- Features ----------------------------------------------------------------
   // Trouble with the channels is no reason to skip the features that don't
-  // need them, so the count starts over.
-  const gaveUp = stopped;
-  stopped = shouldStop();
-  failuresInARow = 0;
+  // need them.
+  steps.startOver();
   const context = {
     // The channel a feature works in: the template's, or the server's own
     // that takes its place. Null when there is none.
@@ -289,15 +212,15 @@ export async function applyTemplate({
     staffRoleIds: [...team],
   };
   for (const feature of wanted) {
-    const ready = feature.needs.every((id) => !failedIds.has(id)) && (!feature.needsAny || feature.needsAny.some((id) => roleIds.has(id.slice("role:".length))));
+    const ready = feature.needs.every((id) => !steps.hasFailed(id)) && (!feature.needsAny || feature.needsAny.some((id) => roleIds.has(id.slice("role:".length))));
     if (!ready) {
-      skip(feature, stopped ? Failure.STOPPED : Failure.NEEDS);
+      steps.skip(feature, Failure.NEEDS);
       continue;
     }
-    if (await step(feature, "features", () => setUp[feature.key](context))) {
+    if (await steps.run(feature, "features", () => setUp[feature.key](context))) {
       features.push(feature.key);
     }
   }
-  onStep({ done: total, total, id: null, name: null });
-  return { made, added, features, failed, stopped: gaveUp || stopped };
+  steps.finish();
+  return { made, added, features, failed: steps.failed, stopped: steps.stopped };
 }

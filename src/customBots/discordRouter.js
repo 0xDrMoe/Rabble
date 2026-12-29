@@ -30,6 +30,15 @@ const BY_GUILD = new Set([
   "editBotProfile",
   "setIncidentActions",
   "settleGuild",
+  "channelMessages",
+  "activeThreads",
+  "archivedThreads",
+  "roleMemberCounts",
+  "invites",
+  "webhooks",
+  "scheduledEvents",
+  "onboarding",
+  "voiceState",
 ]);
 // Methods whose first argument is a channel (or thread) ID.
 const BY_CHANNEL = new Set(["postMessage", "editMessage", "deleteMessage", "message", "createInvite"]);

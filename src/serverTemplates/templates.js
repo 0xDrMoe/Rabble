@@ -52,6 +52,21 @@ export const Feature = Object.freeze({
   TEMP_VOICE: "tempVoice",
 });
 
+// For the logs; the page has its own words.
+export const FEATURE_NAMES = Object.freeze({
+  [Feature.LOGS]: "Logging",
+  [Feature.MODERATORS]: "Moderators",
+  [Feature.AUTOMOD]: "Automod",
+  [Feature.WELCOME]: "Welcome & leave",
+  [Feature.RULES]: "Starter rules",
+  [Feature.TICKETS]: "Tickets",
+  [Feature.ROLE_PANEL]: "Ping roles",
+  [Feature.LEVELING]: "Leveling",
+  [Feature.STARBOARD]: "Starboard",
+  [Feature.BIRTHDAYS]: "Birthdays",
+  [Feature.TEMP_VOICE]: "Voice rooms",
+});
+
 // What the Moderator role a template makes can do. Rabble can only give what it
 // has itself, so anything it lacks is left out.
 export const MODERATOR_ROLE_PERMISSIONS = Object.freeze([

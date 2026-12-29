@@ -16484,7 +16484,7 @@ dialog.quick-setup {
 
 /* --- Server templates ---------------------------------------------------------------
    dashboard.js showTemplates: the kinds to pick from, the preview with a tick
-   box for each thing it would add, and the bar that adds what's ticked. */
+   box for each thing it would add (or take back), and the bar that does it. */
 .blueprints {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
@@ -16492,6 +16492,7 @@ dialog.quick-setup {
 }
 
 .blueprint {
+  position: relative;
   display: grid;
   align-content: start;
   gap: 10px;
@@ -16500,8 +16501,6 @@ dialog.quick-setup {
   border: 1px solid color-mix(in srgb, var(--tone) 22%, var(--border));
   border-radius: 12px;
   background: color-mix(in srgb, var(--tone) 5%, var(--surface));
-  color: var(--text);
-  text-decoration: none;
   transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
 }
 
@@ -16523,11 +16522,48 @@ dialog.quick-setup {
   font-size: 1.05rem;
 }
 
+/* The name is the link, and the whole card is its target. */
+.blueprint-link {
+  color: var(--text);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.blueprint-link::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+  content: "";
+}
+
+.blueprint-link:focus-visible {
+  outline: none;
+}
+
+.blueprint-link:focus-visible::after {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.blueprint-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: end;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+/* Above the card's own link. */
+.blueprint-foot .button {
+  position: relative;
+  z-index: 1;
+}
+
 .blueprint-open {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  align-self: end;
   color: color-mix(in srgb, var(--tone) 75%, var(--ink));
   font-size: 0.9rem;
   font-weight: 650;

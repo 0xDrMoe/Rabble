@@ -9,9 +9,10 @@ import { countItems, FEATURE_PAGE, outOfRoom, planItems, selectItems, suggestedI
 import { ICONS } from "../src/dashboard/public/ui.js";
 import { isModeratorRole } from "../src/permissions/moderatorPermissions.js";
 import { limitFor, Plan } from "../src/dashboard/public/planLimits.js";
-import { applyTemplate, Failure, MAX_FAILURES_IN_A_ROW } from "../src/serverTemplates/apply.js";
+import { applyTemplate } from "../src/serverTemplates/apply.js";
 import { channelOverwrites, settableBits } from "../src/serverTemplates/overwrites.js";
 import { FEATURE_CHANNEL, FEATURE_PERMISSIONS, membersCanSee, Note, plainName, planTemplate } from "../src/serverTemplates/plan.js";
+import { Failure, MAX_FAILURES_IN_A_ROW } from "../src/serverTemplates/steps.js";
 import { channelsOf, ChannelAccess, ChannelKind, Feature, MODERATOR_ROLE_PERMISSIONS, rulesText, SERVER_TEMPLATES, templateById } from "../src/serverTemplates/templates.js";
 import { Setting } from "../src/settings/guildSettings.js";
 import { checkCategories } from "../src/tickets/categories.js";

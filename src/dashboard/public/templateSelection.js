@@ -1,10 +1,11 @@
-// Which parts of a server template get added. Shared by the dashboard's
-// Templates page and the server that makes them (serverTemplates/), so what
-// was ticked in the preview is exactly what gets made.
+// Which parts of a server template get added, or taken away again. Shared by
+// the dashboard's Templates page and the server that does it
+// (serverTemplates/), so what was ticked in the preview is exactly what happens.
 //
-// A `plan` comes from serverTemplates/plan.js. Its items link to each other:
-//   feature    on a channel or role: it only exists for that feature
-//   needs      on a feature: items it can't do without
+// A `plan` comes from serverTemplates/plan.js (adding) or undo.js. Its items
+// link to each other:
+//   feature    on a channel or role: it's ticked together with that feature
+//   needs      items that have to be ticked too, or be there already
 //   needsAny   on a feature: items it needs at least one of
 //
 // No page code and no imports, so tests and the server can use it as it is.
@@ -31,13 +32,15 @@ const LIMITED = ["channels", "categories", "roles"];
 export const planItems = (plan) => [...plan.features, ...plan.roles, ...plan.categories.flatMap((category) => category.channels)];
 
 const byId = (plan) => new Map(planItems(plan).map((item) => [item.id, item]));
+// What can be ticked: something new to add, or something that can go.
+export const canTick = (item) => item?.status === "new" || item?.status === "goes";
 
-// The ticked items (a list or Set of IDs) that can really be added: only new
-// ones, no feature without what it needs, and nothing left over from a feature
-// that isn't being switched on. Unknown IDs are ignored.
+// The ticked items (a list or Set of IDs) that can really be done: only what
+// can be ticked, nothing without what it needs, and nothing left over from a
+// feature that isn't ticked. Unknown IDs are ignored.
 export function selectItems(plan, ticked) {
   const items = byId(plan);
-  const chosen = new Set([...ticked].filter((id) => items.get(id)?.status === "new"));
+  const chosen = new Set([...ticked].filter((id) => canTick(items.get(id))));
   const there = (id) => chosen.has(id) || items.get(id)?.status === "kept";
   // One of these may be a role that was here before, which is never handed out.
   const usable = (id) => chosen.has(id) || items.get(id)?.ours === true;
@@ -55,8 +58,8 @@ export function selectItems(plan, ticked) {
   return chosen;
 }
 
-// What the preview starts with: everything new, except the features Rabble
-// doesn't suggest for this server and what only exists for them.
+// What the preview starts with: everything that can be ticked, except what
+// Rabble doesn't suggest for this server and what goes with it.
 export const suggestedItems = (plan) => selectItems(plan, planItems(plan).filter((item) => item.suggested !== false).map((item) => item.id));
 
 // The ticked items after one is ticked or unticked. Ticking something brings
@@ -70,7 +73,7 @@ export function toggleItem(plan, ticked, id, on) {
   }
   const add = (itemId) => {
     const item = items.get(itemId);
-    if (item?.status !== "new" || next.has(itemId)) {
+    if (!canTick(item) || next.has(itemId)) {
       return;
     }
     next.add(itemId);
@@ -92,10 +95,14 @@ export function toggleItem(plan, ticked, id, on) {
 export const newCategories = (plan, chosen) =>
   plan.categories.filter((category) => category.status === "new" && category.channels.some((channel) => chosen.has(channel.id)));
 
-// How much of each there is to add: { channels, categories, roles, features }.
+// The categories that go because the chosen channels were the last in them.
+export const emptiedCategories = (plan, chosen) =>
+  plan.categories.filter((category) => category.status === "goes" && category.channels.every((channel) => chosen.has(channel.id)));
+
+// How much of each is ticked: { channels, categories, roles, features }.
 export const countItems = (plan, chosen) => ({
   channels: plan.categories.flatMap((category) => category.channels).filter((channel) => chosen.has(channel.id)).length,
-  categories: newCategories(plan, chosen).length,
+  categories: newCategories(plan, chosen).length + emptiedCategories(plan, chosen).length,
   roles: plan.roles.filter((role) => chosen.has(role.id)).length,
   features: plan.features.filter((feature) => chosen.has(feature.id)).length,
 });

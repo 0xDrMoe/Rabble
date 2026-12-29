@@ -24,6 +24,7 @@ export class VoiceTimeStore {
       ahead: db.prepare("SELECT COUNT(*) AS total FROM voice_time WHERE guild_id = ? AND total_ms > ?"),
       count: db.prepare("SELECT COUNT(*) AS total, COALESCE(SUM(total_ms), 0) AS ms FROM voice_time WHERE guild_id = ? AND total_ms > 0"),
       all: db.prepare("SELECT user_id, total_ms FROM voice_time WHERE guild_id = ? AND total_ms > 0"),
+      since: db.prepare("SELECT user_id FROM voice_time WHERE guild_id = ? AND updated_at >= ? ORDER BY updated_at DESC LIMIT ?"),
       delete: db.prepare("DELETE FROM voice_time WHERE guild_id = ? AND user_id = ?"),
     };
   }
@@ -66,6 +67,11 @@ export class VoiceTimeStore {
   // Every member's total, as a Map of user ID -> milliseconds (for the dashboard's member list).
   totals(guildId) {
     return new Map(this.#statements.all.all(guildId).map((row) => [row.user_id, Number(row.total_ms)]));
+  }
+
+  // The user IDs of members with time added since then, the latest first.
+  countedSince(guildId, since, limit) {
+    return this.#statements.since.all(guildId, since, limit).map((row) => row.user_id);
   }
 
   reset(guildId, userId) {
