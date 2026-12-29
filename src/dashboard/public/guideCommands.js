@@ -1917,7 +1917,7 @@ export const COMMAND_PARTS = [
         example: ["/quote random", "/quote get number:42 private:True", "/quote search text:pizza user:@Sam"],
         tips: [
           "To make a quote, right-click (or long-press) a message, then **Apps** > **Make it a quote**.",
-          "The buttons under every card change its look, refresh the name and avatar, make a GIF (animated avatars) or remove it.",
+          "The buttons under every card change its look, refresh the name and avatar, make a GIF (animated avatars, with Pro) or remove it.",
           "Who may make, show and manage quotes is set on the dashboard's **Quotes** page.",
         ],
       },
@@ -2343,10 +2343,10 @@ export const COMMAND_PARTS = [
           { usage: "/music autoplay enabled", what: "When the queue runs out, keeps playing SoundCloud songs related to the last one.", options: [["enabled", "`True` turns it on, `False` off."]] },
           {
             usage: "/music filter name",
-            what: "Adds an audio effect for everyone. The song carries on from where it was.",
+            what: "Adds an audio effect for everyone. The song carries on from where it was. Comes with Pro.",
             options: [["name", "Off, Bass boost, Nightcore (faster, higher), Vaporwave (slower, lower), 8D (moves around your head), Karaoke (quieter vocals), Treble boost or Soft."]],
           },
-          { usage: "/music lyrics [query]", what: "Shows the song's lyrics, from LRCLIB. Only you see them.", options: [["query", "Another song to look up instead, like `Artist - Title`."]] },
+          { usage: "/music lyrics [query]", what: "Shows the song's lyrics, from LRCLIB. Only you see them. Comes with Pro.", options: [["query", "Another song to look up instead, like `Artist - Title`."]] },
           { usage: "/music grab", what: "Sends you the song playing in a DM, with its link, so you can find it later.", options: [] },
           {
             usage: "/music settings [dj-role] [no-dj-role] [dj-only] [vote-skip] [max-length] [stay] [volume] [queue-size] [announce] [leave-after] [channel-status]",
@@ -2357,7 +2357,7 @@ export const COMMAND_PARTS = [
               ["dj-only", "`True`: only DJs can add songs too. Needs a DJ role."],
               ["vote-skip", "The share of listeners (%) who must vote before a song is skipped by members who aren't DJs, 0 to 100. 50 by default; 0 turns votes off."],
               ["max-length", "The longest song that can be added, in minutes, 0 to 720. 0 (the default) means no limit."],
-              ["stay", "`True` keeps the bot in the voice channel 24/7, even when the queue is done or nobody is listening."],
+              ["stay", "`True` keeps the bot in the voice channel 24/7, even when the queue is done or nobody is listening. Comes with Pro."],
               ["volume", "The volume a new session starts at, 1 to 150 (%). 80 by default."],
               ["queue-size", "How many songs the queue holds, 10 to 500. 200 by default."],
               ["announce", "`False` stops the **Now playing** message for every song."],
@@ -3510,7 +3510,7 @@ export const COMMAND_PARTS = [
         tips: [
           "**Try Pro free** starts the server's one 7-day trial straight away. No card is needed, and it ends by itself.",
           "**Put my Pro here** works for any member, not only managers: it uses a place from your own subscription. Managers can turn that off on the Overview's plan card.",
-          "Every feature stays free. Pro only raises limits and adds extras.",
+          "The basics and every safety feature stay free. Pro only raises limits and adds extras.",
         ],
       },
       {

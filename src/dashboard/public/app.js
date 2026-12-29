@@ -44,7 +44,7 @@ import { barDays, barForKey, incidentsOnDay } from "./uptimeDays.js";
 import { seenLines, updateLines, whatWasDone, whyItHappened } from "./incidentText.js";
 import { PARTNERS } from "./partners.js";
 import { TESTIMONIALS } from "./testimonials.js";
-import { FEATURE_PAGES, featurePage, featurePath } from "./features.js";
+import { FEATURE_PAGES, featurePage, featurePath, hasProPoint } from "./features.js";
 import { limitFor, Plan, PLAN_LIMITS, PLAN_PRICES, PRO_PRICES, SERVERS_PER_PLAN } from "./planLimits.js";
 import { cleanUpgradeSource, proLink, UpgradeSource } from "./upgradeSources.js";
 import { COMPARE_ROWS, COMPARED_BOTS, COMPARED_SPECIALISTS, COMPARED_ON, CompareState } from "./compare.js";
@@ -482,8 +482,8 @@ const factCount = (count, max) => ({ value: max ? `${formatNumber(count)}/${form
 const guildPlan = () => state.guild?.plan?.id ?? Plan.FREE;
 // One of the open server's limits.
 const planLimit = (key) => state.guild?.plan?.limits?.[key] ?? limitFor(guildPlan(), key);
-// "Pro" next to a server's name.
-const proBadge = () => h("span", { class: "pro-badge", title: t("planProTitle") }, icon("sparkles", "icon small"), t("planBadgePro"));
+// "Pro" next to a server's name, or (with another title) something that comes with Pro.
+const proBadge = (titleKey = "planProTitle") => h("span", { class: "pro-badge", title: t(titleKey) }, icon("sparkles", "icon small"), t("planBadgePro"));
 
 const factValue = (value, emptyKey = "notSet") => (value ? { value } : { value: t(emptyKey), state: "unset" });
 
@@ -1516,8 +1516,8 @@ function landingSection(id, title, intro, ...children) {
 // Limits the landing page's Pro section shows, free -> Pro.
 const LANDING_PRO_LIMITS = ["feeds", "tags", "ticketPanels", "colorRoles", "quotes", "playlists"];
 
-// The landing page's Free and Pro section: every feature is free, Pro raises
-// how much a server can keep, for a small price.
+// The landing page's Free and Pro section: the basics are free, Pro raises how
+// much a server can keep and adds extras, for a small price.
 function landingPricing(stagger) {
   const money = (period, tier = "pro") => formatMoney(PLAN_PRICES[tier][period].amount, PLAN_PRICES[tier][period].currency);
   const saving = yearlySaving(PRO_PRICES);
@@ -1792,8 +1792,9 @@ async function showFeature(slug) {
         h(
           "div",
           { class: "feature-points" },
-          page.points.map(([title, text]) => h("article", { class: "card feature-point" }, h("h3", {}, title), h("p", {}, guideText(text)))),
+          page.points.map(([title, text, plan]) => h("article", { class: "card feature-point" }, h("h3", {}, title, plan === "pro" ? proBadge("proOnlyHint") : null), h("p", {}, guideText(text)))),
         ),
+        hasProPoint(page) ? h("p", { class: "feature-pro-note" }, t("featureProNote"), " ", h("a", { href: proLink(UpgradeSource.FEATURE, { section: "compare" }) }, t("planCompare"))) : null,
       ),
       section("featureSetup", h("ol", { class: "feature-steps" }, page.steps.map((step) => h("li", {}, guideText(step))))),
       section("featureQuestions", h("div", { class: "landing-faq" }, page.faq.map(([question, answer]) => h("details", {}, h("summary", {}, question), h("p", {}, guideText(answer)))))),

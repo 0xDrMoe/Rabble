@@ -13,7 +13,7 @@
 
 import { readFileSync } from "node:fs";
 import { CHANGELOG } from "./public/changelog.js";
-import { FEATURE_PAGES, featurePage, featurePath } from "./public/features.js";
+import { FEATURE_PAGES, featurePage, featurePath, hasProPoint } from "./public/features.js";
 import { GUIDE } from "./public/guide.js";
 import { PARTNERS } from "./public/partners.js";
 import { TESTIMONIALS } from "./public/testimonials.js";
@@ -276,7 +276,7 @@ function news() {
 function features() {
   return [
     tag("h1", `${SITE_NAME} features`),
-    tag("p", "Everything here is free. Pick a feature to see what it does and how to set it up."),
+    tag("p", escapeHtml(text("featuresIntro"))),
     list(FEATURE_PAGES.map((page) => `${link(featurePath(page), page.name)}: ${escapeHtml(page.description)}`)),
     tag("p", `${link("/", SITE_NAME)} · ${link("/guide", "Guide")} · ${link("/pro", "Pricing")}`),
   ].join("");
@@ -289,7 +289,8 @@ function feature(page) {
     tag("h1", escapeHtml(page.title)),
     tag("p", inline(page.intro)),
     tag("h2", "What you get"),
-    list(page.points.map(([title, body]) => `${tag("strong", escapeHtml(title))}: ${inline(body)}`)),
+    list(page.points.map(([title, body, plan]) => `${tag("strong", escapeHtml(plan === "pro" ? `${title} (Pro)` : title))}: ${inline(body)}`)),
+    hasProPoint(page) ? tag("p", `${escapeHtml(text("featureProNote"))} ${link("/pro", text("planCompare"))}`) : "",
     tag("h2", "How to set it up"),
     list(page.steps.map(inline), true),
     tag("h2", "Questions"),

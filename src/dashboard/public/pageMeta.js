@@ -226,7 +226,7 @@ const PUBLIC_PAGES = {
 const FEATURES_HOME = {
   title: `Features · ${SITE_NAME}`,
   heading: `${SITE_NAME} features`,
-  description: "Everything Rabble does for a Discord server: moderation, automod, tickets, leveling, welcome messages, logs, role panels, feeds, music and more. All free.",
+  description: "What Rabble does for a Discord server: moderation, automod, tickets, leveling, welcome messages, logs, feeds, music and more. The basics are free.",
   path: "/features",
   index: true,
   crumbs: [{ name: "Features", path: "/features" }],

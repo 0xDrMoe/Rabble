@@ -14,7 +14,8 @@
 // that was refused for a free plan's limit (its values carry a Pro `note`,
 // plans.js limitValues). The interaction handler calls it; each person sees it
 // at most once per UPSELL_EVERY_MS in a server, and never on a Pro server.
-// Every feature stays free: this only ever offers more room.
+// The basics and every safety feature stay free: this only ever offers more
+// room and the extras.
 
 import { replyText } from "../messages/replies.js";
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, InteractionContextType, MessageFlags, SlashCommandBuilder } from "discord.js";

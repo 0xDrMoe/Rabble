@@ -1,8 +1,8 @@
 // Each server's plan (free or Pro) and the limits that come with it. The
 // numbers are in dashboard/public/planLimits.js, shared with the dashboard page.
 //
-// Free has every feature, with no ads, and nothing free is ever taken away.
-// Pro raises the limits (and later adds supporter extras).
+// Free has the basics and every safety feature, with no ads, and nothing free
+// is ever taken away. Pro raises the limits and adds extras (proFeatures.js).
 //
 // Plans are saved in data/bot.db, table guild_plans. A server gets Pro by:
 //   - a grant from the bot's developers (Developer page), for partner, small
