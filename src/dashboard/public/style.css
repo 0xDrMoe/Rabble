@@ -14720,9 +14720,13 @@ dialog.appearance::backdrop {
 }
 
 .incident-past[open] {
-  display: grid;
-  gap: 14px;
   padding-bottom: 14px;
+}
+
+/* Margins, not a grid gap: browsers keep what a <details> holds in a box of
+   its own, which a gap on the <details> doesn't reach. */
+.incident-past[open] > :not(summary) {
+  margin-block-start: 14px;
 }
 
 /* Developer page. */
@@ -14752,9 +14756,8 @@ dialog.appearance::backdrop {
   cursor: pointer;
 }
 
-.dev-incident-new[open] {
-  display: grid;
-  gap: 12px;
+.dev-incident-new[open] > :not(summary) {
+  margin-block-start: 12px;
 }
 
 .dev-incident-new .help,

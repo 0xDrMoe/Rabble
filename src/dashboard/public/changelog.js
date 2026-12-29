@@ -17,6 +17,11 @@
 
 export const CHANGELOG = [
   {
+    version: "3.94.3",
+    date: "2026-12-29",
+    changes: [{ title: "Fixed", items: ["Fixed an issue with the spacing of past incidents on the status page."] }],
+  },
+  {
     version: "3.94.2",
     date: "2026-12-29",
     changes: [{ title: "Changed", items: ["The Privacy Policy now says that Rabble's list of servers includes the name of each server's owner."] }],
