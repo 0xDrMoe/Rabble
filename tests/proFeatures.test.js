@@ -108,13 +108,14 @@ describe("what we say about Free", () => {
     /\ball free\b/i,
     /\bfree\b[^.]{0,30}\bevery feature\b/i,
     /\bevery feature (?:keeps working|still works)\b/i,
+    /\bthe service is free\b/i,
   ];
   const promises = (words) => TOO_MUCH.some((pattern) => pattern.test(words));
   const strings = (value) => (typeof value === "string" ? [value] : value && typeof value === "object" ? Object.values(value).flatMap(strings) : []);
   const english = (path) => strings(JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8")));
 
   it("knows a promise that is too much", () => {
-    for (const words of ["Everything here is free.", "Every feature stays free.", "Feeds, music and more. All free.", "You're on Free: every feature, no ads.", "Every feature still works and nothing was deleted."]) {
+    for (const words of ["Everything here is free.", "Every feature stays free.", "Feeds, music and more. All free.", "You're on Free: every feature, no ads.", "Every feature still works and nothing was deleted.", "The service is free."]) {
       expect(promises(words), words).toBe(true);
     }
     for (const words of ["The basics and every safety feature are free, with no ads.", "Everything in Free keeps working.", "Rabble is free to use."]) {
@@ -122,7 +123,7 @@ describe("what we say about Free", () => {
     }
   });
 
-  it("makes no such promise on the site, in the Guide or in Discord", () => {
+  it("makes no such promise on the site, in the Terms, in the Guide or in Discord", () => {
     usePageContent({ guide: GUIDE });
     const pages = publicPaths()
       .filter((path) => path !== "/changelog")
@@ -131,7 +132,10 @@ describe("what we say about Free", () => {
         const meta = pageMeta(url.pathname, url.search);
         return [meta.title, meta.description, ...pageBody(meta, url.search).split(/<[^>]+>/)];
       });
-    const words = [...english("../src/dashboard/public/locales/en.json"), ...english("../src/i18n/locales/en.json"), ...strings(GUIDE), ...strings(FEATURE_PAGES), ...pages];
+    const legal = ["terms", "privacy"].flatMap((name) =>
+      readFileSync(new URL(`../src/dashboard/legal/${name}.html`, import.meta.url), "utf8").split(/<[^>]+>/).map((text) => text.replace(/\s+/g, " ")),
+    );
+    const words = [...legal, ...english("../src/dashboard/public/locales/en.json"), ...english("../src/i18n/locales/en.json"), ...strings(GUIDE), ...strings(FEATURE_PAGES), ...pages];
     expect(words.length).toBeGreaterThan(5000);
     expect(words.filter(promises)).toEqual([]);
   });

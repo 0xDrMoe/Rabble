@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "3.94.8",
+    date: "2026-12-29",
+    changes: [
+      {
+        title: "Changed",
+        items: ["The Terms of Service now say that the basic and safety features are free, and that extra features can stop working when Pro ends."],
+      },
+    ],
+  },
+  {
     version: "3.94.7",
     date: "2026-12-29",
     changes: [{ title: "Fixed", items: ["Fixed an issue with the limits shown in the Guide and in some help texts."] }],
