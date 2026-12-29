@@ -120,6 +120,7 @@ import { StickyStore } from "../sticky/stickyStore.js";
 import { ApplicationStore } from "../applications/applicationStore.js";
 import { EconomyStore } from "../economy/economyStore.js";
 import { FormFeedStore } from "../forms/formFeedStore.js";
+import { BotHealthStore } from "../stats/botHealth.js";
 import { BotStatsStore } from "../stats/botStats.js";
 import { IncidentStore } from "../stats/incidents.js";
 import { AccountPrefStore } from "../members/accountPrefs.js";
@@ -1491,7 +1492,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   registerVoteRoutes(app, { config, votes: new VoteStore(db), logger });
   // The Developer section's routes (developer.js): bot developers only.
   // Incidents: the public list, the developers' controls and the outage watcher (routes/incidents.js).
-  registerIncidentRoutes(app, { incidents, botStats, developers, devActions, requireSession, logger });
+  registerIncidentRoutes(app, { incidents, botStats, botHealth: new BotHealthStore(db), developers, devActions, requireSession, logger });
   registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, serverGrowth, feeds, devActions, incidents, plans, applications: proApplications, news, accountPrefs, aiFlags, aiPolicies, funnel: proFunnel, logger });
 
   app.get("/api/guilds/:id", async (request, reply) => {

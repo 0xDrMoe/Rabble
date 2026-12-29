@@ -1780,6 +1780,15 @@ const MIGRATIONS = [
       CREATE INDEX error_groups_by_time ON error_groups (last_at);
     `);
   },
+  // 104: what was done about an incident (stats/incidents.js). fix is what a
+  // developer wrote, next to the cause; facts is what the system saw when the
+  // bot stopped or came back, kept with the update it made then (JSON). The
+  // first incident told both in its cause, so its text is split in two.
+  (db) => {
+    addColumns(db, "incidents", { fix: "TEXT" });
+    addColumns(db, "incident_updates", { facts: "TEXT" });
+    db.prepare("UPDATE incidents SET cause = ?, fix = ? WHERE cause = ?").run(FIRST_INCIDENT.cause, FIRST_INCIDENT.fix, `${FIRST_INCIDENT.cause} ${FIRST_INCIDENT.fix}`);
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
@@ -1789,7 +1798,12 @@ export const SCHEMA_VERSION = MIGRATIONS.length;
 // bot was already running then, and only once. The times are close, not
 // exact: nothing recorded them, so a developer can correct them on the
 // Developer page. If the bot hasn't restarted since, its start time is when
-// it came back.
+// it came back. What was done goes in with the cause here: its own column
+// only comes with migration 104, which moves it there.
+const FIRST_INCIDENT = {
+  cause: "A mistake in the 3.4.0 update (the event calendar release) stopped the bot while it was starting up, so it never connected to Discord.",
+  fix: "Version 3.4.1 fixed it. Every release is now checked by starting the whole bot first, so a mistake like this is caught before it goes out.",
+};
 export function writeFirstIncident(db, now = Date.now()) {
   const MINUTE = 60 * 1000;
   const began = Date.UTC(2026, 11, 6, 3, 0);
@@ -1805,7 +1819,7 @@ export function writeFirstIncident(db, now = Date.now()) {
     .prepare("INSERT INTO incidents (title, cause, status, auto, started_at, back_at, resolved_at, created_at, updated_at) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?)")
     .run(
       "Rabble was offline after an update",
-      "A mistake in the 3.4.0 update (the event calendar release) stopped the bot while it was starting up, so it never connected to Discord. Version 3.4.1 fixed it. Every release is now checked by starting the whole bot first, so a mistake like this is caught before it goes out.",
+      `${FIRST_INCIDENT.cause} ${FIRST_INCIDENT.fix}`,
       resolved ? "resolved" : "monitoring",
       began,
       back,
