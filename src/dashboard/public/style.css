@@ -14623,13 +14623,20 @@ dialog.appearance::backdrop {
   font-weight: 500;
 }
 
-.incident-cause {
+/* Why it happened and what was done, side by side. */
+.incident-answers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.incident-answer {
   padding: 12px 14px;
   border-radius: var(--radius-sm);
   background: var(--surface-2);
 }
 
-.incident-cause p {
+.incident-answer p {
   margin: 4px 0 0;
   overflow-wrap: anywhere;
   white-space: pre-line;
@@ -14794,6 +14801,7 @@ dialog.appearance::backdrop {
     justify-content: flex-start;
   }
 
+  .incident-answers,
   .dev-incident-fields {
     grid-template-columns: 1fr;
   }
@@ -14869,8 +14877,12 @@ dialog.appearance::backdrop {
   color: var(--accent);
 }
 
-.uptime-day-cause {
+.uptime-day-answer {
   overflow-wrap: anywhere;
+}
+
+.uptime-day-answer strong {
+  display: block;
 }
 
 @media (max-width: 600px) {
@@ -16094,7 +16106,14 @@ dialog.quick-setup {
   border: 1px solid var(--border);
 }
 
-.dev-incident-next .field {
+.dev-incident-write-up {
+  display: grid;
+  gap: 10px;
+}
+
+.dev-incident-next .help,
+.dev-incident-next .field,
+.dev-incident-write-up .field {
   max-width: none;
   margin: 0;
 }

@@ -40,6 +40,7 @@
 import { butterfly, foundSecrets, initFun, loader, markLogos, notePage, reducedMotion, SECRET_STYLES, SECRETS, setFunText, syncSecrets } from "./fun.js";
 import { PAGE_ALIASES, pageMeta, textParts, usePageContent } from "./pageMeta.js";
 import { barDays, barForKey, incidentsOnDay } from "./uptimeDays.js";
+import { seenLines, updateLines, whatWasDone, whyItHappened } from "./incidentText.js";
 import { PARTNERS } from "./partners.js";
 import { TESTIMONIALS } from "./testimonials.js";
 import { FEATURE_PAGES, featurePage, featurePath } from "./features.js";
@@ -1338,7 +1339,9 @@ function landingUptimeStrip(stats) {
               { class: `uptime-day-incident tone-${INCIDENT_TONES[incident.status]}`, href: `/status#incident-${incident.id}` },
               h("span", { class: "incident-head" }, h("strong", {}, incidentTitle(incident)), incidentBadge(incident.status)),
               h("span", { class: "muted" }, incidentWhen(incident)),
-              incident.cause ? h("span", { class: "uptime-day-cause" }, incident.cause) : null,
+              ...incidentAnswers(incident)
+                .filter(({ answer }) => !answer.missing)
+                .map(({ title, answer }) => h("span", { class: "uptime-day-answer" }, h("strong", {}, title), incidentAnswerText(answer))),
               h("span", { class: "incident-strip-more" }, t("incidentSeeTimeline")),
             ),
           )),
@@ -1934,21 +1937,25 @@ async function showNews() {
 
 // --- Incidents -------------------------------------------------------------------
 
-// An incident is an outage or a problem, why it happened and its timeline
-// (src/stats/incidents.js). /status shows them in full; a strip under the top
-// bar says on every page that one is open; developers write them on
-// /dev/incidents.
+// An incident is an outage or a problem, why it happened, what was done about
+// it and its timeline (src/stats/incidents.js). /status shows them in full; a
+// strip under the top bar says on every page that one is open; developers write
+// them on /dev/incidents. What each one says is worked out in incidentText.js.
 const INCIDENT_STAGES = ["investigating", "identified", "fixing", "monitoring", "resolved"];
 const INCIDENT_TONES = { investigating: "red", identified: "amber", fixing: "amber", monitoring: "cyan", resolved: "green" };
-const INCIDENT_AUTO_KEYS = { detected: "incidentAutoDetected", "down-again": "incidentAutoDownAgain", back: "incidentAutoBack", stable: "incidentAutoStable" };
 // The strip asks again this often while a page is open.
 const INCIDENT_REFRESH_MS = 60 * 1000;
 
 const incidentStageName = (status) => t(`incidentStage_${status}`);
 // An outage the system opened has no title until a developer gives it one.
 const incidentTitle = (incident) => incident.title || t("incidentAutoTitle");
+const incidentLines = (lines) => lines.map(([name, values]) => t(name, values)).join(" ");
 // An automatic update has no words of its own: the page writes them.
-const incidentUpdateText = (update) => update.note || t(INCIDENT_AUTO_KEYS[update.auto] ?? "incidentAutoDetected");
+const incidentUpdateText = (update) => update.note || incidentLines(updateLines(update));
+// A developer's words are in one language: on an Arabic page they still read left to right.
+const incidentWords = (words) => h("span", { dir: "auto" }, words);
+// What the system saw being done, for the box where a developer can write more.
+const incidentSeenText = (incident) => (incident.observed?.restarted === undefined ? "" : incidentLines(seenLines(incident.observed)));
 const incidentBadge = (status) => h("span", { class: `badge badge-${INCIDENT_TONES[status] ?? "amber"}` }, incidentStageName(status));
 
 // Open incidents and the recent ones, or null when they can't be read.
@@ -1982,13 +1989,19 @@ function incidentSteps(incident) {
   );
 }
 
-// Why it happened. Until someone has written it, the page says so.
-function incidentCause(incident) {
+// The two things every incident has to say.
+const incidentAnswers = (incident) => [
+  { title: t("incidentCauseTitle"), answer: whyItHappened(incident) },
+  { title: t("incidentDoneTitle"), answer: whatWasDone(incident) },
+];
+const incidentAnswerText = ({ text, lines, missing }) => (text ? incidentWords(text) : incidentLines(lines ?? [missing]));
+
+// Why it happened and what was done, side by side. Until one is known, it says so.
+function incidentAnswerBoxes(incident) {
   return h(
     "div",
-    { class: "incident-cause" },
-    h("strong", {}, t("incidentCauseTitle")),
-    incident.cause ? h("p", {}, incident.cause) : h("p", { class: "muted" }, t(incident.status === "resolved" ? "incidentCausePending" : "incidentCauseLooking")),
+    { class: "incident-answers" },
+    incidentAnswers(incident).map(({ title, answer }) => h("div", { class: "incident-answer" }, h("strong", {}, title), h("p", { class: answer.missing ? "muted" : null }, incidentAnswerText(answer)))),
   );
 }
 
@@ -1998,7 +2011,7 @@ function incidentTimeline(incident) {
     "ol",
     { class: "incident-timeline", "aria-label": t("incidentTimelineLabel") },
     [...incident.updates].reverse().map((update) =>
-      h("li", {}, h("div", { class: "incident-update-head" }, incidentBadge(update.status), h("time", { class: "muted" }, formatDate(update.at))), h("p", {}, incidentUpdateText(update))),
+      h("li", {}, h("div", { class: "incident-update-head" }, incidentBadge(update.status), h("time", { class: "muted" }, formatDate(update.at))), h("p", {}, update.note ? incidentWords(update.note) : incidentUpdateText(update))),
     ),
   );
 }
@@ -2009,7 +2022,7 @@ const incidentWhen = (incident) =>
     : t("incidentSince", { date: formatDate(incident.startedAt) });
 
 function incidentBody(incident) {
-  return [incidentSteps(incident), incidentCause(incident), incidentTimeline(incident)];
+  return [incidentSteps(incident), incidentAnswerBoxes(incident), incidentTimeline(incident)];
 }
 
 // An open incident on /status, in full.
@@ -4744,7 +4757,8 @@ export {
   aiReady, api, ApiError, automationOn, AUTOMOD_RULES, canManageGuild, card, CHANNEL, channelLabel, channelPrefix, closeMenus, currentUrl, DAY_MS,
   discordPermissionLabel, earlyStageNote, failed, field, fillPermissionSlot, filterKeys, formatCount, formatDate, formatDuration, formatMoney, formatNumber,
   formatShortDate, formatUptime, GUIDE_TOPICS, guideEnglish, guideEnglishNote, guideLink, guideText, guildIcon, guildPlan, hero,
-  INCIDENT_STAGES, INCIDENT_TONES, incidentBadge, incidentStageName, incidentSteps, incidentTitle, incidentUpdateText, incidentWhen, initials, isMac,
+  INCIDENT_STAGES, INCIDENT_TONES, incidentAnswerBoxes, incidentBadge, incidentSeenText, incidentStageName, incidentSteps, incidentTitle, incidentUpdateText,
+  incidentWhen, initials, isMac,
   landingUptimeStrip, LANGUAGES, loadGuide, loadNews, main, markNewsSeen, matchesWords, MAX_ROLE_MULTIPLIERS, MAX_WARN_THRESHOLDS, navigate, navLinks, pageHero, PAGES,
   permissionCheck, pickOne, planLimit, presetName, prioritySupportPerk, proBadge, proContent, recall, refreshIncidentStrip, remember, renderChrome, roleName, route,
   searchable, searchWords, segmented, setBusy, show, skeleton, STARBOARD_DEFAULTS, state, t, toast, unreadNews, warnChannelName, warnPermissionName,
