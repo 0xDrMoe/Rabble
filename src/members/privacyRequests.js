@@ -83,6 +83,7 @@ export const USER_TABLES = {
   dashboard_layouts: { columns: ["user_id"], erase: ["DELETE FROM dashboard_layouts WHERE user_id = ?"] },
   dashboard_sessions: { columns: ["user_id"], erase: ["DELETE FROM dashboard_sessions WHERE user_id = ?"], omit: ["id_hash", "access_token", "guilds"] },
   giveaway_entries: { columns: ["user_id"], erase: ["DELETE FROM giveaway_entries WHERE user_id = ?"] },
+  left_names: { columns: ["user_id"], erase: ["DELETE FROM left_names WHERE user_id = ?"] },
   member_events: { columns: ["user_id"], erase: ["DELETE FROM member_events WHERE user_id = ?"] },
   member_xp: { columns: ["user_id"], erase: ["DELETE FROM member_xp WHERE user_id = ?"] },
   xp_daily: { columns: ["user_id"], erase: ["DELETE FROM xp_daily WHERE user_id = ?"] },

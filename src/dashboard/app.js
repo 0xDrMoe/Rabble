@@ -19,8 +19,9 @@
 //   DELETE /api/guilds/:id/cases/:number  delete a case
 //   GET  /api/guilds/:id/members          find members by name, or a user by ID (?q=)
 //   GET  /api/guilds/:id/member-list      everyone in the server (or who left), filtered, sorted and paged
-//   GET  /api/guilds/:id/voice-time       time in voice channels: totals and the leaderboard (?page=)
 //                                         (?show=all|people|bots|left&q=&role=&joined=&flags=&sort=&size=&page=)
+//   GET  /api/guilds/:id/left             the names member-list came without, of people who left (?ids=1,2,3)
+//   GET  /api/guilds/:id/voice-time       time in voice channels: totals and the leaderboard (?page=)
 //   GET  /api/guilds/:id/members/:user    one person's history: cases, tickets, joins, leaves, roles, level
 //   GET  /api/guilds/:id/levels           the XP leaderboard (?page=&period=all|week|month)
 //   GET  /api/guilds/:id/levels/archive   past months' top members (Pro)
@@ -89,7 +90,8 @@ import { pickLanguage, translate } from "../i18n/i18n.js";
 import { CaseAction } from "../moderation/caseStore.js";
 import { GrowthStore } from "../members/growthStore.js";
 import { FEATURE_PAGES, featurePath } from "./public/features.js";
-import { MemberEventStore } from "../members/memberEventStore.js";
+import { LeftNameStore } from "../members/leftNameStore.js";
+import { MemberEvent, MemberEventStore } from "../members/memberEventStore.js";
 import { MAX_BLOCK_REASON_LENGTH, MAX_TICKET_BLOCKS, TicketStore } from "../tickets/ticketStore.js";
 import { buildStaffStats, STAFF_STATS_DAYS, StaffStatsStore } from "../stats/staffStats.js";
 import { SavedRoles, SavedRoleStore } from "../members/savedRoleStore.js";
@@ -548,6 +550,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   const live = liveApis ?? createLiveApis(config.live);
   const sessions = new SessionStore(db, { secret: config.sessionSecret });
   const memberEvents = new MemberEventStore(db);
+  const leftNames = new LeftNameStore(db);
   const tickets = new TicketStore(db);
   const staffStats = new StaffStatsStore(db);
   const levels = new LevelStore(db);
@@ -1866,6 +1869,9 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   // Roles shown next to each member in the list.
   const LIST_ROLES_SHOWN = 3;
   const listLimit = { config: { rateLimit: { max: 60, timeWindow: "1 minute" } } };
+  // Few, because the answer waits for all of them, and Discord can hold one
+  // back for half a minute.
+  const LEFT_NAMES_PER_REQUEST = 5;
 
   app.get("/api/guilds/:id/member-list", listLimit, async (request, reply) => {
     const access = await requireGuild(request, reply);
@@ -1895,8 +1901,10 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     const voiceOn = voiceTimeOn(guildSettings, guildId);
     const voiceTotals = voiceOn ? voiceTimes.totals(guildId) : new Map();
     const found = listMembers({ members, left, caseCounts, rolePositions, voiceTimes: voiceTotals, options, now });
-    // People who left aren't in the list, so their names come from Discord (cached).
-    const people = options.show === "left" ? await peopleUsers(found.entries.map((entry) => entry.id)) : {};
+    // People who left aren't in Discord's list. This one never waits for their
+    // names, which cost a request to Discord each: those not known go out in
+    // `unnamed`, and the page asks /left for the ones it is showing.
+    const names = new Map(options.show === "left" ? found.entries.map(({ id }) => [id, leftNames.get(id)]) : []);
     return {
       available: list !== null,
       complete: list?.complete ?? true,
@@ -1908,15 +1916,12 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       // `totalMs` is everyone's time together, people who left included.
       voiceTime: { on: voiceOn, ...(voiceOn ? voiceTimes.summary(guildId) : { members: 0, totalMs: 0 }) },
       roles: [...rolesById.values()].sort(byRolePosition).map(({ id, name, color }) => ({ id, name, color })),
+      unnamed: [...names.keys()].filter((id) => !names.get(id)),
       entries: found.entries.map((entry) => {
         if (options.show === "left") {
-          const user = people[entry.id];
           return {
             id: entry.id,
-            username: user?.username ?? null,
-            displayName: user?.global_name ?? user?.username ?? null,
-            avatar: user?.avatar ?? null,
-            bot: user?.bot ?? false,
+            ...(names.get(entry.id) ?? { username: null, displayName: null, avatar: null, bot: false }),
             createdAt: entry.createdAt,
             leftAt: entry.leftAt,
             cases: entry.cases,
@@ -1946,11 +1951,22 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     };
   });
 
-  // Discord users by ID (null for unknown ones), for people who left.
-  async function peopleUsers(userIds) {
-    const entries = await Promise.all(userIds.map(async (userId) => [userId, await discord.user(userId).catch(() => null)]));
-    return Object.fromEntries(entries);
-  }
+  // Names for people who left (?ids=1,2,3), by user ID, for the rows on the
+  // screen. Only for this server's own list, and without the ones Discord
+  // didn't name.
+  app.get("/api/guilds/:id/left", listLimit, async (request, reply) => {
+    const access = await requireGuild(request, reply);
+    if (!access) {
+      return reply;
+    }
+    const ids = typeof request.query?.ids === "string" ? request.query.ids.split(",") : [];
+    if (ids.length === 0 || ids.length > LEFT_NAMES_PER_REQUEST || !ids.every((id) => DISCORD_ID.test(id))) {
+      return reply.code(400).send({ error: "bad-user", ...apiMessage("useUserId") });
+    }
+    const left = ids.filter((id) => memberEvents.list(access.guildId, id, 1)[0]?.kind === MemberEvent.LEAVE);
+    await Promise.all(left.filter((id) => !leftNames.get(id)).map(async (id) => leftNames.save(await discord.user(id).catch(() => null))));
+    return { people: Object.fromEntries(left.map((id) => [id, leftNames.get(id)]).filter(([, name]) => name)) };
+  });
 
   app.get("/api/guilds/:id/members/:user", async (request, reply) => {
     const access = await requireGuild(request, reply);

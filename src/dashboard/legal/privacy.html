@@ -126,7 +126,11 @@
             <strong>Saved roles</strong>: the roles taken away by a quarantine, or the roles you had when you left a server
             that uses role persistence, so they can be given back. Temporary roles and when they end.
           </li>
-          <li><strong>Join and leave times</strong> for each member, shown in their history to staff.</li>
+          <li>
+            <strong>Join and leave times</strong> for each member, shown in their history to staff. Staff can also open a
+            list of people who left. To show it, we keep each person’s name, username and avatar ID for 7 days after they
+            leave, or after the list last had to look them up on Discord.
+          </li>
           <li>
             <strong>Message reports</strong> sent with the Report message app: the reported message's ID, channel and
             author ID, who reported it, what they said is wrong and the note they gave, and what staff did about it,
@@ -521,6 +525,7 @@
             <tbody>
               <tr><td>Dashboard logins</td><td>Up to 7 days, or until you log out</td></tr>
               <tr><td>Recent messages for the server log</td><td>Up to 7 days (at most 25,000 per server), and deleted once the message’s deletion is logged</td></tr>
+              <tr><td>Names of people who left a server</td><td>7 days</td></tr>
               <tr><td>Daily XP (weekly, monthly and 90-day boards)</td><td>30 days, or 90 days on servers with Pro</td></tr>
               <tr><td>Past months’ top 10 members by XP (servers with Pro)</td><td>Until 30 days after the bot is removed from the server</td></tr>
               <tr><td>Voice time totals</td><td>Until you ask us to delete them, or 30 days after the bot is removed from the server</td></tr>

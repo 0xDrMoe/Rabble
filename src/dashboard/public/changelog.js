@@ -17,6 +17,19 @@
 
 export const CHANGELOG = [
   {
+    version: "3.94.5",
+    date: "2026-12-29",
+    changes: [
+      {
+        title: "Changed",
+        items: [
+          "Members page: the list of people who left now opens right away.",
+          "The Privacy Policy now covers the names of people who left a server. They are kept for 7 days.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.94.4",
     date: "2026-12-29",
     changes: [{ title: "Changed", items: ["The Privacy Policy now says that Rabble counts how often servers use a few of its features."] }],
