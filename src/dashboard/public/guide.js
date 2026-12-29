@@ -42,6 +42,7 @@ const FEATURE_PARTS = [
         who: "Admins (Manage Server).",
         steps: [
           "**Open the dashboard.** When Rabble joins, it posts a setup message with an **Open dashboard** button. `/dashboard` gives anyone the same link later, and the dashboard only shows what they may manage.",
+          "**Starting from scratch?** The **Templates** page adds the channels, roles and features of a whole server in one go. Then carry on below.",
           "**Check the bot's role.** Drag it above every role it should give or take (country roles, autoroles, level rewards, the quarantine role) in *Server Settings → Roles*. The bot can never manage a role at or above its own.",
           "**Pick who can moderate** on the **Permissions** page. The **Simple** tab sets the mod role, staff role and dashboard access in one step (*One staff team* suits most servers). You can also use `/settings mod-role` and `/settings staff-role`. A server can have up to 5 mod roles and up to 5 staff roles: add more on the **Moderation** page.",
           "**Set the log channels** on the **Logging** page: logs, mod log and server log. Keep all three staff-only.",
@@ -56,6 +57,40 @@ const FEATURE_PARTS = [
         ],
       },
       {
+        id: "templates",
+        title: "Server templates",
+        icon: "layout",
+        tone: "pink",
+        page: "templates",
+        summary: "A whole server in one go. Pick a template and Rabble adds its channels, categories and roles, and switches on the features that go with them. It only adds: nothing you already have is changed, moved or deleted.",
+        who: "Admins (Manage Server).",
+        steps: [
+          "**Pick a template** on the **Templates** page. You see every channel, role and feature it would add to this server, and what you already have.",
+          "**Untick what you don't want.** Ticking a feature also ticks the channel and roles it needs, and unticking a channel also unticks the feature that works in it.",
+          "**Press Add to server** and confirm. It takes a minute or two, and you can leave the page while Rabble works.",
+          "**Do what's left for you.** Give the new **Moderator** role to your moderators, make the starter rules yours, and drag the new categories into the order you like.",
+        ],
+        table: {
+          head: ["Template", "What it's for"],
+          rows: [
+            ["Gaming", "A game, a guild or a group of friends: looking for group, clips, events, voice rooms and pings members pick themselves."],
+            ["Creator", "Videos, streams, music or art: new uploads, fan creations, video ideas, and tickets for business enquiries."],
+            ["Community", "A club or a hobby: introductions, photos, birthdays, off-topic and voice rooms."],
+            ["Support", "An app, a product or a business: a support desk with three kinds of tickets, status updates, known issues and feature requests."],
+          ],
+        },
+        tips: [
+          "Rabble knows your channels and roles by name, so with a #general you won't get a second one. What you have keeps its name, place and permissions.",
+          "A feature you have already set up stays as it is, even if it's switched off.",
+          "Adding a template again is safe: it only adds what's missing.",
+          "The new **Moderator** role never gets a permission you don't have yourself, and nobody gets the role until you give it.",
+          "Announcement channels and forums need a Community server. Anywhere else they're made as text channels.",
+          "**Undo** on the Activity page takes the changed settings back. Channels and roles stay: delete those in Discord.",
+          "Rabble needs **Manage Channels** and **Manage Roles** for this.",
+          "Discord has server templates too, but those only make a brand-new server. These add to the one you have.",
+        ],
+      },
+      {
         id: "tasks",
         title: "Common tasks",
         icon: "zap",
@@ -64,6 +99,7 @@ const FEATURE_PARTS = [
         table: {
           head: ["I want to…", "Do this"],
           rows: [
+            ["Set up a new server", "Pick a template on the **Templates** page: gaming, creator, community or support."],
             ["Warn, time out or ban someone", "`/warn`, `/timeout` or `/ban`, always with a reason. Check `/modlogs` first."],
             ["See someone's history", "`/modlogs user`, or search them on the **Members** page."],
             ["Stop a raid", "`/raid lockdown`, clean up with `/purge` and `/ban`, then `/raid end`."],

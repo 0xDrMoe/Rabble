@@ -17,6 +17,18 @@
 
 export const CHANGELOG = [
   {
+    version: "3.94.0",
+    date: "2026-12-29",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "Server templates: set up a gaming, creator, community or support server in one go, on the dashboard's new Templates page. See every channel, role and feature first, untick what you don't want, and Rabble adds the rest. It never changes or deletes what you already have.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.93.0",
     date: "2026-12-29",
     changes: [

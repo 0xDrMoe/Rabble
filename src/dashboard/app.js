@@ -29,6 +29,10 @@
 //   GET  /api/guilds/:id/invites/top      the members who invited the most people
 //   GET  /api/guilds/:id/tickets/:number  one ticket, its history and transcript (?download=1 for a .txt file)
 //   POST /api/guilds/:id/permissions/preset  preview or apply a premade permission setup
+//   GET    /api/guilds/:id/templates             ready-made server setups, and the one being added (routes/serverTemplates.js)
+//   GET    /api/guilds/:id/templates/:template   what a template would add here
+//   POST   /api/guilds/:id/templates/:template   add the ticked { items } of a template, in the background
+//   GET    /api/guilds/:id/template-run          how far that is
 //   POST   /api/guilds/:id/role-panels           post a new role panel
 //   PUT    /api/guilds/:id/role-panels/:panel    change a role panel (edits its message)
 //   DELETE /api/guilds/:id/role-panels/:panel    delete a role panel and its message
@@ -196,6 +200,7 @@ import { registerSecretRoutes } from "./routes/secrets.js";
 import { registerStickyRoutes } from "./routes/stickies.js";
 import { registerApplicationRoutes } from "./routes/applications.js";
 import { registerEconomyRoutes } from "./routes/economy.js";
+import { registerServerTemplateRoutes } from "./routes/serverTemplates.js";
 import { FORM_HOOK_PREFIX, registerFormRoutes } from "./routes/forms.js";
 import { PRO_FEATURES, ProFeature } from "./public/proFeatures.js";
 import { registerBillingRoutes, STRIPE_HOOK_PATH } from "./routes/billing.js";
@@ -531,7 +536,7 @@ const sameText = (a, b) =>
 //   store           CaseStore on the same database
 //   logger
 // `feedFetchOptions` replaces fetch and DNS for feeds in tests, `live` the Twitch and Kick APIs.
-export async function buildDashboard({ config, db, discord: rabbleDiscord, guildSettings, store, logger, feedFetchOptions, live: liveApis, aiClient, stripe: stripeClient, customDiscord, checkBotToken, minifyScripts = false, alertDevelopers = null, fetchLevelsFromMee6 }) {
+export async function buildDashboard({ config, db, discord: rabbleDiscord, guildSettings, store, logger, feedFetchOptions, live: liveApis, aiClient, stripe: stripeClient, customDiscord, checkBotToken, minifyScripts = false, alertDevelopers = null, fetchLevelsFromMee6, templatePauseMs }) {
   // Servers with their own bot (Pro): the dashboard uses that bot's token for them.
   const customBots = new CustomBotStore(db, { key: config.customBotKey ?? null });
   const discord = routeDiscordByGuild(rabbleDiscord, {
@@ -1193,6 +1198,15 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   };
   // What checkSettingChanges needs for the server's plan limits.
   const planCheck = (guildId) => ({ plan: limitPlanOf(guildId), saved: (setting) => guildSettings.get(guildId, setting) ?? null, features: (feature) => hasFeature(guildId, feature) });
+
+  // Checks `changes` ({ setting: value }) against the server as it is now and
+  // saves them, for routes that switch features on by themselves. Returns what
+  // saveSettings does; throws InvalidSetting.
+  async function applySettings(guildId, changes) {
+    const [guild, channels] = await Promise.all([discord.guild(guildId), discord.channels(guildId)]);
+    const checked = checkSettingChanges(changes, { guildId, channels, roles: guild.roles, colors: guildSettings.get(guildId, Setting.COLORS), ...planCheck(guildId) });
+    return saveSettings(guildId, guild, checked, channels);
+  }
 
   // Settings only the owner (anti-nuke) or the owner and whoever added the bot
   // (command permissions) may change. Returns the 403 body, or null.
@@ -3554,6 +3568,25 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
 
   const savePanels = (guildId, panels) =>
     panels.length > 0 ? guildSettings.set(guildId, Setting.ROLE_PANELS, panels) : guildSettings.clear(guildId, Setting.ROLE_PANELS);
+  const nextPanelId = (panels) => Math.max(0, ...panels.map((panel) => panel.id)) + 1;
+
+  // Posts and saves a new panel from { channelId, title, description, mode,
+  // layout, roles }, with the editor's own checks (for a server template).
+  // Throws InvalidPanel, or Discord's error.
+  async function addRolePanel(guildId, session, input) {
+    const context = await panelContext(guildId, session);
+    const content = checkPanelInput(input, context);
+    return panelLocks.run(guildId, async () => {
+      guildSettings.reloadIfChanged();
+      const panels = panelsOf(guildSettings, guildId);
+      if (panels.length >= limitOf(guildId, "rolePanels")) {
+        throw new InvalidPanel(planLimitMessage(limitPlanOf(guildId), "rolePanels").message);
+      }
+      const posted = await publishRolePanel(guildId, context.guild, { id: nextPanelId(panels), ...content, messageId: null });
+      await savePanels(guildId, [...panels, posted]);
+      return posted;
+    });
+  }
 
   function panelRefused(reply, error) {
     if (error.status === 400) {
@@ -3593,7 +3626,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       // A page opened before dropdown panels existed doesn't say how the panel
       // is shown: the panel then stays as it is.
       const layout = request.body.layout === undefined && current ? layoutOf(current) : content.layout;
-      const draft = { id: current?.id ?? Math.max(0, ...panels.map((panel) => panel.id)) + 1, ...content, layout, messageId: current?.messageId ?? null };
+      const draft = { id: current?.id ?? nextPanelId(panels), ...content, layout, messageId: current?.messageId ?? null };
       let posted;
       try {
         posted = await publishRolePanel(guildId, context.guild, draft, current);
@@ -4443,6 +4476,51 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     return posted.id;
   }
 
+  // Saves the main panel once its message is posted. The look and types go
+  // through the usual settings, so the Activity page can undo them: returns
+  // that undo, or null when neither changed.
+  async function storeMainTicketPanel(guildId, panel) {
+    let undo = null;
+    const changes = { [Setting.TICKET_PANEL]: checkLook(panel.look), [Setting.TICKET_CATEGORIES]: panel.categories.length > 0 ? panel.categories : null };
+    for (const [setting, value] of Object.entries(changes)) {
+      const before = savedValue(guildId, setting);
+      if (!sameValue(before, value)) {
+        undo ??= {};
+        undo[setting] = { before: before ?? null, after: value };
+        await (value === null ? guildSettings.clear(guildId, setting) : guildSettings.set(guildId, setting, value));
+      }
+    }
+    await saveMainPanel(guildSettings, guildId, {
+      channelId: panel.channelId,
+      messageId: panel.messageId,
+      staffRoleIds: panel.staffRoleIds,
+      openRoleIds: panel.openRoleIds,
+      // Tells redraws this panel's whole message may be redrawn.
+      title: panel.look.title,
+      message: panel.look.description,
+    });
+    return undo;
+  }
+
+  // Posts and saves the main panel from { channelId, staffRoleIds, categories },
+  // for a server that has none (for a server template). Throws
+  // InvalidTicketPanel, or Discord's error.
+  async function addTicketPanel(guildId, input) {
+    const [guild, channels] = await Promise.all([discord.guild(guildId), discord.channels(guildId)]);
+    const content = checkTicketPanelInput(input, { guildId, guild, channels, main: true });
+    return panelLocks.run(guildId, async () => {
+      guildSettings.reloadIfChanged();
+      if (isPosted(mainPanel(guildSettings, guildId))) {
+        throw new InvalidTicketPanel("The server already has a ticket panel.");
+      }
+      if (exceedsLimit(content.categories.length, limitOf(guildId, "ticketCategories"), 0)) {
+        throw new InvalidTicketPanel(planLimitMessage(limitPlanOf(guildId), "ticketCategories").message);
+      }
+      const draft = { id: MAIN_PANEL, ...content };
+      await storeMainTicketPanel(guildId, { ...draft, messageId: await publishTicketPanel(guildId, guild, draft) });
+    });
+  }
+
   const roleMentions = (roleIds) => (roleIds.length > 0 ? roleIds.map((id) => `<@&${id}>`).join(" ") : "none");
 
   // What changed between two versions of a panel, for the Activity page and the log.
@@ -4515,26 +4593,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       const saved = { ...draft, messageId };
       let undo = null;
       if (saved.id === MAIN_PANEL) {
-        // The look and types go through the usual settings, so the Activity
-        // page can undo them; the message was drawn above already.
-        const changes = { [Setting.TICKET_PANEL]: checkLook(saved.look), [Setting.TICKET_CATEGORIES]: saved.categories.length > 0 ? saved.categories : null };
-        for (const [setting, value] of Object.entries(changes)) {
-          const before = savedValue(guildId, setting);
-          if (!sameValue(before, value)) {
-            undo ??= {};
-            undo[setting] = { before: before ?? null, after: value };
-            await (value === null ? guildSettings.clear(guildId, setting) : guildSettings.set(guildId, setting, value));
-          }
-        }
-        await saveMainPanel(guildSettings, guildId, {
-          channelId: saved.channelId,
-          messageId,
-          staffRoleIds: saved.staffRoleIds,
-          openRoleIds: saved.openRoleIds,
-          // Tells redraws this panel's whole message may be redrawn.
-          title: saved.look.title,
-          message: saved.look.description,
-        });
+        undo = await storeMainTicketPanel(guildId, saved);
       } else {
         await saveExtraPanels(guildSettings, guildId, current ? extras.map((panel) => (panel.id === saved.id ? saved : panel)) : [...extras, saved]);
       }
@@ -4581,6 +4640,10 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       return { settings: settingsJson(guildId) };
     });
   });
+
+  // --- Server templates -------------------------------------------------------
+
+  registerServerTemplateRoutes(app, { discord, guildSettings, sentMessages, requireGuild, logAction, applySettings, addTicketPanel, addRolePanel, logger, pauseMs: templatePauseMs });
 
   // --- Backup ---------------------------------------------------------------
 

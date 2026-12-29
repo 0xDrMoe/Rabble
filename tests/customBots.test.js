@@ -109,8 +109,8 @@ describe("guild scope", () => {
 
 describe("the dashboard's Discord routing", () => {
   it("sends a live custom bot's server and channels to that bot", async () => {
-    const main = { clientId: "1", guild: vi.fn(async () => "main"), postMessage: vi.fn(async () => "main"), botGuildIds: async () => new Set([OTHER]), user: vi.fn(async () => "main") };
-    const custom = { guild: vi.fn(async () => "custom"), channels: vi.fn(async () => [{ id: "55" }]), postMessage: vi.fn(async () => "custom") };
+    const main = { clientId: "1", guild: vi.fn(async () => "main"), createChannel: vi.fn(async () => "main"), postMessage: vi.fn(async () => "main"), botGuildIds: async () => new Set([OTHER]), user: vi.fn(async () => "main") };
+    const custom = { guild: vi.fn(async () => "custom"), createChannel: vi.fn(async () => "custom"), channels: vi.fn(async () => [{ id: "55" }]), postMessage: vi.fn(async () => "custom") };
     const store = { available: true, liveGuildIds: () => new Set([GUILD]), get: () => ({ guildId: GUILD, updatedAt: 1, appId: APP }), token: () => TOKEN };
     const create = vi.fn(() => custom);
     const routed = routeDiscordByGuild(main, { store, create });
@@ -118,6 +118,9 @@ describe("the dashboard's Discord routing", () => {
     expect(await routed.guild(OTHER)).toBe("main");
     expect(await routed.postMessage("55", {})).toBe("custom");
     expect(await routed.postMessage("66", {})).toBe("main");
+    // What a server template makes there, that bot makes.
+    expect(await routed.createChannel(GUILD, {})).toBe("custom");
+    expect(await routed.createChannel(OTHER, {})).toBe("main");
     expect(await routed.user(USER)).toBe("main");
     expect(await routed.botGuildIds()).toEqual(new Set([OTHER, GUILD]));
     expect(routed.clientIdFor(GUILD)).toBe(APP);

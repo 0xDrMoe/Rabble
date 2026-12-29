@@ -16457,6 +16457,310 @@ dialog.quick-setup {
   overflow-wrap: anywhere;
 }
 
+/* --- Server templates ---------------------------------------------------------------
+   dashboard.js showTemplates: the kinds to pick from, the preview with a tick
+   box for each thing it would add, and the bar that adds what's ticked. */
+.blueprints {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  gap: 12px;
+}
+
+.blueprint {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid color-mix(in srgb, var(--tone) 22%, var(--border));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--tone) 5%, var(--surface));
+  color: var(--text);
+  text-decoration: none;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.blueprint:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--tone) 60%, var(--border));
+  box-shadow: var(--shadow-lift);
+}
+
+.blueprint .help {
+  margin: 0;
+}
+
+.blueprint-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 1.05rem;
+}
+
+.blueprint-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: end;
+  color: color-mix(in srgb, var(--tone) 75%, var(--ink));
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+[dir="rtl"] .blueprint-open .icon {
+  transform: scaleX(-1);
+}
+
+.blueprint-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 0.86rem;
+  font-weight: 500;
+}
+
+.blueprint-counts li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.blueprint-counts strong {
+  color: var(--text);
+}
+
+.blueprint-promises {
+  display: grid;
+  gap: 6px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.blueprint-promises li {
+  display: flex;
+  gap: 8px;
+}
+
+.blueprint-promises .icon {
+  flex: none;
+  margin-top: 3px;
+  color: var(--ok);
+}
+
+.blueprint-preview {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
+  gap: var(--gap);
+  align-items: start;
+  margin: 12px 0 var(--gap);
+}
+
+.blueprint-preview > *,
+.blueprint-side {
+  min-width: 0;
+}
+
+.blueprint-preview .card {
+  margin: 0;
+}
+
+.blueprint-side {
+  display: grid;
+  gap: var(--gap);
+}
+
+.blueprint-group {
+  margin-top: 14px;
+}
+
+.blueprint-group h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 0.86rem;
+  overflow-wrap: anywhere;
+}
+
+.blueprint-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 7px 8px;
+  border-radius: 8px;
+}
+
+label.blueprint-row {
+  cursor: pointer;
+}
+
+label.blueprint-row:hover {
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+
+.blueprint-row input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 2px 0 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+
+/* The icon, colour dot or tick beside the name sits on its first line. */
+.blueprint-mark,
+.blueprint-kind {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 1.5em;
+  color: var(--muted);
+}
+
+.blueprint-row.kept .blueprint-mark {
+  color: var(--ok);
+}
+
+.blueprint-row.blocked .blueprint-mark {
+  color: var(--danger);
+}
+
+.blueprint-row .role-dot {
+  margin-top: 5px;
+}
+
+.blueprint-row .chip-icon {
+  flex: none;
+}
+
+.blueprint-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.blueprint-text .help {
+  margin: 0;
+}
+
+.blueprint-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+}
+
+/* Unticked: still readable, clearly not coming along. */
+.blueprint-row.off :is(.blueprint-kind, .role-dot, .chip-icon, .blueprint-title) {
+  opacity: 0.55;
+}
+
+.blueprint-note {
+  display: flex;
+  gap: 8px;
+  margin: 4px 0 0;
+  color: color-mix(in srgb, #b45309 80%, var(--ink));
+  font-size: 0.86rem;
+}
+
+.blueprint-note.danger {
+  color: var(--danger);
+}
+
+.blueprint-note .icon {
+  flex: none;
+  margin-top: 2px;
+}
+
+p.blueprint-note {
+  margin: 0 0 12px;
+}
+
+.blueprint-bar {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.blueprint-summary {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.blueprint-step {
+  margin: 10px 0 4px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.blueprint-made {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-bottom: 10px;
+}
+
+.blueprint-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A feature without a page of its own, next to the links. */
+.blueprint-links .badge {
+  min-height: 28px;
+  padding: 3px 10px;
+  font-size: 0.82rem;
+}
+
+.blueprint-list {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 16px;
+  padding-inline-start: 22px;
+  overflow-wrap: anywhere;
+}
+
+/* The way from Quick setup to the templates. */
+.quick-template {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  font-size: 0.9rem;
+}
+
+.quick-template .icon {
+  flex: none;
+  margin-top: 3px;
+  color: var(--accent);
+}
+
+@media (max-width: 600px) {
+  .blueprint-bar > button {
+    width: 100%;
+  }
+}
+
 /* --- Every screen size ------------------------------------------------------------
    Rules for how the site is held and pointed at, not for one page.
 
@@ -16511,6 +16815,11 @@ dialog.quick-setup {
   .pin-page,
   .guide-nav-toggle {
     min-width: 44px;
+  }
+
+  /* The whole line of a tick box is what gets tapped. */
+  label.blueprint-row {
+    min-height: 44px;
   }
 
   /* Filter chips sit in tight rows, so they stop a little short of 44px. */
