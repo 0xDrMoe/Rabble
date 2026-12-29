@@ -7,12 +7,15 @@
 //     changes single rows when it joins, leaves or a server is renamed.
 //   - bot_health: one health report, written with each heartbeat: memory,
 //     uptime, shards and their ping, versions, and how many warnings and
-//     errors were logged (messages only, never their details).
+//     errors were logged (messages only, never their details). An incident
+//     reads which version runs and since when from it (incidents.js).
 //
 // Only the bot's developers can see any of it (dashboard/developer.js).
 
+import os from "node:os";
 import { Status, version as discordJsVersion } from "discord.js";
 import { inTransaction, openDatabase } from "../storage/database.js";
+import { RABBLE_VERSION } from "../utils/version.js";
 
 export const GUILD_SYNC_MS = 10 * 60 * 1000;
 export const HEALTH_REPORT = "process";
@@ -195,11 +198,14 @@ export function healthReport({ client, problems, startedAt, at = Date.now() }) {
   return {
     at,
     pid: process.pid,
+    version: RABBLE_VERSION,
     node: process.version,
     discordJs: discordJsVersion,
     platform: `${process.platform} ${process.arch}`,
     startedAt,
     processUptimeMs: Math.round(process.uptime() * 1000),
+    // When the server the bot runs on last started.
+    bootedAt: at - Math.round(os.uptime() * 1000),
     memory: { rss: memory.rss, heapUsed: memory.heapUsed, heapTotal: memory.heapTotal, external: memory.external },
     guilds: guilds?.size ?? 0,
     members,

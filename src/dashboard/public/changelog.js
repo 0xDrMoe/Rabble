@@ -17,6 +17,14 @@
 
 export const CHANGELOG = [
   {
+    version: "3.93.0",
+    date: "2026-12-29",
+    changes: [
+      { title: "Added", items: ["Status page: every incident now says what was done about it, next to why it happened."] },
+      { title: "Changed", items: ["When Rabble comes back after an outage, the status page says how: after a restart, on a new version or by itself."] },
+    ],
+  },
+  {
     version: "3.92.1",
     date: "2026-12-29",
     changes: [

@@ -27,6 +27,7 @@ import { BACKUP_REPORT, BotHealthStore, COMMANDS_REPORT } from "../stats/botHeal
 // How many error groups the Developer page lists.
 const ERROR_GROUPS_SHOWN = 30;
 import { HEARTBEAT_MS, OFFLINE_AFTER_MS } from "../stats/botStats.js";
+import { needsWriteUp } from "../stats/incidents.js";
 import { Setting } from "../settings/guildSettings.js";
 import { isPlan } from "./public/planLimits.js";
 import { apiMessage } from "./apiMessages.js";
@@ -444,8 +445,10 @@ export function registerDeveloperRoutes(app, { db, discord, guildSettings, devel
         uptimeMs: Math.round(process.uptime() * 1000),
         memory: { rss: dashboardMemory.rss, heapUsed: dashboardMemory.heapUsed, heapTotal: dashboardMemory.heapTotal },
       },
-      // Open incidents, and resolved ones nobody has explained yet (routes/incidents.js).
-      incidents: incidents ? incidents.list().filter((incident) => incident.status !== "resolved" || !incident.cause).map(({ id, title, status, auto, startedAt, cause }) => ({ id, title, status, auto, startedAt, needsCause: status === "resolved" && !cause })) : [],
+      // Open incidents, and resolved ones that don't say yet why they happened or what was done (routes/incidents.js).
+      incidents: (incidents?.list() ?? [])
+        .map((incident) => ({ id: incident.id, title: incident.title, status: incident.status, auto: incident.auto, startedAt: incident.startedAt, needsWriteUp: needsWriteUp(incident) }))
+        .filter((incident) => incident.status !== "resolved" || incident.needsWriteUp),
       actions: devActions.page({ limit: 8 }).map((action) => ({ ...action, guildName: guilds.find((guild) => guild.id === action.guildId)?.name ?? null })),
     };
   });

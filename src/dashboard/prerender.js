@@ -258,7 +258,7 @@ function partners() {
 function status() {
   return [
     tag("h1", `${SITE_NAME} status`),
-    tag("p", "Live bot status, ping and uptime for each of the last 30 days, with past incidents and what caused them."),
+    tag("p", "Live bot status, ping and uptime for each of the last 30 days, with past incidents, what caused them and what was done about them."),
     tag("p", `${link("/", SITE_NAME)} · ${link("/changelog", "Changelog")}`),
   ].join("");
 }

@@ -8,7 +8,6 @@
 //
 // Everyone can use them. Nothing is saved.
 
-import { readFileSync } from "node:fs";
 import { MessageFlags, SlashCommandBuilder, version as discordJsVersion } from "discord.js";
 import { accentColor } from "../branding/branding.js";
 import { CHANGELOG } from "../dashboard/public/changelog.js";
@@ -19,6 +18,7 @@ import { inviteLink } from "../guilds/invite.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
 import { beside, block, buttonRow, card, clip, divider, fold, folds, linkButton, sendCard, thumbnail, withFlags } from "../messages/cards.js";
+import { RABBLE_VERSION } from "../utils/version.js";
 import { withDescription } from "./moderation.js";
 import { worksAnywhere } from "./anywhere.js";
 
@@ -27,8 +27,6 @@ import { worksAnywhere } from "./anywhere.js";
 const HIGHLIGHTS = 3;
 const CHANGE_LIMIT = 300;
 const MORE_CHANGES_LIMIT = 1500;
-
-const BOT_VERSION = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version;
 
 export function buildBotInfoCommandData() {
   return withDescription(worksAnywhere(new SlashCommandBuilder().setName("botinfo")), "botInfoCommandDescription")
@@ -169,7 +167,7 @@ export function buildBotInfoCard({ client, language, color, commandCount, stats 
               `**${text("botInfoOnlineSince")}** ${stats.readyAt ? `<t:${Math.floor(stats.readyAt / 1000)}:R>` : "?"}`,
               `**${text("botInfoPing")}** ${ping}`,
               `**${text("botInfoMemory")}** ${memory}`,
-              `-# ${text("botInfoFooter", { version: BOT_VERSION, node: process.versions.node, discordjs: discordJsVersion })}`,
+              `-# ${text("botInfoFooter", { version: RABBLE_VERSION, node: process.versions.node, discordjs: discordJsVersion })}`,
             ].join("\n"),
           ),
         ),

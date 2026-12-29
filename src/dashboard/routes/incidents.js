@@ -4,16 +4,18 @@
 //
 //   GET    /api/public/incidents                  open incidents and the last 90 days (no login)
 //   GET    /api/dev/incidents                     every incident, for the Developer page
-//   POST   /api/dev/incidents                     { title, status, note, cause?, startedAt? } reports one
-//   PATCH  /api/dev/incidents/:id                 { title?, cause?, startedAt? }
+//   POST   /api/dev/incidents                     { title, status, note, cause?, fix?, startedAt? } reports one
+//   PATCH  /api/dev/incidents/:id                 { title?, cause?, fix?, startedAt? }
 //   DELETE /api/dev/incidents/:id
-//   POST   /api/dev/incidents/:id/updates         { status, note, cause?, at? } the next stage
+//   POST   /api/dev/incidents/:id/updates         { status, note, cause?, fix?, at? } the next stage
 //   PATCH  /api/dev/incidents/:id/updates/:update { note?, at? }
 //   DELETE /api/dev/incidents/:id/updates/:update
 //
 // The /api/dev routes are for the bot's developers only; everyone else gets
-// the same 404 as the rest of the Developer section. An incident can't be
-// marked resolved until its cause is written: downtime is always explained.
+// the same 404 as the rest of the Developer section. Downtime is always
+// explained: an incident can't be moved to monitoring or resolved until it
+// says what was done, or be resolved until its cause is written. When the
+// system saw the bot come back, that counts as what was done.
 //
 // Registered by buildDashboard (../app.js).
 
@@ -22,13 +24,16 @@ import {
   INCIDENT_HISTORY_DAYS,
   INCIDENT_STATUSES,
   IncidentStatus,
+  lacksFix,
   MAX_INCIDENT_TEXT,
   MAX_INCIDENT_TITLE,
   MAX_INCIDENT_UPDATES,
-  needsCause,
+  missingFor,
+  needsWriteUp,
   publicIncident,
   STABLE_MS,
 } from "../../stats/incidents.js";
+import { RABBLE_VERSION } from "../../utils/version.js";
 import { apiMessage } from "../apiMessages.js";
 import { DevAction } from "../developer.js";
 
@@ -39,6 +44,8 @@ const EARLIEST = Date.UTC(2020, 0, 1);
 const CLOCK_SLACK_MS = 5 * 60 * 1000;
 
 const refuse = (reply, error, name, values) => reply.code(400).send({ error, ...apiMessage(name, values) });
+// For a stage the incident can't be at before it says more (missingFor).
+const refuseStage = (reply, missing) => (missing === "cause" ? refuse(reply, "cause-needed", "incidentCauseNeeded") : refuse(reply, "fix-needed", "incidentFixNeeded"));
 
 // Text from a request: trimmed, or undefined when it isn't given. `false` when it is too long.
 function text(value, max) {
@@ -60,10 +67,18 @@ function time(value, now) {
   return Number.isSafeInteger(value) && value >= EARLIEST && value <= now + CLOCK_SLACK_MS ? value : false;
 }
 
-// Options: incidents (IncidentStore), botStats, developers, devActions, and
-// requireSession from buildDashboard. Returns { watch, stop }: `watch` runs the
-// automatic check once (it also runs every minute until `stop`).
-export function registerIncidentRoutes(app, { incidents, botStats, developers, devActions, requireSession, logger, now = () => Date.now() }) {
+// Options: incidents (IncidentStore), botStats, botHealth, developers,
+// devActions, and requireSession from buildDashboard. Returns { watch, stop }:
+// `watch` runs the automatic check once (it also runs every minute until `stop`).
+export function registerIncidentRoutes(app, { incidents, botStats, botHealth, developers, devActions, requireSession, logger, now = () => Date.now() }) {
+  // The version on the server: an update restarts this process along with the bot.
+  const installed = { version: RABBLE_VERSION, since: now() };
+  // The bot's health report that belongs to a heartbeat. An older one says
+  // nothing about the bot that sent it.
+  const healthWith = (heartbeat) => {
+    const health = botHealth.readHealth();
+    return health && Math.abs(health.updatedAt - heartbeat) < HEARTBEAT_MS ? health.report : null;
+  };
   let cached;
   const changed = () => {
     cached = undefined;
@@ -74,7 +89,8 @@ export function registerIncidentRoutes(app, { incidents, botStats, developers, d
     try {
       const at = now();
       const { online } = botStats.totals(at);
-      const did = incidents.watch({ online, lastHeartbeat: botStats.lastHeartbeat(), now: at });
+      const lastHeartbeat = botStats.lastHeartbeat();
+      const did = incidents.watch({ online, lastHeartbeat, bot: healthWith(lastHeartbeat), installed, now: at });
       if (did) {
         changed();
         logger?.info("Incident updated by itself", { what: did });
@@ -120,7 +136,7 @@ export function registerIncidentRoutes(app, { incidents, botStats, developers, d
 
   const note = (session, what, incident) =>
     devActions.record({ userId: session.userId, userName: session.username, action: DevAction.INCIDENT, details: { what, id: incident?.id ?? null, title: incident?.title ?? null, status: incident?.status ?? null } });
-  const devJson = (incident) => ({ ...incident, needsCause: needsCause(incident) });
+  const devJson = (incident) => ({ ...incident, needsWriteUp: needsWriteUp(incident) });
   const incidentId = (request) => (/^\d{1,12}$/.test(request.params.id) ? Number(request.params.id) : 0);
   const updateId = (request) => (/^\d{1,12}$/.test(request.params.update) ? Number(request.params.update) : 0);
   const notFound = (reply) => reply.code(404).send({ error: "not-found", ...apiMessage("incidentGone") });
@@ -148,6 +164,7 @@ export function registerIncidentRoutes(app, { incidents, botStats, developers, d
     const title = text(body.title, MAX_INCIDENT_TITLE);
     const words = text(body.note, MAX_INCIDENT_TEXT);
     const cause = text(body.cause, MAX_INCIDENT_TEXT);
+    const fix = text(body.fix, MAX_INCIDENT_TEXT);
     const startedAt = time(body.startedAt, at);
     const status = body.status ?? IncidentStatus.INVESTIGATING;
     if (!title) {
@@ -156,13 +173,14 @@ export function registerIncidentRoutes(app, { incidents, botStats, developers, d
     if (!words) {
       return refuse(reply, "bad-note", "incidentNote", { max: MAX_INCIDENT_TEXT });
     }
-    if (cause === false || startedAt === false || !INCIDENT_STATUSES.includes(status)) {
+    if (cause === false || fix === false || startedAt === false || !INCIDENT_STATUSES.includes(status)) {
       return refuse(reply, "bad-incident", "incidentBad");
     }
-    if (status === IncidentStatus.RESOLVED && !cause) {
-      return refuse(reply, "cause-needed", "incidentCauseNeeded");
+    const missing = missingFor(status, { cause, fix });
+    if (missing) {
+      return refuseStage(reply, missing);
     }
-    const incident = incidents.create({ title, cause: cause || null, status, note: words, startedAt, now: at });
+    const incident = incidents.create({ title, cause: cause || null, fix: fix || null, status, note: words, startedAt, now: at });
     changed();
     note(session, "reported", incident);
     return reply.code(201).send({ incident: devJson(incident) });
@@ -181,8 +199,9 @@ export function registerIncidentRoutes(app, { incidents, botStats, developers, d
     }
     const title = text(body.title, MAX_INCIDENT_TITLE);
     const cause = text(body.cause, MAX_INCIDENT_TEXT);
+    const fix = text(body.fix, MAX_INCIDENT_TEXT);
     const startedAt = time(body.startedAt, at);
-    if (title === false || cause === false || startedAt === false) {
+    if (title === false || cause === false || fix === false || startedAt === false) {
       return refuse(reply, "bad-incident", "incidentBad");
     }
     // A reported incident keeps a title; one the system opened may go without (the page names it).
@@ -192,7 +211,10 @@ export function registerIncidentRoutes(app, { incidents, botStats, developers, d
     if (cause === "" && existing.status === IncidentStatus.RESOLVED && existing.cause) {
       return refuse(reply, "cause-needed", "incidentCauseKept");
     }
-    const incident = incidents.edit(existing.id, { title: title === "" ? null : title, cause: cause === "" ? null : cause, startedAt }, at);
+    if (fix === "" && existing.fix && lacksFix(existing.status, { ...existing, fix: null })) {
+      return refuse(reply, "fix-needed", "incidentFixKept");
+    }
+    const incident = incidents.edit(existing.id, { title: title === "" ? null : title, cause: cause === "" ? null : cause, fix: fix === "" ? null : fix, startedAt }, at);
     changed();
     note(session, "edited", incident);
     return { incident: devJson(incident) };
@@ -225,8 +247,9 @@ export function registerIncidentRoutes(app, { incidents, botStats, developers, d
     }
     const words = text(body.note, MAX_INCIDENT_TEXT);
     const cause = text(body.cause, MAX_INCIDENT_TEXT);
+    const fix = text(body.fix, MAX_INCIDENT_TEXT);
     const when = time(body.at, at);
-    if (!INCIDENT_STATUSES.includes(body.status) || cause === false || when === false) {
+    if (!INCIDENT_STATUSES.includes(body.status) || cause === false || fix === false || when === false) {
       return refuse(reply, "bad-update", "incidentBad");
     }
     if (!words) {
@@ -235,11 +258,12 @@ export function registerIncidentRoutes(app, { incidents, botStats, developers, d
     if (existing.updates.length >= MAX_INCIDENT_UPDATES) {
       return reply.code(409).send({ error: "updates-full", ...apiMessage("incidentUpdatesFull", { max: MAX_INCIDENT_UPDATES }) });
     }
-    if (body.status === IncidentStatus.RESOLVED && !cause && !existing.cause) {
-      return refuse(reply, "cause-needed", "incidentCauseNeeded");
+    const missing = missingFor(body.status, { ...existing, cause: cause || existing.cause, fix: fix || existing.fix });
+    if (missing) {
+      return refuseStage(reply, missing);
     }
-    if (cause) {
-      incidents.edit(existing.id, { cause }, at);
+    if (cause || fix) {
+      incidents.edit(existing.id, { cause: cause || undefined, fix: fix || undefined }, at);
     }
     const incident = incidents.addUpdate(existing.id, { status: body.status, note: words, at: when, now: at });
     changed();

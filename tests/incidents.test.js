@@ -1,10 +1,15 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildDashboard } from "../src/dashboard/app.js";
 import { CaseStore } from "../src/moderation/caseStore.js";
 import { GuildSettings } from "../src/settings/guildSettings.js";
+import { BotHealthStore } from "../src/stats/botHealth.js";
 import { BotStatsStore, OFFLINE_AFTER_MS } from "../src/stats/botStats.js";
-import { AutoUpdate, IncidentStatus, IncidentStore, INCIDENT_HISTORY_DAYS, needsCause, STABLE_MS } from "../src/stats/incidents.js";
-import { closeDatabase, openDatabase, writeFirstIncident } from "../src/storage/database.js";
+import { AutoUpdate, IncidentStatus, IncidentStore, INCIDENT_HISTORY_DAYS, INSTALL_GRACE_MS, missingFor, needsWriteUp, publicIncident, STABLE_MS } from "../src/stats/incidents.js";
+import { closeDatabase, openDatabase, SCHEMA_VERSION, writeFirstIncident } from "../src/storage/database.js";
+import { RABBLE_VERSION } from "../src/utils/version.js";
 import { fakeLogger } from "./helpers/fakes.js";
 
 const MINUTE = 60_000;
@@ -32,7 +37,9 @@ describe("the incident store", () => {
     incidents.addUpdate(made.id, { status: IncidentStatus.FIXING, note: "Rolling out a fix.", now: T0 + 9 * MINUTE });
     incidents.addUpdate(made.id, { status: IncidentStatus.MONITORING, note: "Fix is out.", now: T0 + 12 * MINUTE });
     expect(incidents.active()).toHaveLength(1);
-    incidents.edit(made.id, { cause: "A music source changed its address." }, T0 + 13 * MINUTE);
+    incidents.edit(made.id, { cause: "A music source changed its address.", fix: "Rabble uses the new address." }, T0 + 13 * MINUTE);
+    // Only what is given changes.
+    expect(incidents.edit(made.id, { title: "Music was silent" }, T0 + 14 * MINUTE)).toMatchObject({ title: "Music was silent", cause: "A music source changed its address.", fix: "Rabble uses the new address." });
     const done = incidents.addUpdate(made.id, { status: IncidentStatus.RESOLVED, note: "All good.", now: T0 + 40 * MINUTE });
     expect(done.status).toBe(IncidentStatus.RESOLVED);
     expect(done.resolvedAt).toBe(T0 + 40 * MINUTE);
@@ -89,9 +96,10 @@ describe("the incident store", () => {
       ["monitoring", "back"],
       ["resolved", "stable"],
     ]);
-    // Resolved by itself, so someone still has to say why.
-    expect(needsCause(done)).toBe(true);
-    expect(needsCause({ ...done, cause: "A bad update." })).toBe(false);
+    // Resolved by itself, and nothing says why it happened or what was done.
+    expect(needsWriteUp(done)).toBe(true);
+    expect(needsWriteUp({ ...done, cause: "A bad update." })).toBe(true);
+    expect(needsWriteUp({ ...done, cause: "A bad update.", fix: "Version 3.4.1 was installed." })).toBe(false);
   });
 
   it("keeps one incident when the bot comes back and stops again", () => {
@@ -104,6 +112,114 @@ describe("the incident store", () => {
     // The half hour counts from the second return.
     expect(incidents.watch({ online: true, now: T0 + 10 * MINUTE + STABLE_MS })).toBeNull();
     expect(incidents.watch({ online: true, now: T0 + 20 * MINUTE + STABLE_MS })).toBe("resolved");
+  });
+
+  describe("what was seen being done", () => {
+    const DOWN = T0 + 4 * MINUTE;
+    const BACK = T0 + 30 * MINUTE;
+    // The bot that ran until T0 (version 3.3.0), and the one that answers at BACK.
+    const before = { version: "3.3.0", startedAt: T0 - 86_400_000, bootedAt: T0 - 864_000_000 };
+    const after = { version: "3.3.0", startedAt: BACK - 20_000, bootedAt: before.bootedAt };
+    const goDown = (options = {}) => incidents.watch({ online: false, lastHeartbeat: T0, bot: before, now: DOWN, ...options });
+    const comeBack = (bot) => {
+      expect(incidents.watch({ online: true, bot, now: BACK })).toBe("back");
+      return incidents.active()[0];
+    };
+
+    it("notes that the bot was started again", () => {
+      goDown();
+      expect(incidents.active()[0].observed).toBeNull();
+      const incident = comeBack(after);
+      expect(incident.observed).toEqual({ restarted: true });
+      expect(incident.updates.at(-1)).toMatchObject({ auto: AutoUpdate.BACK, note: "", facts: { restarted: true } });
+    });
+
+    it("notes that the whole server was restarted", () => {
+      goDown();
+      expect(comeBack({ ...after, bootedAt: BACK - MINUTE }).observed).toEqual({ restarted: true, server: true });
+    });
+
+    it("notes that the bot answered again by itself", () => {
+      goDown();
+      expect(comeBack(before).observed).toEqual({ restarted: false });
+    });
+
+    it("notes the version that brought it back", () => {
+      goDown();
+      expect(comeBack({ ...after, version: "3.3.1" }).observed).toEqual({ restarted: true, installed: "3.3.1" });
+    });
+
+    it("doesn't take the update that broke it for the fix", () => {
+      // 3.4.0 was already on the server when the silence was noticed, and the bot came back on it.
+      goDown({ installed: { version: "3.4.0", since: T0 } });
+      expect(comeBack({ ...after, version: "3.4.0" }).observed).toEqual({ restarted: true });
+    });
+
+    it("notes going back to the version from before", () => {
+      goDown({ installed: { version: "3.4.0", since: T0 } });
+      expect(comeBack({ ...after, version: "3.3.0" }).observed).toEqual({ restarted: true, installed: "3.3.0" });
+    });
+
+    it("says nothing when it can't know", () => {
+      goDown();
+      expect(comeBack(null).observed).toBeNull();
+      expect(incidents.active()[0].updates.at(-1).facts).toBeNull();
+    });
+
+    it("notes a version put in while the bot is still down, once the bot had time to come back", () => {
+      const broken = { version: "3.4.0", since: T0 };
+      const fixed = { version: "3.4.1", since: DOWN + 10 * MINUTE };
+      expect(goDown({ installed: broken })).toBe("opened");
+      expect(goDown({ installed: broken, now: DOWN + MINUTE })).toBeNull();
+      expect(goDown({ installed: fixed, now: fixed.since })).toBeNull();
+      expect(goDown({ installed: fixed, now: fixed.since + INSTALL_GRACE_MS })).toBe("installed");
+      expect(goDown({ installed: fixed, now: fixed.since + 2 * MINUTE })).toBeNull();
+      const [open] = incidents.active();
+      expect(open).toMatchObject({ status: IncidentStatus.FIXING, observed: { installed: "3.4.1" } });
+      expect(open.updates.at(-1)).toMatchObject({ auto: AutoUpdate.INSTALLED, status: IncidentStatus.FIXING });
+      // It comes back on it a little later: the same version is what was done.
+      expect(comeBack({ ...after, version: "3.4.1" }).observed).toEqual({ restarted: true, installed: "3.4.1" });
+    });
+
+    it("doesn't guess an install when the version on the server wasn't known", () => {
+      goDown();
+      expect(goDown({ installed: { version: "3.4.1", since: T0 }, now: DOWN + 10 * MINUTE })).toBeNull();
+    });
+
+    it("starts over when the bot stops again", () => {
+      goDown();
+      comeBack({ ...after, version: "3.3.1" });
+      const again = BACK + 5 * MINUTE;
+      expect(incidents.watch({ online: false, lastHeartbeat: again, bot: { ...after, version: "3.3.1" }, now: again + 4 * MINUTE })).toBe("down-again");
+      expect(incidents.active()[0].observed).toBeNull();
+      expect(incidents.watch({ online: true, bot: { ...after, version: "3.3.1", startedAt: again + 6 * MINUTE }, now: again + 7 * MINUTE })).toBe("back");
+      expect(incidents.active()[0].observed).toEqual({ restarted: true });
+    });
+
+    it("counts as what was done, and never leaves the notes made when the bot stopped on the public page", () => {
+      goDown({ installed: { version: "3.4.0", since: T0 } });
+      const open = incidents.active()[0];
+      expect(open.updates[0].facts).toEqual({ lastSeen: T0, version: "3.3.0", installed: "3.4.0" });
+      expect(publicIncident(open).updates[0].facts).toBeNull();
+      expect(publicIncident(open)).not.toHaveProperty("backAt");
+      expect(missingFor(IncidentStatus.FIXING, open)).toBeNull();
+      expect(missingFor(IncidentStatus.MONITORING, open)).toBe("fix");
+      comeBack({ ...after, version: "3.4.1" });
+      incidents.watch({ online: true, now: BACK + STABLE_MS });
+      const [done] = incidents.past({ now: BACK + STABLE_MS });
+      expect(publicIncident(done)).toMatchObject({ status: IncidentStatus.RESOLVED, fix: null, observed: { restarted: true, installed: "3.4.1" } });
+      expect(missingFor(IncidentStatus.MONITORING, done)).toBeNull();
+      expect(missingFor(IncidentStatus.RESOLVED, done)).toBe("cause");
+      expect(needsWriteUp({ ...done, cause: "A bad update." })).toBe(false);
+    });
+
+    it("keeps what was seen when a developer rewords the update", () => {
+      goDown();
+      const { id, updates } = comeBack(after);
+      const incident = incidents.editUpdate(id, updates.at(-1).id, { note: "We started it again." }, BACK + MINUTE);
+      expect(incident.updates.at(-1)).toMatchObject({ auto: null, note: "We started it again." });
+      expect(incident.observed).toEqual({ restarted: true });
+    });
   });
 
   it("leaves a reported incident alone, and doesn't open a second one beside it", () => {
@@ -141,6 +257,32 @@ describe("the first incident (6 December 2026)", () => {
     expect(incident.cause).toMatch(/3\.4\.0/);
     expect(incident.updates.map((update) => update.status)).toEqual(["investigating", "identified", "fixing", "monitoring", "resolved"]);
     expect(incident.updates.every((update, index, all) => index === 0 || update.at >= all[index - 1].at)).toBe(true);
+  });
+
+  it("has what was done moved out of its cause, unless someone reworded it", () => {
+    const folder = mkdtempSync(join(tmpdir(), "rabble-incident-"));
+    const file = join(folder, "bot.db");
+    const upgraded = (change) => {
+      const old = openDatabase(file);
+      new BotStatsStore(old).started(BEGAN - 86_400_000);
+      writeFirstIncident(old, BEGAN + 86_400_000);
+      change?.(old);
+      old.exec("PRAGMA user_version = 103");
+      closeDatabase(old);
+      const current = openDatabase(file);
+      expect(current.prepare("PRAGMA user_version").get().user_version).toBe(SCHEMA_VERSION);
+      const [incident] = new IncidentStore(current).list();
+      closeDatabase(current);
+      return incident;
+    };
+    try {
+      const incident = upgraded();
+      expect(incident.cause).toMatch(/^A mistake in the 3\.4\.0 update .*Discord\.$/);
+      expect(incident.fix).toMatch(/^Version 3\.4\.1 fixed it\./);
+      expect(upgraded((old) => old.exec("UPDATE incidents SET cause = 'A bad update.', fix = NULL"))).toMatchObject({ cause: "A bad update.", fix: null });
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 
   it("stays in monitoring when the half hour isn't up, for the watcher to finish", () => {
@@ -230,11 +372,13 @@ describe("incidents on the dashboard", () => {
     expect((await send(cookies, "POST", "/api/dev/incidents", { title: "x", note: "y", status: "gone" })).json().error).toBe("bad-incident");
     expect((await send(cookies, "POST", "/api/dev/incidents", { title: "x", note: "y", startedAt: Date.now() + 3_600_000 })).json().error).toBe("bad-incident");
     expect((await send(cookies, "POST", "/api/dev/incidents", { title: "x", note: "y", status: "resolved" })).json().error).toBe("cause-needed");
+    expect((await send(cookies, "POST", "/api/dev/incidents", { title: "x", note: "y", status: "resolved", cause: "z" })).json().error).toBe("fix-needed");
+    expect((await send(cookies, "POST", "/api/dev/incidents", { title: "x", note: "y", fix: "z".repeat(1001) })).json().error).toBe("bad-incident");
 
     const made = await send(cookies, "POST", "/api/dev/incidents", { title: " Music is silent ", note: "Looking at it.", startedAt: Date.now() - 600_000 });
     expect(made.statusCode).toBe(201);
     const { id } = made.json().incident;
-    expect(made.json().incident).toMatchObject({ title: "Music is silent", status: "investigating", needsCause: false });
+    expect(made.json().incident).toMatchObject({ title: "Music is silent", status: "investigating", needsWriteUp: false });
 
     const path = `/api/dev/incidents/${id}`;
     expect((await send(cookies, "POST", `${path}/updates`, { status: "identified", note: "A music source changed." })).statusCode).toBe(201);
@@ -242,24 +386,30 @@ describe("incidents on the dashboard", () => {
     const early = await send(cookies, "POST", `${path}/updates`, { status: "resolved", note: "Done." });
     expect(early.statusCode).toBe(400);
     expect(early.json().error).toBe("cause-needed");
+    // And it says what was done: nothing written about it, no "monitoring" or "resolved".
+    expect((await send(cookies, "POST", `${path}/updates`, { status: "monitoring", note: "A fix is in place.", fix: " " })).json().error).toBe("fix-needed");
+    expect((await send(cookies, "POST", `${path}/updates`, { status: "resolved", note: "Done.", cause: "A change." })).json().error).toBe("fix-needed");
     expect((await send(cookies, "POST", `${path}/updates`, { status: "fixing", note: "" })).json().error).toBe("bad-note");
 
     let open = await publicList();
     expect(open.active).toHaveLength(1);
-    expect(open.active[0]).toMatchObject({ id, title: "Music is silent", status: "identified", cause: null });
+    expect(open.active[0]).toMatchObject({ id, title: "Music is silent", status: "identified", cause: null, fix: null, observed: null });
     expect(open.active[0]).not.toHaveProperty("backAt");
-    expect((await (await send(cookies, "GET", "/api/dev/overview")).json()).incidents).toEqual([expect.objectContaining({ id, status: "identified", needsCause: false })]);
+    expect((await (await send(cookies, "GET", "/api/dev/overview")).json()).incidents).toEqual([expect.objectContaining({ id, status: "identified", needsWriteUp: false })]);
 
+    expect((await send(cookies, "POST", `${path}/updates`, { status: "monitoring", note: "Watching it.", fix: "Rabble uses the new address." })).statusCode).toBe(201);
     const resolved = await send(cookies, "POST", `${path}/updates`, { status: "resolved", note: "Playing again.", cause: "A music source changed its address." });
     expect(resolved.statusCode).toBe(201);
-    expect(resolved.json().incident).toMatchObject({ status: "resolved", cause: "A music source changed its address." });
-    // A resolved incident keeps its cause.
+    expect(resolved.json().incident).toMatchObject({ status: "resolved", cause: "A music source changed its address.", fix: "Rabble uses the new address.", needsWriteUp: false });
+    // A resolved incident keeps its cause and what was done.
     expect((await send(cookies, "PATCH", path, { cause: "" })).json().error).toBe("cause-needed");
+    expect((await send(cookies, "PATCH", path, { fix: "" })).json().error).toBe("fix-needed");
+    expect((await send(cookies, "PATCH", path, { fix: "Rabble asks for the new address." })).json().incident.fix).toBe("Rabble asks for the new address.");
     expect((await send(cookies, "PATCH", path, { title: "Music was silent" })).json().incident.title).toBe("Music was silent");
 
     open = await publicList();
     expect(open.active).toEqual([]);
-    expect(open.past.map((incident) => [incident.title, incident.updates.length])).toEqual([["Music was silent", 3]]);
+    expect(open.past.map((incident) => [incident.title, incident.fix, incident.updates.length])).toEqual([["Music was silent", "Rabble asks for the new address.", 4]]);
 
     const first = resolved.json().incident.updates[0];
     expect((await send(cookies, "PATCH", `${path}/updates/${first.id}`, { note: "" })).json().error).toBe("bad-note");
@@ -286,6 +436,34 @@ describe("incidents on the dashboard", () => {
     const list = await publicList();
     expect(list.active).toHaveLength(1);
     expect(list.active[0]).toMatchObject({ title: null, auto: true, status: "investigating", startedAt: lastBeat });
-    expect(list.active[0].updates).toEqual([expect.objectContaining({ auto: "detected", note: "" })]);
+    expect(list.active[0].updates).toEqual([expect.objectContaining({ auto: "detected", note: "", facts: null })]);
+  });
+
+  describe("when the bot is back", () => {
+    const lastBeat = Date.now() - 20 * MINUTE;
+    // The bot was down for 20 minutes and has just written its first heartbeat.
+    async function startAfterOutage(writtenAt) {
+      const returned = openDatabase();
+      new IncidentStore(returned).watch({ online: false, lastHeartbeat: lastBeat, bot: { version: "0.0.1" }, now: lastBeat + 4 * MINUTE });
+      new BotHealthStore(returned).writeHealth({ version: RABBLE_VERSION, startedAt: Date.now() - MINUTE, bootedAt: lastBeat - MINUTE }, writtenAt);
+      new BotStatsStore(returned).started();
+      await start([DEV_ID], returned);
+      return (await publicList()).active[0];
+    }
+
+    it("says how it came back, from the bot's health report, and lets a developer resolve it with only the cause", async () => {
+      const incident = await startAfterOutage(Date.now());
+      expect(incident).toMatchObject({ status: "monitoring", fix: null, observed: { restarted: true, installed: RABBLE_VERSION } });
+      const cookies = await login();
+      const path = `/api/dev/incidents/${incident.id}`;
+      // What a developer writes can be taken away again: what was seen still says it.
+      expect((await send(cookies, "PATCH", path, { fix: "We put in a new version." })).json().incident.fix).toBe("We put in a new version.");
+      expect((await send(cookies, "PATCH", path, { fix: "" })).json().incident.fix).toBeNull();
+      expect((await send(cookies, "POST", `${path}/updates`, { status: "resolved", note: "All good.", cause: "A bad update." })).json().incident).toMatchObject({ status: "resolved", needsWriteUp: false });
+    });
+
+    it("doesn't use a health report from before", async () => {
+      expect(await startAfterOutage(lastBeat)).toMatchObject({ status: "monitoring", observed: null });
+    });
   });
 });

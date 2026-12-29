@@ -29,7 +29,8 @@ import {
   aiReady, api, ApiError, automationOn, AUTOMOD_RULES, canManageGuild, card, CHANNEL, channelLabel, channelPrefix, closeMenus, currentUrl, DAY_MS,
   discordPermissionLabel, earlyStageNote, failed, field, fillPermissionSlot, filterKeys, formatCount, formatDate, formatDuration, formatMoney, formatNumber,
   formatShortDate, formatUptime, GUIDE_TOPICS, guideEnglish, guideEnglishNote, guideLink, guideText, guildIcon, guildPlan, hero,
-  INCIDENT_STAGES, INCIDENT_TONES, incidentBadge, incidentStageName, incidentSteps, incidentTitle, incidentUpdateText, incidentWhen, initials, isMac,
+  INCIDENT_STAGES, INCIDENT_TONES, incidentAnswerBoxes, incidentBadge, incidentSeenText, incidentStageName, incidentSteps, incidentTitle, incidentUpdateText,
+  incidentWhen, initials, isMac,
   landingUptimeStrip, LANGUAGES, loadGuide, loadNews, main, markNewsSeen, matchesWords, MAX_ROLE_MULTIPLIERS, MAX_WARN_THRESHOLDS, navigate, navLinks, pageHero, PAGES,
   permissionCheck, pickOne, planLimit, presetName, prioritySupportPerk, proBadge, proContent, recall, refreshIncidentStrip, remember, renderChrome, roleName, route,
   searchable, searchWords, segmented, setBusy, show, skeleton, STARBOARD_DEFAULTS, state, t, toast, unreadNews, warnChannelName, warnPermissionName,
@@ -985,8 +986,8 @@ function devAttention(data, maintenance) {
     add("red", "alert", t("devAttnOffline"), { href: "/dev/incidents", action: t("devTabIncidents") });
   }
   for (const incident of data.incidents ?? []) {
-    if (incident.needsCause) {
-      add("amber", "edit", t("devAttnNeedsCause", { title: incidentTitle(incident) }), { href: "/dev/incidents", action: t("devAttnWriteCause") });
+    if (incident.needsWriteUp) {
+      add("amber", "edit", t("devAttnNeedsWriteUp", { title: incidentTitle(incident) }), { href: "/dev/incidents", action: t("devAttnFinishWriteUp") });
     } else {
       add(INCIDENT_TONES[incident.status] ?? "amber", "alert", t("devAttnIncident", { title: incidentTitle(incident), stage: incidentStageName(incident.status) }), {
         href: "/dev/incidents",
@@ -1415,7 +1416,7 @@ function devOverviewContent(data, { requests, refresh }) {
     ),
   );
 
-  // Open incidents and the ones still missing their cause, or a line saying there are none.
+  // Open incidents and the ones still missing their write-up, or a line saying there are none.
   const incidents = data.incidents ?? [];
   const incidentsCard = card(
     t("devIncidentsCardTitle"),
@@ -1431,7 +1432,7 @@ function devOverviewContent(data, { requests, refresh }) {
               "li",
               {},
               h("a", { class: "grow", href: "/dev/incidents" }, incidentTitle(incident)),
-              incident.needsCause ? h("span", { class: "badge badge-red" }, t("devIncidentNeedsCause")) : incidentBadge(incident.status),
+              incident.needsWriteUp ? h("span", { class: "badge badge-red" }, t("devIncidentNeedsWriteUp")) : incidentBadge(incident.status),
               h("time", { class: "muted" }, formatAgo(incident.startedAt)),
             ),
           ),
@@ -1538,7 +1539,11 @@ function devActionItem(action) {
           : action.action === "plan"
             ? t(action.details?.to === "pro" ? "devActionPlanPro" : "devActionPlanFree", { who, server: where ?? "?" })
             : action.action === "incident"
-              ? t("devActionIncident", { who, title: action.details?.title ?? t("incidentAutoTitle") })
+              ? t({ reported: "devActionIncidentReported", updated: "devActionIncidentUpdated", deleted: "devActionIncidentDeleted" }[action.details?.what] ?? "devActionIncident", {
+                  who,
+                  title: action.details?.title ?? t("incidentAutoTitle"),
+                  stage: incidentStageName(action.details?.status),
+                })
             : action.action === "news"
               ? t({ cancel: "devActionNewsCancel", test: "devActionNewsTest", "site-on": "devActionNewsSiteOn", "site-off": "devActionNewsSiteOff" }[action.details?.what] ?? "devActionNews", { who, title: action.details?.title ?? "" })
             : `${who}: ${action.action}`;
@@ -1998,13 +2003,15 @@ function devNewsItem(post, apply) {
   );
 }
 
-// /dev/incidents: report an incident, post its updates and say why it
-// happened. The server checks everything again (src/dashboard/routes/incidents.js).
+// /dev/incidents: report an incident, post its updates and say why it happened
+// and what was done. The server checks everything again
+// (src/dashboard/routes/incidents.js).
 //
 // The page is built around the next thing to do. An open incident shows where
 // it stands and one box to post the next update, with the words already
-// suggested. A resolved one without a cause shows only the cause box. Editing
-// (title, times, old updates) and resolved incidents stay folded away.
+// suggested. A resolved one that doesn't say why it happened or what was done
+// shows only those two boxes. Editing (title, times, old updates) and resolved
+// incidents stay folded away.
 
 // <input type="datetime-local"> speaks local time without a zone.
 const toLocalInput = (ms) => {
@@ -2044,6 +2051,24 @@ function incidentStagePicker(selected, onPick) {
   return picker;
 }
 
+// The boxes for why it happened and what was done, as fields with their help.
+// `incident` is null for one that isn't reported yet. When the system saw how
+// the bot came back, what was done may stay empty: the help says what the
+// status page shows then.
+function incidentWriteUp(incident, max) {
+  const box = (words, placeholder) => h("textarea", { rows: 2, maxLength: max, placeholder }, words ?? "");
+  const cause = box(incident?.cause, t("devIncidentCausePlaceholder"));
+  const fix = box(incident?.fix, t("devIncidentFixPlaceholder"));
+  const seen = incident ? incidentSeenText(incident) : "";
+  const over = incident?.status === "resolved";
+  return {
+    cause,
+    fix,
+    causeField: devField(t("devIncidentCause"), cause, over ? null : t("devIncidentCauseHelp")),
+    fixField: devField(t("incidentDoneTitle"), fix, seen ? t("devIncidentFixSeen", { text: seen }) : over ? null : t("devIncidentFixHelp")),
+  };
+}
+
 // A box for an update's words that starts with a suggestion for the stage, and
 // follows the stage until someone types their own.
 function incidentNoteBox(max, stage) {
@@ -2066,8 +2091,8 @@ export async function showDevIncidents() {
     let data = await api("/api/dev/incidents");
     const draw = () => {
       const open = data.incidents.filter((incident) => incident.status !== "resolved");
-      const waiting = data.incidents.filter((incident) => incident.needsCause);
-      const done = data.incidents.filter((incident) => incident.status === "resolved" && !incident.needsCause);
+      const waiting = data.incidents.filter((incident) => incident.needsWriteUp);
+      const done = data.incidents.filter((incident) => incident.status === "resolved" && !incident.needsWriteUp);
       const count = (tone, number, label) => h("div", { class: `dev-count tone-${tone}` }, h("strong", {}, formatNumber(number)), h("span", { class: "muted" }, label));
       const group = (title, help, ...children) => h("section", { class: "dev-section" }, h("div", { class: "dev-section-head" }, h("h2", {}, title), help ? h("p", { class: "muted" }, help) : null), ...children);
       body.removeAttribute("aria-busy");
@@ -2077,7 +2102,7 @@ export async function showDevIncidents() {
             "div",
             { class: "dev-counts" },
             count(open.length > 0 ? "amber" : "green", open.length, t("devIncidentsCountOpen")),
-            count(waiting.length > 0 ? "red" : "green", waiting.length, t("devIncidentsCountCause")),
+            count(waiting.length > 0 ? "red" : "green", waiting.length, t("devIncidentsCountWriteUp")),
             count("green", done.length, t("devIncidentsCountDone")),
             h("a", { class: "button ghost small", href: "/status" }, icon("external", "icon small"), t("devQuickStatus")),
           ),
@@ -2087,7 +2112,7 @@ export async function showDevIncidents() {
             null,
             ...(open.length === 0 ? [h("p", { class: "dev-all-clear card" }, icon("check", "icon small"), t("devIncidentsClear"))] : open.map((incident) => devIncidentOpenCard(incident, data, reload))),
           ),
-          waiting.length > 0 ? group(t("devIncidentsCauseTitle"), t("devIncidentsCauseHelp"), ...waiting.map((incident) => devIncidentCauseCard(incident, data, reload))) : null,
+          waiting.length > 0 ? group(t("devIncidentsWriteUpTitle"), t("devIncidentsWriteUpHelp"), ...waiting.map((incident) => devIncidentWriteUpCard(incident, data, reload))) : null,
           done.length > 0 ? group(t("devIncidentsDoneTitle"), null, h("div", { class: "card dev-incident-done" }, done.map((incident) => devIncidentPast(incident, data, reload)))) : null,
         ].filter(Boolean),
       );
@@ -2118,19 +2143,19 @@ async function devIncidentSend(button, reload, work) {
 }
 
 // Two boxes are enough to report one: what it is and what's happening. The
-// stage, the cause and an earlier start time are under "More options".
+// stage, the cause, what was done and an earlier start time are under "More options".
 function devIncidentReport(data, reload) {
   const title = h("input", { type: "text", maxLength: data.max.title, placeholder: t("devIncidentTitlePlaceholder") });
   const note = incidentNoteBox(data.max.text, "investigating");
   const stage = incidentStagePicker("investigating", note.follow);
-  const cause = h("textarea", { rows: 2, maxLength: data.max.text, placeholder: t("devIncidentCausePlaceholder") });
+  const { cause, fix, causeField, fixField } = incidentWriteUp(null, data.max.text);
   const started = h("input", { type: "datetime-local" });
   const send = h("button", { type: "button", class: "primary" }, icon("plus", "icon small"), t("devIncidentReport"));
   send.addEventListener("click", () =>
     devIncidentSend(send, reload, () =>
       api("/api/dev/incidents", {
         method: "POST",
-        body: { title: title.value, status: stage.value, note: note.box.value, cause: cause.value || undefined, startedAt: fromLocalInput(started.value) },
+        body: { title: title.value, status: stage.value, note: note.box.value, cause: cause.value || undefined, fix: fix.value || undefined, startedAt: fromLocalInput(started.value) },
       }),
     ),
   );
@@ -2149,22 +2174,24 @@ function devIncidentReport(data, reload) {
         { class: "dev-incident-fields" },
         h("div", { class: "field" }, h("span", { class: "field-label" }, t("devIncidentStage")), stage.box),
         devField(t("devIncidentStarted"), started, t("devIncidentStartedHelp")),
-        devField(t("devIncidentCause"), cause, t("devIncidentCauseHelp")),
+        causeField,
+        fixField,
       ),
     ),
     h("div", { class: "toolbar" }, send),
   );
 }
 
-// Folded under every incident: its title, start and cause, and each update's words and time.
+// Folded under every incident: its title, start, cause and what was done, and
+// each update's words and time.
 function devIncidentEditor(incident, data, reload) {
   const path = `/api/dev/incidents/${incident.id}`;
   const title = h("input", { type: "text", maxLength: data.max.title, value: incident.title ?? "", placeholder: t("incidentAutoTitle") });
-  const cause = h("textarea", { rows: 3, maxLength: data.max.text, placeholder: t("devIncidentCausePlaceholder") }, incident.cause ?? "");
+  const { cause, fix, causeField, fixField } = incidentWriteUp(incident, data.max.text);
   const started = h("input", { type: "datetime-local", value: toLocalInput(incident.startedAt) });
   const save = h("button", { type: "button", class: "small" }, t("save"));
   save.addEventListener("click", () =>
-    devIncidentSend(save, reload, () => api(path, { method: "PATCH", body: { title: title.value, cause: cause.value, startedAt: changedTime(started, incident.startedAt) } })),
+    devIncidentSend(save, reload, () => api(path, { method: "PATCH", body: { title: title.value, cause: cause.value, fix: fix.value, startedAt: changedTime(started, incident.startedAt) } })),
   );
   const remove = h("button", { type: "button", class: "ghost small danger" }, t("devIncidentDelete"));
   remove.addEventListener("click", () => {
@@ -2196,7 +2223,7 @@ function devIncidentEditor(incident, data, reload) {
       "details",
       { class: "dev-fold" },
       h("summary", {}, t("devIncidentEditDetails")),
-      h("div", { class: "dev-incident-fields" }, devField(t("devIncidentTitle"), title), devField(t("devIncidentStarted"), started), devField(t("devIncidentCause"), cause, t("devIncidentCauseHelp"))),
+      h("div", { class: "dev-incident-fields" }, devField(t("devIncidentTitle"), title), devField(t("devIncidentStarted"), started), causeField, fixField),
       h("div", { class: "toolbar" }, save, remove),
     ),
     h("details", { class: "dev-fold" }, h("summary", {}, t("devIncidentEditUpdates", { count: formatNumber(incident.updates.length) })), h("ol", { class: "dev-incident-updates" }, updates)),
@@ -2210,7 +2237,7 @@ const devIncidentHead = (incident) =>
     h("h3", {}, incidentTitle(incident)),
     incidentBadge(incident.status),
     incident.auto ? h("span", { class: "badge" }, t("devIncidentAutomatic")) : null,
-    incident.needsCause ? h("span", { class: "badge badge-red" }, t("devIncidentNeedsCause")) : null,
+    incident.needsWriteUp ? h("span", { class: "badge badge-red" }, t("devIncidentNeedsWriteUp")) : null,
   );
 
 // An open incident: where it stands, what was last said, and the next update ready to post.
@@ -2220,20 +2247,26 @@ function devIncidentOpenCard(incident, data, reload) {
   // The next update: the stage after this one.
   const nextStage = INCIDENT_STAGES[Math.min(INCIDENT_STAGES.indexOf(incident.status) + 1, INCIDENT_STAGES.length - 1)];
   const note = incidentNoteBox(data.max.text, nextStage);
-  const cause = h("textarea", { rows: 2, maxLength: data.max.text, placeholder: t("devIncidentCausePlaceholder") }, incident.cause ?? "");
-  // Resolving needs the cause, so its box appears with that stage (and stays if one is already written).
-  const causeField = devField(t("devIncidentCause"), cause, t("devIncidentCauseHelp"));
-  const showCause = (stage) => (causeField.hidden = stage !== "resolved" && !incident.cause);
-  const stage = incidentStagePicker(nextStage, (picked) => {
+  const { cause, fix, causeField, fixField } = incidentWriteUp(incident, data.max.text);
+  const fixingHelp = h("p", { class: "help" }, t("devIncidentFixingHelp"));
+  // Each box appears with the stage it belongs to: the cause once it is found,
+  // what was done once the problem is gone. One already written stays.
+  const follow = (picked) => {
     note.follow(picked);
-    showCause(picked);
-  });
-  showCause(nextStage);
+    fixingHelp.hidden = picked !== "fixing";
+    causeField.hidden = picked === "investigating" && !incident.cause;
+    fixField.hidden = !["monitoring", "resolved"].includes(picked) && !incident.fix;
+  };
+  const stage = incidentStagePicker(nextStage, follow);
+  follow(nextStage);
   const when = h("input", { type: "datetime-local", "aria-label": t("devIncidentTime") });
   const post = h("button", { type: "button", class: "primary" }, icon("send", "icon small"), t("devIncidentPost"));
   post.addEventListener("click", () =>
     devIncidentSend(post, reload, () =>
-      api(`${path}/updates`, { method: "POST", body: { status: stage.value, note: note.box.value, cause: cause.value.trim() || undefined, at: fromLocalInput(when.value) } }),
+      api(`${path}/updates`, {
+        method: "POST",
+        body: { status: stage.value, note: note.box.value, cause: cause.value.trim() || undefined, fix: fix.value.trim() || undefined, at: fromLocalInput(when.value) },
+      }),
     ),
   );
 
@@ -2250,36 +2283,40 @@ function devIncidentOpenCard(incident, data, reload) {
       h("strong", {}, t("devIncidentPostTitle")),
       stage.box,
       note.box,
+      fixingHelp,
       causeField,
+      fixField,
       h("div", { class: "toolbar" }, post, h("label", { class: "dev-incident-when" }, h("span", { class: "muted" }, t("devIncidentTimeOptional")), when)),
     ),
     ...devIncidentEditor(incident, data, reload),
   );
 }
 
-// Resolved, but nobody has said why yet: one box and one button.
-function devIncidentCauseCard(incident, data, reload) {
-  const cause = h("textarea", { rows: 2, maxLength: data.max.text, placeholder: t("devIncidentCausePlaceholder"), "aria-label": t("devIncidentCause") });
-  const save = h("button", { type: "button", class: "primary small" }, t("devIncidentSaveCause"));
-  save.addEventListener("click", () => devIncidentSend(save, reload, () => api(`/api/dev/incidents/${incident.id}`, { method: "PATCH", body: { cause: cause.value } })));
+// Resolved, but it doesn't say yet why it happened or what was done: two boxes and one button.
+function devIncidentWriteUpCard(incident, data, reload) {
+  const { cause, fix, causeField, fixField } = incidentWriteUp(incident, data.max.text);
+  const save = h("button", { type: "button", class: "primary small" }, t("devIncidentSaveWriteUp"));
+  save.addEventListener("click", () =>
+    devIncidentSend(save, reload, () => api(`/api/dev/incidents/${incident.id}`, { method: "PATCH", body: { cause: cause.value.trim() || undefined, fix: fix.value.trim() || undefined } })),
+  );
   return h(
     "section",
     { class: "card dev-incident tone-red" },
     devIncidentHead(incident),
     h("p", { class: "muted incident-when" }, incidentWhen(incident)),
-    cause,
+    h("div", { class: "dev-incident-write-up" }, causeField, fixField),
     h("div", { class: "toolbar" }, save),
     ...devIncidentEditor(incident, data, reload),
   );
 }
 
-// Over and explained: one line, which unfolds to the cause and the editing.
+// Over and explained: one line, which unfolds to what the status page says and the editing.
 function devIncidentPast(incident, data, reload) {
   return h(
     "details",
     { class: "incident-past" },
     h("summary", {}, h("strong", {}, incidentTitle(incident)), h("span", { class: "muted" }, incidentWhen(incident)), incidentBadge(incident.status)),
-    h("div", { class: "incident-cause" }, h("strong", {}, t("incidentCauseTitle")), h("p", {}, incident.cause)),
+    incidentAnswerBoxes(incident),
     ...devIncidentEditor(incident, data, reload),
   );
 }

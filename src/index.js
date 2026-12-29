@@ -1,7 +1,6 @@
 // Starts the bot. Slash commands are registered separately with `npm run register`.
 
 import { replyText } from "./messages/replies.js";
-import { readFileSync } from "node:fs";
 import { forgetPanelsIn } from "./tickets/panels.js";
 import { ReportStore } from "./moderation/reports.js";
 import { AltHints } from "./moderation/altHints.js";
@@ -52,7 +51,8 @@ import { FeedStore } from "./feeds/feedStore.js";
 import { createFeedPoller } from "./feeds/feedPoller.js";
 import { createLiveApis, liveSecrets } from "./feeds/liveApis.js";
 import { createLivePoller } from "./feeds/livePoller.js";
-import { BotStatsStore, HEARTBEAT_MS, OFFLINE_AFTER_MS } from "./stats/botStats.js";
+import { BotStatsStore, HEARTBEAT_MS } from "./stats/botStats.js";
+import { createHeartbeat } from "./stats/heartbeat.js";
 import { IncidentStore } from "./stats/incidents.js";
 import { commandUsageName, CommandUsageStore } from "./stats/commandUsage.js";
 import { isSetupCommand, ServerGrowthStore } from "./stats/serverGrowth.js";
@@ -150,8 +150,9 @@ import { CUSTOM_BOT_HEARTBEAT_MS, CustomBotStore } from "./customBots/customBotS
 import { parseVaultKey } from "./customBots/vault.js";
 import { logger, onProblem, redact, registerSecret } from "./utils/logger.js";
 import { createErrorAlerts, createErrorTracker, errorWebhookUrl, ErrorGroupStore } from "./logs/errorGroups.js";
-import { BotHealthStore, createProblemCounter, GUILD_SYNC_MS, guildRow, healthReport } from "./stats/botHealth.js";
+import { BotHealthStore, createProblemCounter, GUILD_SYNC_MS, guildRow } from "./stats/botHealth.js";
 import { isRenameLimited } from "./utils/rateLimits.js";
+import { RABBLE_VERSION } from "./utils/version.js";
 import { withoutChannel } from "./logs/logRoutes.js";
 
 // Log unexpected errors instead of letting them silently kill the bot.
@@ -161,8 +162,6 @@ process.on("unhandledRejection", (error) => {
 // What to finish before a crash ends the process (main() sets it): saving the
 // error counts and telling the developers. Never longer than CRASH_GRACE_MS.
 let beforeCrash = null;
-// Shown in the rotating status.
-const BOT_VERSION = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
 const CRASH_GRACE_MS = 3000;
 // How long a normal shutdown may take before the process ends anyway.
 const SHUTDOWN_GRACE_MS = 8000;
@@ -347,7 +346,8 @@ async function start() {
     errorTracker.flush();
     await errorAlerts?.send(`The ${isCustom ? "custom bot" : "bot"} crashed and is restarting: ${redact(String(error?.message ?? error)).slice(0, 300)}`);
   };
-  const processStartedAt = Date.now();
+  // Its health report, its heartbeat and the incident of an outage, in that order (stats/heartbeat.js).
+  const pulse = createHeartbeat({ botStats, botHealth, incidents, problems, startedAt: Date.now(), safely: countSafely });
   const syncGuildList = (readyClient) =>
     countSafely("server list", () => botHealth.syncGuilds([...readyClient.guilds.cache.values()].map(guildRow)));
   let guildListSync;
@@ -362,12 +362,7 @@ async function start() {
     );
   const heartbeat = isCustom
     ? setInterval(reportCustom, CUSTOM_BOT_HEARTBEAT_MS)
-    : setInterval(() => {
-        countSafely("heartbeat", () => botStats.heartbeat(Date.now(), client?.ws.ping));
-        // Moves an outage's incident on: back online, then resolved once it has stayed up.
-        countSafely("incidents", () => client?.isReady?.() && incidents.watch({ online: true }));
-        countSafely("health report", () => botHealth.writeHealth(healthReport({ client, problems, startedAt: processStartedAt })));
-      }, HEARTBEAT_MS);
+    : setInterval(() => pulse.beat(client), HEARTBEAT_MS);
   heartbeat.unref();
   // Join-to-create voice channels (/voice).
   const tempVoiceChannels = new TempVoiceStore(db);
@@ -884,19 +879,8 @@ async function start() {
       }, 3_000);
       raidSweep.unref();
       if (!isCustom) {
-        // Starting after a long silence was an outage: it gets an incident even
-        // if the dashboard was down too and nothing noticed at the time.
-        countSafely("incidents", () => {
-          const last = botStats.lastHeartbeat();
-          const now = Date.now();
-          if (last !== undefined && now - last > OFFLINE_AFTER_MS) {
-            incidents.watch({ online: false, lastHeartbeat: last, now });
-          }
-          incidents.watch({ online: true, now });
-        });
-        countSafely("start time", () => botStats.started());
+        pulse.connected(readyClient);
         syncGuildList(readyClient);
-        countSafely("health report", () => botHealth.writeHealth(healthReport({ client: readyClient, problems, startedAt: processStartedAt })));
         clearInterval(guildListSync);
         // Member counts change all the time; the list is rewritten every few minutes.
         guildListSync = setInterval(() => syncGuildList(readyClient), GUILD_SYNC_MS);
@@ -923,7 +907,7 @@ async function start() {
                 ping: readyClient.ws.ping,
                 musicPlayers: music.count,
                 upSince: totals.upSince,
-                version: BOT_VERSION,
+                version: RABBLE_VERSION,
                 site: config.dashboardUrl ? new URL(config.dashboardUrl).host : null,
               };
             },
