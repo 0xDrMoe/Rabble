@@ -803,10 +803,8 @@ const DEV_TABS = [
 const DEV_REFRESH_MS = 60_000;
 // Servers shown at first, and added by each "Show more".
 const DEV_SERVERS_PAGE = 60;
-// The most servers whose owners are asked for at once (developer.js
-// OWNERS_PER_REQUEST), and how long the list must hold still first.
+// The most servers whose owners are asked for at once (developer.js OWNERS_PER_REQUEST).
 const DEV_OWNERS_BATCH = 20;
-const DEV_OWNERS_WAIT_MS = 200;
 
 const formatBytes = (bytes) =>
   new Intl.NumberFormat(state.language, { style: "unit", unit: "megabyte", unitDisplay: "short", maximumFractionDigits: 0 }).format(bytes / (1024 * 1024));
@@ -1623,44 +1621,27 @@ export async function showDevServers() {
       { "aria-label": t("devSortBy"), onchange: (event) => ((sort = event.currentTarget.value), draw()) },
       Object.keys(DEV_SORTS).map((key) => h("option", { value: key, selected: key === sort }, t(`devSort_${key}`))),
     );
-    // Owners' names are looked up for the servers on the screen, once a visit:
-    // each costs a request to Discord. Not for the ones that only scroll by.
-    const onScreen = new Set();
-    let asking = false;
-    let timer;
-    const askSoon = () => {
-      clearTimeout(timer);
-      timer = setTimeout(askOwners, DEV_OWNERS_WAIT_MS);
-    };
-    const askOwners = async () => {
-      const guilds = data.guilds.filter((guild) => guild.owner?.due && onScreen.has(guild.id)).slice(0, DEV_OWNERS_BATCH);
-      if (asking || guilds.length === 0) {
-        return;
-      }
-      asking = true;
-      const { owners } = await api(`/api/dev/owners?ids=${guilds.map((guild) => guild.id).join(",")}`).catch(() => ({ owners: {} }));
-      asking = false;
-      for (const guild of guilds) {
+    const nameOwner = fillOnScreen(DEV_OWNERS_BATCH, async (asked) => {
+      const { owners } = await api(`/api/dev/owners?ids=${asked.map(([, guild]) => guild.id).join(",")}`).catch(() => ({ owners: {} }));
+      for (const [row, guild] of asked) {
         guild.owner = { ...guild.owner, ...owners[guild.id], due: false };
-        rows.get(guild.id).querySelector(".dev-owner").replaceWith(devOwner(guild.owner));
+        row.querySelector(".dev-owner").replaceWith(devOwner(guild.owner));
       }
       // A search by owner may find these servers now.
       if (search.value) {
         draw();
       }
-      askSoon();
-    };
-    const watcher = new IntersectionObserver((entries) => {
-      entries.forEach(({ target, isIntersecting }) => onScreen[isIntersecting ? "add" : "delete"](target.dataset.guild));
-      askSoon();
     });
     // A server's row is made once and kept, so what is open in it (an invite,
     // the plan form) stays through a search or another order.
     const rows = new Map();
     const rowOf = (guild) => {
       if (!rows.has(guild.id)) {
-        rows.set(guild.id, devServerRow(guild));
-        watcher.observe(rows.get(guild.id));
+        const row = devServerRow(guild);
+        rows.set(guild.id, row);
+        if (guild.owner?.due) {
+          nameOwner(row, guild);
+        }
       }
       return rows.get(guild.id);
     };
@@ -1698,7 +1679,7 @@ export async function showDevServers() {
 // A server's owner: their name over their user ID. Until the name was looked up
 // there's a placeholder, or a dash if that didn't work.
 function devOwner(owner) {
-  const name = owner.name === undefined ? (owner.due ? h("span", { class: "sk", "aria-hidden": "true" }) : "–") : (owner.name ?? t("devUnknownUser"));
+  const name = owner.name === undefined ? (owner.due ? nameComing() : "–") : (owner.name ?? t("devUnknownUser"));
   return h("span", { class: "dev-owner" }, name, h("code", { class: "muted", dir: "ltr" }, owner.id));
 }
 
@@ -1758,7 +1739,7 @@ function devServerRow(guild) {
   const fact = (label, value) => h("div", { class: "dev-fact" }, h("span", { class: "dev-fact-label" }, label), h("span", { class: "dev-fact-value" }, value));
   return h(
     "article",
-    { class: "card dev-server", "data-guild": guild.id },
+    { class: "card dev-server" },
     h(
       "div",
       { class: "dev-server-head" },
@@ -12340,6 +12321,51 @@ const caseLink = (guildId, number) => `/g/${guildId}/cases?case=${number}`;
 // Accounts younger than this get a warning, like the server log's join message.
 const NEW_ACCOUNT_DAYS = 7;
 
+// Fills in what a list was shown without, for the rows on the screen: names
+// that cost a request to Discord each. Returns watch(row, item), for each row
+// that lacks something; `fill` then gets [[row, item]], up to `batch` at a
+// time and every row once. Rows that only scroll by are left out.
+function fillOnScreen(batch, fill) {
+  const items = new WeakMap();
+  const onScreen = new Set();
+  let filling = false;
+  let timer;
+  const soon = () => {
+    clearTimeout(timer);
+    timer = setTimeout(next, SCROLL_SETTLE_MS);
+  };
+  const next = async () => {
+    const rows = [...onScreen].slice(0, batch);
+    if (filling || rows.length === 0) {
+      return;
+    }
+    rows.forEach((row) => {
+      watcher.unobserve(row);
+      onScreen.delete(row);
+    });
+    filling = true;
+    try {
+      await fill(rows.map((row) => [row, items.get(row)]));
+    } finally {
+      filling = false;
+      soon();
+    }
+  };
+  const watcher = new IntersectionObserver((entries) => {
+    entries.forEach(({ target, isIntersecting }) => onScreen[isIntersecting ? "add" : "delete"](target));
+    soon();
+  });
+  return (row, item) => {
+    items.set(row, item);
+    watcher.observe(row);
+  };
+}
+// How long a list must hold still before its rows count as on the screen.
+const SCROLL_SETTLE_MS = 200;
+
+// Stands in for a name that is being looked up.
+const nameComing = () => h("span", { class: "sk sk-name", "aria-hidden": "true" });
+
 // Someone's avatar, or their initials when they have none.
 function personAvatar(user, size = "md") {
   const url = user.avatar ? `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png?size=128` : null;
@@ -12399,6 +12425,8 @@ function formatVoiceTime(ms) {
   return parts.map(([amount, unit]) => `${formatNumber(amount)}${unit}`).join(" ") || "0m";
 }
 const MEMBER_PAGE_SIZES = [25, 50, 100];
+// How many people who left are looked up at once (app.js LEFT_NAMES_PER_REQUEST).
+const LEFT_NAMES_BATCH = 5;
 const MEMBER_FLAG_TONES = { cases: "pink", warnings: "amber", timedout: "red", newaccount: "cyan", boosting: "purple", pending: "blue", noroles: "green" };
 
 // The list options in the address, without the defaults, so links stay short.
@@ -12667,10 +12695,21 @@ export async function showMembers(guildId) {
     ];
     list.classList.toggle("left", left);
     list.classList.toggle("voice", voiceOn);
-    list.replaceChildren(
-      h("div", { class: "member-row member-head" }, columns.map(sortHeading)),
-      h("ul", { class: "member-rows" }, page.entries.map((entry) => h("li", {}, memberRow(guildId, entry, left, voiceOn)))),
-    );
+    const unnamed = new Set(page.unnamed);
+    const nameLater = fillOnScreen(LEFT_NAMES_BATCH, async (asked) => {
+      const { people } = await api(`/api/guilds/${guildId}/left?ids=${asked.map(([, entry]) => entry.id).join(",")}`).catch(() => ({ people: {} }));
+      for (const [row, entry] of asked) {
+        row.querySelector(".member-who").replaceWith(memberWho({ ...entry, ...people[entry.id] }));
+      }
+    });
+    const rows = page.entries.map((entry) => {
+      const row = memberRow(guildId, entry, { left, voiceOn, coming: unnamed.has(entry.id) });
+      if (unnamed.has(entry.id)) {
+        nameLater(row, entry);
+      }
+      return h("li", {}, row);
+    });
+    list.replaceChildren(h("div", { class: "member-row member-head" }, columns.map(sortHeading)), h("ul", { class: "member-rows" }, rows));
   }
 
   function renderPager(page) {
@@ -12875,8 +12914,8 @@ export async function showVoiceTime(guildId) {
   );
 }
 
-// One person in the member list, linking to their history.
-function memberRow(guildId, entry, left, voiceOn = false) {
+// Who a row of the member list is about. `coming`: their name is being looked up.
+function memberWho(entry, coming = false) {
   const name = entry.displayName ?? entry.username ?? entry.id;
   const badges = [
     entry.bot ? h("span", { class: "badge badge-accent" }, t("memberBot")) : null,
@@ -12885,6 +12924,21 @@ function memberRow(guildId, entry, left, voiceOn = false) {
     entry.pending ? h("span", { class: "badge badge-cyan" }, t("memberPending")) : null,
     Date.now() - entry.createdAt < NEW_ACCOUNT_DAYS * DAY_MS ? h("span", { class: "badge badge-amber" }, t("memberNewAccount")) : null,
   ].filter(Boolean);
+  return h(
+    "span",
+    { class: "member-who" },
+    coming ? h("span", { class: "member-avatar md sk", "aria-hidden": "true" }) : personAvatar({ ...entry, displayName: name }),
+    h(
+      "span",
+      { class: "member-names" },
+      h("span", { class: "member-name-line" }, coming ? nameComing() : h("strong", {}, name), badges),
+      h("span", { class: "muted" }, entry.username ? `@${entry.username}` : entry.id),
+    ),
+  );
+}
+
+// One person in the member list, linking to their history.
+function memberRow(guildId, entry, { left, voiceOn, coming }) {
   const when = (ms, label) =>
     h(
       "span",
@@ -12921,17 +12975,7 @@ function memberRow(guildId, entry, left, voiceOn = false) {
   return h(
     "a",
     { class: "member-row", href: memberLink(guildId, entry.id) },
-    h(
-      "span",
-      { class: "member-who" },
-      personAvatar({ ...entry, displayName: name }),
-      h(
-        "span",
-        { class: "member-names" },
-        h("span", { class: "member-name-line" }, h("strong", {}, name), badges),
-        h("span", { class: "muted" }, entry.username ? `@${entry.username}` : entry.id),
-      ),
-    ),
+    memberWho(entry, coming),
     left ? when(entry.leftAt, t("memberColLeft")) : when(entry.joinedAt, t("memberColJoined")),
     when(entry.createdAt, t("memberColAccount")),
     roles,

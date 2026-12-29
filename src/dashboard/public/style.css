@@ -963,6 +963,13 @@ form.settings > * + * {
   margin-bottom: 10px;
 }
 
+/* A name being looked up, as tall as the line it stands for. */
+.sk-name {
+  width: 7em;
+  height: calc(1lh - 8px);
+  margin-block: 4px;
+}
+
 .sk-card {
   height: 180px;
   border-radius: var(--radius);
@@ -1988,16 +1995,10 @@ a.stat:hover {
   font-size: 0.75rem;
 }
 
-/* The name over the user ID. Its placeholder is as tall as the line it stands for. */
+/* The name over the user ID. */
 .dev-owner {
   display: grid;
   justify-items: start;
-}
-
-.dev-owner .sk {
-  width: 7em;
-  height: calc(1lh - 8px);
-  margin-block: 4px;
 }
 
 .dev-nameless {

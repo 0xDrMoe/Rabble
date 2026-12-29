@@ -1,5 +1,6 @@
 import { transcriptKey } from "../src/transcripts/linkPreview.js";
 import { ChannelType } from "discord.js";
+import { readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,6 +16,7 @@ import { LevelStore } from "../src/leveling/levelStore.js";
 import { TicketStore } from "../src/tickets/ticketStore.js";
 import { BotStatsStore } from "../src/stats/botStats.js";
 import { CommandUsageStore } from "../src/stats/commandUsage.js";
+import { LEFT_NAME_KEEP_MS, LeftNameStore } from "../src/members/leftNameStore.js";
 import { MemberEvent, MemberEventStore } from "../src/members/memberEventStore.js";
 import { SavedRoles, SavedRoleStore } from "../src/members/savedRoleStore.js";
 import { CaseAction, CaseStore } from "../src/moderation/caseStore.js";
@@ -1170,7 +1172,7 @@ describe("dashboard", () => {
     expect((await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/voice-time?page=99`, cookies })).json().page).toBe(1);
     expect((await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/voice-time` })).statusCode).toBe(401);
 
-    discord.user.mockResolvedValue({ id: GONE_ID, username: "gone", global_name: "Gone", avatar: null });
+    new LeftNameStore(db).save({ id: GONE_ID, username: "gone", global_name: "Gone", avatar: null });
     const left = (await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/member-list?show=left`, cookies })).json();
     expect(left.entries).toEqual([
       { id: GONE_ID, username: "gone", displayName: "Gone", avatar: null, bot: false, createdAt: idCreatedAt(GONE_ID), leftAt: 5000, cases: 0, warns: 0, voiceMs: 0 },
@@ -1180,6 +1182,70 @@ describe("dashboard", () => {
     discord.memberList.mockRejectedValue(Object.assign(new Error("Missing Access"), { status: 403 }));
     const blocked = (await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/member-list`, cookies })).json();
     expect(blocked).toMatchObject({ available: false, total: 0, entries: [] });
+  });
+
+  describe("names of people who left", () => {
+    const GONE_ID = "300000000000000013";
+    const BACK_ID = "300000000000000014";
+    const ELSEWHERE_ID = "300000000000000015";
+    const gone = { username: "gone", displayName: "Gone", avatar: "a1", bot: false };
+    let cookies;
+
+    const list = async () => (await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/member-list?show=left`, cookies })).json();
+    const ask = (ids) => app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/left?ids=${ids}`, cookies });
+    const lookUp = async (...ids) => (await ask(ids.join(","))).json().people;
+
+    beforeEach(async () => {
+      const events = new MemberEventStore(db);
+      events.record(GUILD_ID, GONE_ID, MemberEvent.LEAVE, 5000);
+      events.record(GUILD_ID, BACK_ID, MemberEvent.LEAVE, 5000);
+      events.record(GUILD_ID, BACK_ID, MemberEvent.JOIN, 6000);
+      events.record(OTHER_GUILD_ID, ELSEWHERE_ID, MemberEvent.LEAVE, 5000);
+      discord.user.mockImplementation(async (id) => ({ id, username: "gone", global_name: "Gone", avatar: "a1" }));
+      cookies = await login();
+    });
+
+    it("lists them without asking Discord for a single name", async () => {
+      expect(await list()).toMatchObject({ unnamed: [GONE_ID], entries: [{ id: GONE_ID, username: null, displayName: null, avatar: null, bot: false }] });
+      expect(discord.user).not.toHaveBeenCalled();
+    });
+
+    it("looks someone up once and keeps the name for a week, also when the dashboard restarts", async () => {
+      expect(await lookUp(GONE_ID)).toEqual({ [GONE_ID]: gone });
+      await app.close();
+      app = await buildDashboard({ config, db, discord, guildSettings, store, logger: fakeLogger() });
+      expect(await list()).toMatchObject({ unnamed: [], entries: [{ id: GONE_ID, ...gone }] });
+      expect(await lookUp(GONE_ID)).toEqual({ [GONE_ID]: gone });
+      expect(discord.user).toHaveBeenCalledTimes(1);
+
+      new LeftNameStore(db).save({ id: GONE_ID, username: "old", avatar: null }, Date.now() - LEFT_NAME_KEEP_MS);
+      expect((await list()).unnamed).toEqual([GONE_ID]);
+      expect(await lookUp(GONE_ID)).toEqual({ [GONE_ID]: gone });
+      expect(discord.user).toHaveBeenCalledTimes(2);
+    });
+
+    it("leaves out who Discord didn't name, and asks again the next time", async () => {
+      discord.user.mockResolvedValueOnce(null).mockRejectedValueOnce(new DiscordApiError(500, "Internal Server Error"));
+      expect(await lookUp(GONE_ID)).toEqual({});
+      expect(await lookUp(GONE_ID)).toEqual({});
+      expect(await lookUp(GONE_ID)).toEqual({ [GONE_ID]: gone });
+    });
+
+    it("only looks up people who left this server", async () => {
+      expect(await lookUp(BACK_ID, ELSEWHERE_ID, USER_ID)).toEqual({});
+      expect(discord.user).not.toHaveBeenCalled();
+    });
+
+    it("takes as many people at a time as the page asks for, and only user IDs", async () => {
+      const batch = Number(readFileSync(new URL("../src/dashboard/public/dashboard.js", import.meta.url), "utf8").match(/const LEFT_NAMES_BATCH = (\d+);/)[1]);
+      expect((await ask(Array(batch).fill(GONE_ID).join(","))).statusCode).toBe(200);
+      for (const ids of [Array(batch + 1).fill(GONE_ID).join(","), "", "nope", `${GONE_ID},`]) {
+        expect((await ask(ids)).statusCode, ids).toBe(400);
+      }
+      expect((await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/left`, cookies })).statusCode).toBe(400);
+      expect((await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/left?ids=${GONE_ID}` })).statusCode).toBe(401);
+      expect((await app.inject({ method: "GET", url: `/api/guilds/${OTHER_GUILD_ID}/left?ids=${ELSEWHERE_ID}`, cookies })).statusCode).toBe(403);
+    });
   });
 
   it("shows a member's history: cases, roles, joins and leaves", async () => {

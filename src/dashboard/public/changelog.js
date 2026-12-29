@@ -17,11 +17,24 @@
 
 export const CHANGELOG = [
   {
-    version: "3.94.5",
+    version: "3.94.6",
     date: "2026-12-29",
     changes: [
       { title: "Changed", items: ["The feature pages and the Guide now mark the extras that come with Pro."] },
       { title: "Fixed", items: ["Fixed an issue with how the free plan was described on the site and in Discord."] },
+    ],
+  },
+  {
+    version: "3.94.5",
+    date: "2026-12-29",
+    changes: [
+      {
+        title: "Changed",
+        items: [
+          "Members page: the list of people who left now opens right away.",
+          "The Privacy Policy now covers the names of people who left a server. They are kept for 7 days.",
+        ],
+      },
     ],
   },
   {

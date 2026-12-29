@@ -1810,6 +1810,17 @@ const MIGRATIONS = [
   );
   CREATE INDEX IF NOT EXISTS feature_use_by_day ON feature_use (feature, day);
   `,
+  // 108: the names of people who left a server, kept for a week (members/leftNameStore.js).
+  `
+  CREATE TABLE IF NOT EXISTS left_names (
+    user_id TEXT PRIMARY KEY,
+    username TEXT NOT NULL,
+    display_name TEXT NOT NULL,
+    avatar TEXT,
+    bot INTEGER NOT NULL,
+    saved_at INTEGER NOT NULL
+  );
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

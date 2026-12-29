@@ -112,6 +112,7 @@ import { createDehoist } from "./moderation/dehoist.js";
 import { createLinkPreviews } from "./community/linkPreviews.js";
 import { createMentionHelp } from "./community/mentionHelp.js";
 import { SentMessageStore } from "./messages/sentMessageStore.js";
+import { LeftNameStore } from "./members/leftNameStore.js";
 import { MemberEvent, MemberEventStore } from "./members/memberEventStore.js";
 import { CaseStore } from "./moderation/caseStore.js";
 import { createExternalActionRecorder } from "./moderation/externalActions.js";
@@ -304,6 +305,7 @@ async function start() {
   const birthdayStore = new BirthdayStore(db);
   // When members joined and left, for the dashboard's member history.
   const memberEvents = new MemberEventStore(db);
+  const leftNames = new LeftNameStore(db);
   // Support tickets opened from the /tickets panel.
   const tickets = new TicketStore(db);
   // Members' XP for leveling (/rank, /levels).
@@ -398,6 +400,7 @@ async function start() {
     countSafely("problems cleanup", () => botProblems.prune());
     countSafely("error groups cleanup", () => errorGroups.prune());
     countSafely("old applications cleanup", () => applicationStore.prune());
+    countSafely("names of people who left cleanup", () => leftNames.prune());
   }, 6 * 60 * 60 * 1000);
   dbHousekeeping.unref();
   // A copy of data/bot.db every day, kept 14 days (storage/backups.js).
@@ -1033,7 +1036,10 @@ async function start() {
     );
     client.on(
       Events.GuildMemberRemove,
-      safely("remembering a leave", (member) => memberEvents.record(member.guild.id, member.id, MemberEvent.LEAVE)),
+      safely("remembering a leave", (member) => {
+        memberEvents.record(member.guild.id, member.id, MemberEvent.LEAVE);
+        leftNames.save(member.user);
+      }),
     );
     client.on(Events.GuildCreate, safely("being added to a server", (guild) => guildJoin.guildJoined(guild)));
     // The developer-only commands follow the developers (commands/developerCommands.js).
