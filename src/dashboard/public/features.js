@@ -13,14 +13,17 @@
 //   title        the page's heading and search result title
 //   description  one or two sentences, at most 160 characters
 //   intro        what it is, in a sentence or two
-//   points       [[title, text]]: what you get
+//   points       [[title, text]]: what you get. [title, text, "pro"] is one that
+//                comes with Pro: the page marks it, so give a Pro extra a point
+//                of its own (proFeatures.js has the list)
 //   steps        how to set it up
 //   faq          [[question, answer]]
 //   guide        [[topic id, title]]: Guide topics with the details (tests
 //                check each is a real topic with that title)
 //
 // Never name other bots here. Keep every claim true to what the bot does
-// today: tests/featurePages.test.js checks the shape, not the facts.
+// today: tests/featurePages.test.js checks the shape and that Pro extras are
+// marked, not the other facts.
 
 export const FEATURE_PAGES = [
   {
@@ -82,14 +85,15 @@ export const FEATURE_PAGES = [
     tone: "cyan",
     name: "Tickets",
     title: "Discord ticket bot with forms and transcripts",
-    description: "Members press a button and get a private ticket with your staff. Ticket types, forms, staff roles per type, transcripts and staff statistics.",
+    description: "Members press a button and get a private ticket with your staff. Ticket types, forms, staff roles per type, transcripts and member ratings.",
     intro: "A ticket panel gives members a private place to ask for help, report someone or apply for something, and gives staff the context up front.",
     points: [
       ["Panels with ticket types", "Several panels per server, each with its own types shown as buttons or one dropdown. Every type can have its own staff roles and who may open it."],
       ["Forms before the ticket opens", "Up to five questions per type: one line, a paragraph, or a pick-one list. The answers are the ticket's first message."],
       ["Threads or channels", "Open tickets as private threads, or as channels in a category you choose, per panel."],
       ["Transcripts", "When a ticket closes, the conversation is kept as a transcript page your staff can open from the ticket log."],
-      ["Know how support is going", "Members can rate a closed ticket, and the Staff statistics page shows who claimed and closed what."],
+      ["Know how support is going", "Members can rate the help they got, and the Tickets page shows how many tickets were opened and closed and how fast staff answered."],
+      ["Staff statistics", "A page that shows who claimed and closed what, how long tickets waited, and the ratings each person got.", "pro"],
     ],
     steps: ["Open the Tickets page and start the panel setup.", "Add your ticket types and the questions each one asks.", "Post the panel in a channel. Members press the button to open a ticket."],
     faq: [
@@ -113,7 +117,7 @@ export const FEATURE_PAGES = [
       ["XP your way", "Set how much XP a message earns, turn voice XP on or off, give boosts to roles, and leave channels or roles out."],
       ["Reward roles", "Give a role at the levels you choose, and decide whether earlier rewards stay or are replaced."],
       ["Rank cards and leaderboards", "`/rank` shows a member's card. `/leaderboard` and the dashboard show the week, the month and all time."],
-      ["Your own curve", "Use the standard curve or write your own formula, with a graph that shows how long each level takes."],
+      ["Your own curve", "Swap the standard curve for another one or for your own formula, with a graph that shows how long each level takes.", "pro"],
       ["Level-up messages", "Post them in the chat, in one channel, by DM or nowhere, with your own wording."],
     ],
     steps: ["Open the Leveling page and switch it on.", "Choose where level-up messages go and add reward roles.", "Members start earning XP right away. Check `/leaderboard` after a day."],
@@ -292,7 +296,7 @@ export const FEATURE_PAGES = [
       ["Video and streams", "New YouTube videos, Shorts and live streams, and Twitch and Kick channels going live."],
       ["Social and news", "Bluesky and Mastodon posts, subreddit posts, GitHub releases, and any blog or news site with an RSS feed."],
       ["Your message, your pings", "Write the announcement for each feed and choose up to ten roles to mention."],
-      ["Form responses", "Post every Google Form response in a channel: staff applications, reports or sign-ups."],
+      ["Form responses", "Post every Google Form response in a channel: staff applications, reports or sign-ups.", "pro"],
     ],
     steps: ["Open the Feeds page and add a feed with its address.", "Pick the channel and the roles to ping.", "Rabble posts the next new item. Use the test button to see how it looks."],
     faq: [
@@ -310,19 +314,19 @@ export const FEATURE_PAGES = [
     tone: "green",
     name: "Music",
     title: "Discord music bot with queue, playlists and radio",
-    description: "Play songs, playlists and internet radio in voice, with search, a shared queue, DJ controls, effects, lyrics and saved playlists.",
+    description: "Play songs, playlists and internet radio in voice, with search, a shared queue, DJ controls and saved playlists. Pro adds effects and lyrics.",
     intro: "Music for a voice channel, with a queue everyone shares and controls the server decides who may use.",
     points: [
       ["Search and play", "`/play` a song or a link, or `/search` and pick from the results. Whole playlists and internet radio stations work too."],
       ["A shared queue", "See what's next, move, remove and shuffle tracks, loop a song or the queue, and vote to skip."],
       ["DJ controls", "Limit who can skip, stop and change the volume to a DJ role, or leave it open."],
-      ["Effects and lyrics", "Bass boost, nightcore and other effects, and lyrics for the current song."],
+      ["Effects and lyrics", "Bass boost, nightcore and other effects, and lyrics for the current song.", "pro"],
       ["Saved playlists", "Members keep their own playlists and queue them again any time."],
     ],
     steps: ["Join a voice channel.", "Run `/play` with a song name or a link.", "Use `/queue` to see what's next and `/music` for the controls."],
     faq: [
       ["Does it play from YouTube?", "No. Rabble plays from open music libraries and internet radio. Links from other services are matched to the same recording where one is available."],
-      ["Can it stay in the voice channel?", "Yes, with 24/7 mode switched on."],
+      ["Can it stay in the voice channel?", "Yes. You choose how long it waits when the queue is done, up to an hour. With Pro it can stay 24/7."],
     ],
     guide: [
       ["music", "Music"],
@@ -337,3 +341,6 @@ const BY_SLUG = new Map(FEATURE_PAGES.map((page) => [page.slug, page]));
 export const featurePage = (slug) => BY_SLUG.get(slug);
 
 export const featurePath = (page) => `/features/${page.slug}`;
+
+// Whether something on the page comes with Pro.
+export const hasProPoint = (page) => page.points.some(([, , plan]) => plan === "pro");

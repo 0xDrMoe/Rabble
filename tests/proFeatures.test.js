@@ -1,11 +1,15 @@
-// Features that come with Pro (public/proFeatures.js), and what servers keep
-// from before they moved there (migration 88).
-import { mkdtempSync, rmSync } from "node:fs";
+// Features that come with Pro (public/proFeatures.js), what servers keep from
+// before they moved there (migration 88), and what we say about Free.
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
+import { pageBody } from "../src/dashboard/prerender.js";
 import { checkSettingChanges, InvalidSetting } from "../src/dashboard/settingsRules.js";
+import { FEATURE_PAGES } from "../src/dashboard/public/features.js";
+import { GUIDE } from "../src/dashboard/public/guide.js";
+import { pageMeta, publicPaths, usePageContent } from "../src/dashboard/public/pageMeta.js";
 import { FEATURE_SETTINGS, PRO_FEATURES, ProFeature } from "../src/dashboard/public/proFeatures.js";
 import { hasFeature, Plan, PlanStore, usePlanStore } from "../src/plans/plans.js";
 import { closeDatabase, openDatabase } from "../src/storage/database.js";
@@ -92,5 +96,43 @@ describe("Pro features", () => {
     expect(checkSettingChanges({ music: { stay247: false } }, server(false, { stay247: true })).music?.stay247 ?? false).toBe(false);
     // Nothing is refused where no plan is known.
     expect(checkSettingChanges(turnOn, { guildId: guild(1), channels: [], roles: [] }).music.stay247).toBe(true);
+  });
+});
+
+// Free is the basics and every safety feature; the extras come with Pro. So
+// nothing people read may promise every feature for free, or say it all keeps
+// working once Pro ends. Old changelog entries stay as they were written.
+describe("what we say about Free", () => {
+  const TOO_MUCH = [
+    /\b(?:everything(?: here)?|every feature|all (?:the |our )?features) (?:is|are|stays?|remains?) (?:\w+ )?free\b/i,
+    /\ball free\b/i,
+    /\bfree\b[^.]{0,30}\bevery feature\b/i,
+    /\bevery feature (?:keeps working|still works)\b/i,
+  ];
+  const promises = (words) => TOO_MUCH.some((pattern) => pattern.test(words));
+  const strings = (value) => (typeof value === "string" ? [value] : value && typeof value === "object" ? Object.values(value).flatMap(strings) : []);
+  const english = (path) => strings(JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8")));
+
+  it("knows a promise that is too much", () => {
+    for (const words of ["Everything here is free.", "Every feature stays free.", "Feeds, music and more. All free.", "You're on Free: every feature, no ads.", "Every feature still works and nothing was deleted."]) {
+      expect(promises(words), words).toBe(true);
+    }
+    for (const words of ["The basics and every safety feature are free, with no ads.", "Everything in Free keeps working.", "Rabble is free to use."]) {
+      expect(promises(words), words).toBe(false);
+    }
+  });
+
+  it("makes no such promise on the site, in the Guide or in Discord", () => {
+    usePageContent({ guide: GUIDE });
+    const pages = publicPaths()
+      .filter((path) => path !== "/changelog")
+      .flatMap((path) => {
+        const url = new URL(path, "https://rabble.example.com");
+        const meta = pageMeta(url.pathname, url.search);
+        return [meta.title, meta.description, ...pageBody(meta, url.search).split(/<[^>]+>/)];
+      });
+    const words = [...english("../src/dashboard/public/locales/en.json"), ...english("../src/i18n/locales/en.json"), ...strings(GUIDE), ...strings(FEATURE_PAGES), ...pages];
+    expect(words.length).toBeGreaterThan(5000);
+    expect(words.filter(promises)).toEqual([]);
   });
 });

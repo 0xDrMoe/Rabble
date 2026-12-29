@@ -34,7 +34,9 @@ describe("trial reminders", () => {
     const [to, message] = send.mock.calls[0];
     expect(to).toBe(user);
     expect(message.embeds[0].data.title).toBe("Your Pro trial on Butterfly Garden ends soon");
-    expect(message.embeds[0].data.description).toContain("nothing you saved is deleted");
+    // What's kept, and what stops: the extras are Pro's, so it can't say everything goes on.
+    expect(message.embeds[0].data.description).toContain("Nothing you saved is deleted.");
+    expect(message.embeds[0].data.description).toContain("The extras that come with Pro, like 24/7 music, pause");
     expect(message.components[0].components[0].data.url).toBe(`https://rabble.example/pro?server=${GUILD}&from=discord`);
     expect(await reminders.sweep()).toBe(0);
     expect(send).toHaveBeenCalledOnce();
@@ -47,7 +49,10 @@ describe("trial reminders", () => {
     clock.now += TRIAL_DAYS * DAY + 1000;
     // The "ends soon" one was missed (the bot was off): only "ended" goes out.
     expect(await reminders.sweep()).toBe(1);
-    expect(send.mock.calls[0][1].embeds[0].data.title).toBe("Your Pro trial on Butterfly Garden has ended");
+    const { title, description } = send.mock.calls[0][1].embeds[0].data;
+    expect(title).toBe("Your Pro trial on Butterfly Garden has ended");
+    expect(description).toContain("Nothing you saved was deleted.");
+    expect(description).toContain("The extras that come with Pro, like 24/7 music, are paused.");
     expect(await reminders.sweep()).toBe(0);
     // A trial that ended long ago is marked done without a message.
     client.guilds.cache.set(OTHER, guild(OTHER, "Other"));
