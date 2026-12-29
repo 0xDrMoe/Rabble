@@ -1,3 +1,4 @@
+import os from "node:os";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BotHealthStore, createProblemCounter } from "../src/stats/botHealth.js";
 import { BotStatsStore } from "../src/stats/botStats.js";
@@ -21,15 +22,20 @@ describe("the bot's heartbeat", () => {
   // What the dashboard does every minute (dashboard/routes/incidents.js).
   const dashboardLooks = () => incidents.watch({ online: botStats.totals().online, lastHeartbeat: botStats.lastHeartbeat(), bot: botHealth.readHealth()?.report });
   const steps = (incident) => incident.updates.map((update) => update.auto);
+  // When the machine started: ten days ago, not when the one running this test did.
+  let bootedAt;
 
   beforeEach(() => {
     vi.useFakeTimers({ now: T0, toFake: ["Date"] });
+    bootedAt = T0 - 10 * 24 * 60 * MINUTE;
+    vi.spyOn(os, "uptime").mockImplementation(() => (Date.now() - bootedAt) / 1000);
     db = openDatabase();
     botStats = new BotStatsStore(db);
     botHealth = new BotHealthStore(db);
     incidents = new IncidentStore(db);
   });
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.useRealTimers();
     closeDatabase(db);
   });
@@ -45,8 +51,7 @@ describe("the bot's heartbeat", () => {
 
   it("saves which version runs and since when, with the first heartbeat", () => {
     startBot().connected(client);
-    expect(botHealth.readHealth().report).toMatchObject({ version: RABBLE_VERSION, startedAt: T0 });
-    expect(botHealth.readHealth().report.bootedAt).toBeLessThan(T0);
+    expect(botHealth.readHealth().report).toMatchObject({ version: RABBLE_VERSION, startedAt: T0, bootedAt });
     expect(botStats.lastHeartbeat()).toBe(T0);
     expect(incidents.list()).toEqual([]);
   });
@@ -61,9 +66,17 @@ describe("the bot's heartbeat", () => {
     outage(20);
     startBot().connected(client);
     const [incident] = incidents.active();
-    expect(incident).toMatchObject({ startedAt: T0 + 60 * MINUTE, status: IncidentStatus.MONITORING, observed: { restarted: true } });
+    expect(incident).toMatchObject({ startedAt: T0 + 60 * MINUTE, status: IncidentStatus.MONITORING });
+    expect(incident.observed).toEqual({ restarted: true });
     expect(incident.updates[0].facts).toMatchObject({ lastSeen: T0 + 60 * MINUTE, version: RABBLE_VERSION });
     expect(steps(incident)).toEqual([AutoUpdate.DETECTED, AutoUpdate.BACK]);
+  });
+
+  it("notes that the machine was restarted too", () => {
+    outage(20);
+    bootedAt = Date.now() - MINUTE;
+    startBot().connected(client);
+    expect(incidents.active()[0].observed).toEqual({ restarted: true, server: true });
   });
 
   it("ends the outage once, whenever the dashboard looks", () => {
