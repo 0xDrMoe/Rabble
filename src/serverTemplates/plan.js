@@ -15,11 +15,10 @@
 // (can't be done, see `reason`). public/templateSelection.js turns a plan and
 // the ticked items into what really gets made, for the page and the server.
 
-import { ChannelType, PermissionFlagsBits } from "discord.js";
+import { ChannelType } from "discord.js";
 import { moderatorRoleIds } from "../moderation/checks.js";
-import { apiPermissionReader } from "../permissions/apiPermissions.js";
+import { apiPermissionReader, membersCanSee } from "../permissions/apiPermissions.js";
 import { missingNames, POST } from "../permissions/featureNeeds.js";
-import { isModeratorRole } from "../permissions/moderatorPermissions.js";
 import { Setting } from "../settings/guildSettings.js";
 import { extraPanels } from "../tickets/panels.js";
 import { ChannelAccess, ChannelKind, Feature, MODERATOR_ROLE_PERMISSIONS } from "./templates.js";
@@ -122,7 +121,6 @@ export const plainName = (name) =>
     .replace(/[^\p{L}\p{N}]+/gu, "");
 const namesOf = (spec) => [...new Set([spec.name, ...(spec.aliases ?? [])].map(plainName).filter(Boolean))];
 
-const has = (bits, name) => (bits & PermissionFlagsBits[name]) === PermissionFlagsBits[name];
 const big = (value) => {
   try {
     return BigInt(value ?? 0);
@@ -131,20 +129,6 @@ const big = (value) => {
   }
 };
 const byPosition = (a, b) => (a.position ?? 0) - (b.position ?? 0) || (big(a.id) < big(b.id) ? -1 : 1);
-
-// Whether anyone but the team can see a channel: some role without moderator
-// permissions, or @everyone. Logs only go where the answer is no.
-export function membersCanSee(channel, { guildId, roles, staffRoleIds = [] }) {
-  const everyone = roles.find((role) => role.id === guildId);
-  const overwrites = Array.isArray(channel.permission_overwrites) ? channel.permission_overwrites : [];
-  const forRole = (id) => overwrites.find((entry) => Number(entry.type) === 0 && entry.id === id);
-  const apply = (bits, entry) => (entry ? (bits & ~big(entry.deny)) | big(entry.allow) : bits);
-  const members = roles.filter((role) => role.id === guildId || (!role.managed && !isModeratorRole(role) && !staffRoleIds.includes(role.id)));
-  return members.some((role) => {
-    const base = apply(big(everyone?.permissions) | big(role.permissions), forRole(guildId));
-    return has(role.id === guildId ? base : apply(base, forRole(role.id)), "ViewChannel");
-  });
-}
 
 // The roles that moderate in a server, without those deleted since. `saved` is
 // the settings store.

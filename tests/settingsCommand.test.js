@@ -1,5 +1,5 @@
 import { attention, denied, done } from "./helpers/replies.js";
-import { ApplicationCommandOptionType, ChannelType, MessageFlags, PermissionFlagsBits } from "discord.js";
+import { ApplicationCommandOptionType, ChannelType, Collection, MessageFlags, PermissionFlagsBits, PermissionsBitField } from "discord.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSettingsCommand } from "../src/commands/settings.js";
 import { translate } from "../src/i18n/i18n.js";
@@ -85,6 +85,10 @@ describe("/settings definition", () => {
     const [logsChannelOption] = data.options[2].options;
     expect(logsChannelOption).toMatchObject({ name: "channel", type: ApplicationCommandOptionType.Channel, required: true });
     expect(logsChannelOption.channel_types).toEqual([ChannelType.GuildText, ChannelType.GuildAnnouncement]);
+
+    // Left out, a Community server gets the channel where Discord posts for its moderators.
+    const [updatesChannelOption] = data.options.find((option) => option.name === "updates-channel").options;
+    expect(updatesChannelOption).toMatchObject({ name: "channel", required: false, channel_types: [ChannelType.GuildText, ChannelType.GuildAnnouncement] });
 
     const [settingOption] = data.options.find((option) => option.name === "clear").options;
     expect(settingOption.choices.map((choice) => choice.value)).toEqual([
@@ -223,6 +227,68 @@ describe("/settings", () => {
     const reply = interaction.reply.mock.calls[0][0].content;
     expect(reply).toContain(`I can't post in <#${CHANNEL_ID}>.`);
     expect(reply).toContain("**Embed Links**");
+  });
+
+  describe("updates-channel without a channel", () => {
+    const NOTICES_ID = "800000000000000002";
+    const everyone = { id: GUILD_ID, managed: false, permissions: { bitfield: PermissionFlagsBits.ViewChannel } };
+    // A server whose community updates channel is `closed` to members, and to the bot unless `canPost`.
+    const withoutChannel = ({ closed = true, canPost = true } = {}) => {
+      const granted = canPost ? PermissionFlagsBits.ViewChannel | PermissionFlagsBits.SendMessages | PermissionFlagsBits.EmbedLinks : 0n;
+      const notices = {
+        id: NOTICES_ID,
+        type: ChannelType.GuildText,
+        permissionOverwrites: { cache: new Collection(closed ? [[GUILD_ID, { id: GUILD_ID, type: 0, allow: { bitfield: 0n }, deny: { bitfield: PermissionFlagsBits.ViewChannel } }]] : []) },
+        permissionsFor: () => new PermissionsBitField(granted),
+      };
+      const interaction = fakeInteraction("updates-channel", {
+        guild: {
+          id: GUILD_ID,
+          features: ["COMMUNITY"],
+          publicUpdatesChannelId: NOTICES_ID,
+          safetyAlertsChannelId: null,
+          roles: { cache: new Collection([[GUILD_ID, everyone]]) },
+          channels: { cache: new Collection([[NOTICES_ID, notices]]) },
+          members: { me: { permissions: new PermissionsBitField(granted) } },
+        },
+      });
+      interaction.options.getChannel = (name, required) => {
+        if (required) {
+          throw new Error("The channel is optional here");
+        }
+        return null;
+      };
+      return interaction;
+    };
+
+    it("takes the one where Discord posts for the moderators", async () => {
+      const interaction = withoutChannel();
+      expect(await command.execute(interaction)).toMatchObject({ status: Status.SUCCESS });
+      expect(guildSettings.get(GUILD_ID, Setting.UPDATES_CHANNEL)).toBe(NOTICES_ID);
+      expect(interaction.reply).toHaveBeenCalledWith(privateReply(translate("en", "settingsUpdatesChannelSet", { channel: `<#${NOTICES_ID}>` })));
+    });
+
+    it("says what the bot needs when it isn't let in there", async () => {
+      const interaction = withoutChannel({ canPost: false });
+      await command.execute(interaction);
+      expect(guildSettings.get(GUILD_ID, Setting.UPDATES_CHANNEL)).toBe(NOTICES_ID);
+      expect(interaction.reply.mock.calls[0][0].content).toContain(translate("en", "rolePanelCannotPost", { channel: `<#${NOTICES_ID}>` }));
+    });
+
+    it("asks for one when members can see that channel", async () => {
+      const interaction = withoutChannel({ closed: false });
+      expect(await command.execute(interaction)).toMatchObject({ status: Status.REFUSED, key: "settingsUpdatesChannelPick" });
+      expect(guildSettings.get(GUILD_ID, Setting.UPDATES_CHANNEL)).toBeUndefined();
+      expect(interaction.reply).toHaveBeenCalledWith(privateReply(attention(translate("en", "settingsUpdatesChannelPick"))));
+    });
+
+    it("shows the channel already picked instead of changing it", async () => {
+      await guildSettings.set(GUILD_ID, Setting.UPDATES_CHANNEL, CHANNEL_ID);
+      const interaction = withoutChannel();
+      expect(await command.execute(interaction)).toMatchObject({ status: Status.SUCCESS, key: "settingsShowUpdatesChannel" });
+      expect(guildSettings.get(GUILD_ID, Setting.UPDATES_CHANNEL)).toBe(CHANNEL_ID);
+      expect(interaction.reply).toHaveBeenCalledWith(privateReply(`Rabble updates channel: <#${CHANNEL_ID}>`));
+    });
   });
 
   it.each([

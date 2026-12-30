@@ -11,6 +11,7 @@
 //   POST /api/me/secrets                  note secrets as found
 //   GET  /api/guilds/:id                  a server's settings, channels, roles and case counts
 //   GET  /api/guilds/:id/stats            numbers for the overview page (?tz=)
+//   GET  /api/guilds/:id/updates-suggestion   the channel to suggest for Rabble updates, asked of Discord again
 //   PUT  /api/guilds/:id/settings         change some settings
 //   GET  /api/guilds/:id/cases            search cases (?user=&moderator=&action=&from=&to=&q=&before=)
 //   GET  /api/guilds/:id/cases/export     the same search as a CSV file
@@ -134,6 +135,7 @@ import { AccountPrefStore } from "../members/accountPrefs.js";
 import { createMessageOptOut } from "../members/messageOptOut.js";
 import { NewsStore } from "../news/newsStore.js";
 import { declineUpdatesOffer } from "../news/updatesServers.js";
+import { moderatorNoticeChannelIds, suggestUpdatesChannel } from "../news/updatesSuggestion.js";
 import { buildPanelComponents, buildPanelMessage, panelLook, TICKET_COLOR } from "../tickets/tickets.js";
 import { checkLook, DEFAULT_CHANNEL_NAME_FORMAT, DEFAULT_NAME_FORMAT, describeLook, InvalidPanel as InvalidTicketPanel, normalizeLook } from "../tickets/panel.js";
 import { checkTicketSupport, normalizeTicketSupport } from "../tickets/support.js";
@@ -231,6 +233,7 @@ import { checkSettingChanges, describeChange, InvalidSetting, SETTING_RULES } fr
 import { LogRoute, routedChannelId } from "../logs/logRoutes.js";
 import { brandingOf, InvalidBranding, planBrandingChange } from "../branding/branding.js";
 import { defaultEmbedColor } from "../community/welcomeEmbeds.js";
+import { apiPermissionReader } from "../permissions/apiPermissions.js";
 import { botCommandCatalog } from "../permissions/catalog.js";
 import { isModeratorRole } from "../permissions/moderatorPermissions.js";
 import { normalizeCommandRules } from "../permissions/commandRules.js";
@@ -1525,6 +1528,31 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   registerIncidentRoutes(app, { incidents, botStats, botHealth: new BotHealthStore(db), developers, devActions, requireSession, logger });
   registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, serverGrowth, feeds, devActions, incidents, plans, applications: proApplications, news, accountPrefs, aiFlags, aiPolicies, funnel: proFunnel, featureUse, logger });
 
+  // The bot's member in a server, for what Rabble may do there, or null when
+  // Discord didn't say. Kept for a while like a server's details, unless `fresh`.
+  function botMemberOf(guildId, { fresh = false } = {}) {
+    const read = (!fresh && discord.botMemberKept) || discord.botMember;
+    return read(guildId).catch((error) => {
+      logger.debug("Couldn't read the bot's member", { guildId, error });
+      return null;
+    });
+  }
+
+  // The channel to suggest for Rabble updates to a server that hasn't picked
+  // one (news/updatesSuggestion.js): { channelId, missing } or null.
+  async function updatesSuggestion(guildId, guild, channels, { fresh = false } = {}) {
+    if (guildSettings.get(guildId, Setting.UPDATES_CHANNEL) || moderatorNoticeChannelIds(guild).length === 0) {
+      return null;
+    }
+    const reader = apiPermissionReader({ guildId, guild, channels, me: await botMemberOf(guildId, { fresh }) });
+    return suggestUpdatesChannel({ guildSettings, guildId, guild, channels, reader });
+  }
+
+  const channelList = (channels) =>
+    channels
+      .map(({ id, name, type, parent_id: parentId, position }) => ({ id, name, type, parentId: parentId ?? null, position }))
+      .sort((a, b) => a.position - b.position);
+
   app.get("/api/guilds/:id", async (request, reply) => {
     const access = await requireGuild(request, reply);
     if (!access) {
@@ -1563,9 +1591,8 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       people: manage ? await peopleNames(guildId, normalizeAntiNuke(guildSettings.get(guildId, Setting.ANTI_NUKE)).trustedUserIds) : {},
       // People with a dashboard role only see the cases, not how the server is set up.
       settings: manage ? settingsJson(guildId) : null,
-      channels: channels
-        .map(({ id, name, type, parent_id: parentId, position }) => ({ id, name, type, parentId: parentId ?? null, position }))
-        .sort((a, b) => a.position - b.position),
+      channels: channelList(channels),
+      updatesSuggestion: manage ? await updatesSuggestion(guildId, guild, channels) : null,
       roles: manage
         ? guild.roles
             .filter((role) => role.id !== guildId)
@@ -1580,6 +1607,18 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       countryGuide: manage ? countryGuideInfo(guildId, guild) : null,
       ticketDefaults: manage ? ticketDefaults(guildId, guild) : null,
     };
+  });
+
+  // "Check again" next to the suggested channel, after staff let Rabble in.
+  app.get("/api/guilds/:id/updates-suggestion", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (request, reply) => {
+    const access = await requireGuild(request, reply, { manage: true });
+    if (!access) {
+      return reply;
+    }
+    const { guildId } = access;
+    await discord.settleGuild?.(guildId).catch(() => {});
+    const [guild, channels] = await Promise.all([discord.guild(guildId), discord.channels(guildId)]);
+    return { suggestion: await updatesSuggestion(guildId, guild, channels, { fresh: true }), channels: channelList(channels) };
   });
 
   // Quick setup: makes a private channel for the logs when the server has
@@ -1635,14 +1674,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
 
   // Top commands (30 days) and the server checkup, for the Overview.
   async function overviewExtras(guildId) {
-    const [guild, channels, me] = await Promise.all([
-      discord.guild(guildId),
-      discord.channels(guildId),
-      (discord.botMemberKept ?? discord.botMember)(guildId).catch((error) => {
-        logger.debug("Couldn't read the bot's member for the checkup", { guildId, error });
-        return null;
-      }),
-    ]);
+    const [guild, channels, me] = await Promise.all([discord.guild(guildId), discord.channels(guildId), botMemberOf(guildId)]);
     return {
       commandUsage: commandUsage.top(guildId, { days: STATS_DAYS }),
       checkup: serverCheckup({ guildId, guild, channels, me, settings: guildSettings.all(guildId), botId: discord.clientId }),
@@ -1658,14 +1690,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       return reply;
     }
     const { guildId } = access;
-    const [guild, channels, me] = await Promise.all([
-      discord.guild(guildId),
-      discord.channels(guildId),
-      (discord.botMemberKept ?? discord.botMember)(guildId).catch((error) => {
-        logger.debug("Couldn't read the bot's member for the permission check", { guildId, error });
-        return null;
-      }),
-    ]);
+    const [guild, channels, me] = await Promise.all([discord.guild(guildId), discord.channels(guildId), botMemberOf(guildId)]);
     // { checked, features, rolesTooHigh, missingPermissions, missingChannels }
     return serverCheckup({ guildId, guild, channels, me, settings: guildSettings.all(guildId), botId: discord.clientId });
   });

@@ -7,7 +7,8 @@
 //   /settings logs-channel channel:#bot-logs     log everything members do with the bot in #bot-logs
 //   /settings mod-log-channel channel:#mod-log   post moderation cases in #mod-log (otherwise the logs channel)
 //   /settings server-log-channel channel:#server-log   log edits, deletions, joins, leaves and role changes
-//   /settings updates-channel channel:#staff     post news about Rabble there (nothing is posted until a channel is picked)
+//   /settings updates-channel channel:#staff     post news about Rabble there (nothing is posted until a channel is picked);
+//                                                without a channel, where Discord posts for the moderators (news/updatesSuggestion.js)
 //   /settings mod-role role:@Mods                adds a mod role (moderation commands), or removes it if it already is one; up to 5
 //   /settings automod …                          set up automod (see automodSettings.js)
 //   /settings clear setting:<any setting>
@@ -15,7 +16,7 @@
 //
 // Only members with the Manage Server permission can see or use it.
 
-import { replyText } from "../messages/replies.js";
+import { ReplyKind, replyText } from "../messages/replies.js";
 import { ChannelType, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { MAX_TEAM_ROLES, staffRoleIds, teamRoleList } from "../moderation/checks.js";
 import { normalizeAutomod } from "../automod/config.js";
@@ -25,6 +26,7 @@ import { LOG_EVENTS, LOG_OPTIONS, logOptionsOf } from "../logs/logEvents.js";
 import { logEventName, logOptionName } from "../logs/logEventNames.js";
 import { describeWarnSteps, normalizeWarnThresholds } from "../moderation/warnThresholds.js";
 import { declineUpdatesOffer } from "../news/updatesServers.js";
+import { suggestedUpdatesChannel } from "../news/updatesSuggestion.js";
 import { Setting } from "../settings/guildSettings.js";
 import { addAutomodGroup, AUTOMOD_GROUP, automodLimitSuggestions, runAutomodSubcommand } from "./automodSettings.js";
 
@@ -119,7 +121,7 @@ export function buildSettingsCommandData() {
     )
     .addSubcommand((sub) =>
       withDescription(sub.setName("updates-channel"), "settingsUpdatesChannelDescription").addChannelOption((option) =>
-        channelOption(option, "settingsUpdatesChannelOptionDescription"),
+        channelOption(option, "settingsUpdatesChannelOptionDescription").setRequired(false),
       ),
     )
     .addSubcommand((sub) =>
@@ -148,15 +150,14 @@ export function createSettingsCommand({ guildSettings, forcedLanguage, dashboard
     const text = (key, values) => translate(language, key, values);
     const guildId = interaction.guildId;
     // Answers privately and reports how the command ended.
-    const reply = async (status, key, values) => {
-      await interaction.reply({ content: replyText(status, key, text(key, values)), flags: MessageFlags.Ephemeral });
+    const reply = async (status, key, values, options) => {
+      await interaction.reply({ content: replyText(status, key, text(key, values), options), flags: MessageFlags.Ephemeral });
       return result(status, key, values);
     };
     // Saves a channel setting, warning the admin (in the same reply) when the
     // bot is missing permissions there. It's saved anyway, so it starts working
     // as soon as the permissions are fixed.
-    const setChannel = async (setting, setKey, wanted, warningKey) => {
-      const channel = interaction.options.getChannel(CHANNEL_OPTION, true);
+    const setChannel = async (setting, setKey, wanted, warningKey, channel = interaction.options.getChannel(CHANNEL_OPTION, true)) => {
       await guildSettings.set(guildId, setting, channel.id);
       const values = { channel: `<#${channel.id}>` };
       const lines = [text(setKey, values)];
@@ -247,8 +248,18 @@ export function createSettingsCommand({ guildSettings, forcedLanguage, dashboard
           POST_LOGS,
           "settingsLogsChannelNeedsPermissions",
         );
-      case "updates-channel":
-        return setChannel(Setting.UPDATES_CHANNEL, "settingsUpdatesChannelSet", POST_EMBEDS, "rolePanelCannotPost");
+      case "updates-channel": {
+        const picked = interaction.options.getChannel(CHANNEL_OPTION);
+        const saved = guildSettings.get(guildId, Setting.UPDATES_CHANNEL);
+        if (!picked && saved) {
+          return reply(Status.SUCCESS, "settingsShowUpdatesChannel", { channel: `<#${saved}>` }, { kind: ReplyKind.INFO });
+        }
+        const channel = picked ?? suggestedUpdatesChannel(interaction.guild, guildSettings);
+        if (!channel) {
+          return reply(Status.REFUSED, "settingsUpdatesChannelPick");
+        }
+        return setChannel(Setting.UPDATES_CHANNEL, "settingsUpdatesChannelSet", POST_EMBEDS, "rolePanelCannotPost", channel);
+      }
       case "mod-role": {
         // Making @everyone a mod role would let anyone ban, kick and time out.
         return toggleTeamRole(Setting.MOD_ROLES, { everyone: "settingsModRoleEveryone", added: "settingsModRoleSet", removed: "settingsModRoleRemoved" });

@@ -17,6 +17,21 @@
 
 export const CHANGELOG = [
   {
+    version: "3.97.0",
+    date: "2026-12-30",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "On Community servers, Rabble now suggests the channel where Discord already posts for your moderators as the place for Rabble updates.",
+          "If Rabble can't post in that channel yet, the dashboard shows how to let it in.",
+          "/settings updates-channel also works there without picking a channel.",
+        ],
+      },
+      { title: "Changed", items: ["The server checkup now also mentions channels that Rabble can't see."] },
+    ],
+  },
+  {
     version: "3.96.0",
     date: "2026-12-30",
     changes: [
