@@ -35,10 +35,10 @@
 // the channel from the member and moves it to the closed category). Panel and off need Manage Server; the rest needs ticket staff
 // (see tickets/tickets.js). Tickets are saved in data/bot.db (tickets/ticketStore.js).
 // Closing a ticket saves its transcript, and staff closing one can give its
-// member a role (tickets/closeRoles.js). Everything that happens to a ticket,
-// here or in Discord itself (renaming, archiving, adding people by hand,
-// deleting the thread), goes in its history and the ticket log
-// (tickets/ticketLog.js).
+// member a role (tickets/closeRoles.js); the Close button asks them whether to.
+// Everything that happens to a ticket, here or in Discord itself (renaming,
+// archiving, adding people by hand, deleting the thread), goes in its history
+// and the ticket log (tickets/ticketLog.js).
 
 import { notice, postNotice } from "../messages/notices.js";
 import { replyText } from "../messages/replies.js";
@@ -85,7 +85,9 @@ import {
   buildRatingRequest,
   buildTicketWelcome,
   CLAIM_BUTTON,
+  CLOSE_ANSWER_PREFIX,
   CLOSE_BUTTON,
+  CloseAnswer,
   RATE_PREFIX,
   FORM_ID,
   FORM_INPUT,
@@ -125,7 +127,7 @@ import { idleStep, MAX_AUTO_CLOSE_HOURS, normalizeTicketSupport, warningHours } 
 import { findCategory, MAX_QUESTION_FILES, MAX_SHOWN_CHOICES, subjectFromAnswers } from "../tickets/categories.js";
 import { createReplyPinger } from "../tickets/replyPing.js";
 import { closeLockedOut, createClaimLock, lockedOut, MAX_SUB_REPS } from "../tickets/claimLock.js";
-import { closeRoleIds, closeRoleNote, giveCloseRoles, NotGiven, roleMentions } from "../tickets/closeRoles.js";
+import { closeRoleIds, closeRoleNote, giveCloseRoles, NotGiven, roleMentions, rolesToAskAbout } from "../tickets/closeRoles.js";
 import { buildTicketTranscript, fetchThreadMessages } from "../tickets/transcript.js";
 import { buildTranscriptData } from "../transcripts/snapshot.js";
 import { noTicketLog, TICKET_EVENTS, TicketEvent } from "../tickets/ticketLog.js";
@@ -536,18 +538,18 @@ export function createTicketsCommand({
     return undefined;
   }
 
+  // The roles a ticket gives when staff close it, and what decides whether its
+  // member can have them.
+  const rolesFor = (guild, ticket) => ({
+    guild,
+    ticket,
+    roleIds: closeRoleIds(findPanel(guildSettings, guild.id, ticket.panelId), ticket),
+    isQuarantined: (guildId, userId) => quarantine?.isQuarantined(guildId, userId) ?? false,
+  });
+
   // Gives the member the roles set for their closed ticket, or notes why not
   // (`notGiven`). Returns what happened, or null when it has none to give.
-  const giveRoles = (guild, ticket, { reason, notGiven = null }) =>
-    giveCloseRoles({
-      guild,
-      ticket,
-      roleIds: closeRoleIds(findPanel(guildSettings, guild.id, ticket.panelId), ticket),
-      reason,
-      notGiven,
-      isQuarantined: (guildId, userId) => quarantine?.isQuarantined(guildId, userId) ?? false,
-      logger,
-    });
+  const giveRoles = (guild, ticket, { reason, notGiven = null }) => giveCloseRoles({ ...rolesFor(guild, ticket), reason, notGiven, logger });
 
   // Closes a ticket without a command (its thread was archived or is gone),
   // saves what it can of the transcript and logs it. Closing happens before
@@ -690,12 +692,12 @@ export function createTicketsCommand({
 
   // The claim lock on closing (tickets/claimLock.js): a refusal naming the
   // claimer when `interaction.user` may not close this claimed ticket, else null.
-  function closeRefusal(interaction, ticket, { memberAccepting = false } = {}) {
+  function closeRefusal(interaction, ticket, { memberAccepting = false, answer = answerer(interaction).answer } = {}) {
     const locked = findPanel(guildSettings, ticket.guildId, ticket.panelId)?.look?.claimLock === true;
     if (!closeLockedOut({ ticket, userId: interaction.user.id, locked, memberAccepting })) {
       return null;
     }
-    return answerer(interaction).answer(Status.REFUSED, "ticketCloseClaimedOnly", { user: `<@${ticket.claimedBy}>` });
+    return answer(Status.REFUSED, "ticketCloseClaimedOnly", { user: `<@${ticket.claimedBy}>` });
   }
 
   // What a closed ticket says in Discord: who closed it and why, the roles its
@@ -745,9 +747,12 @@ export function createTicketsCommand({
     }
     const place = interaction.channel ?? (await guild.channels.fetch(interaction.channelId).catch(() => null));
     const say = (roles) => ({ content: closedText(guild, closed, { closedBy, reason, roles }), allowedMentions: { parse: [] } });
-    await interaction
-      .reply(say(null))
-      .catch((error) => logger.warn("Couldn't say a ticket is closed", { guildId: ticket.guildId, ticket: ticket.number, error }));
+    // Staff who were asked about the role (handleCloseAnswer) have their
+    // private answer already, so the ticket gets a message of its own.
+    const asked = interaction.replied;
+    const said = await (asked ? interaction.followUp(say(null)) : interaction.reply(say(null))).catch((error) => {
+      logger.warn("Couldn't say a ticket is closed", { guildId: ticket.guildId, ticket: ticket.number, error });
+    });
     const auditReason = `Ticket #${ticket.number} closed by ${closedBy}`;
     // Who from staff closed it, or asked the member to. Only the member and
     // staff get this far, and nobody gets the role by closing their own
@@ -760,7 +765,7 @@ export function createTicketsCommand({
     // Said once it's true: the first message went out before Discord was asked.
     if (roles?.given.length > 0) {
       await interaction
-        .editReply(say(roles))
+        .editReply(asked ? { ...say(roles), message: said } : say(roles))
         .catch((error) => logger.debug("Couldn't say a closed ticket's role was given", { guildId: ticket.guildId, ticket: ticket.number, error }));
     }
     if (roles && staffId === closedBy) {
@@ -1761,21 +1766,74 @@ export function createTicketsCommand({
     return outcome;
   }
 
-  // "Close ticket" inside a ticket.
-  async function handleCloseButton(interaction) {
-    const { answer } = answerer(interaction);
+  // The ticket a Close button was pressed in, if this person can close it now.
+  // Otherwise `answer` tells them why not, and `refused` is that outcome.
+  async function ticketToClose(interaction, answer) {
     const ticket = tickets.byThread(interaction.channelId);
     if (!interaction.inCachedGuild() || !ticket || ticket.guildId !== interaction.guildId) {
-      return answer(Status.REFUSED, "ticketNotATicket");
+      return { refused: await answer(Status.REFUSED, "ticketNotATicket") };
     }
     if (ticket.userId !== interaction.user.id && !isTicketStaff(interaction, guildSettings, ticket)) {
-      return answer(Status.REFUSED, "ticketCloseNoPermission");
+      return { refused: await answer(Status.REFUSED, "ticketCloseNoPermission") };
     }
-    const refusal = closeRefusal(interaction, ticket);
-    if (refusal) {
-      return refusal;
+    if (ticket.closedAt !== null) {
+      return { refused: await answer(Status.REFUSED, "ticketAlreadyClosed") };
     }
-    return closeTicket(interaction, ticket, null);
+    return { ticket, refused: await closeRefusal(interaction, ticket, { answer }) };
+  }
+
+  // "Close ticket" inside a ticket. Staff closing a ticket that gives its
+  // member a role are asked first, privately, whether they should get it;
+  // nothing happens until they answer.
+  async function handleCloseButton(interaction) {
+    const { text, answer } = answerer(interaction);
+    const { ticket, refused } = await ticketToClose(interaction, answer);
+    if (refused) {
+      return refused;
+    }
+    const roleIds = ticket.userId === interaction.user.id ? [] : rolesToAskAbout(rolesFor(interaction.guild, ticket));
+    if (roleIds.length === 0) {
+      return closeTicket(interaction, ticket, null);
+    }
+    const button = (choice, style, emoji, key) =>
+      new ButtonBuilder().setCustomId(`${CLOSE_ANSWER_PREFIX}${choice}`).setStyle(style).setEmoji(emoji).setLabel(text(key));
+    const question = text("ticketCloseRoleConfirm", { member: `<@${ticket.userId}>`, roles: roleMentions(roleIds) });
+    await interaction.reply({
+      content: replyText(Status.SUCCESS, "ticketCloseRoleConfirm", question),
+      components: [
+        new ActionRowBuilder().addComponents(
+          button(CloseAnswer.GIVE, ButtonStyle.Success, "✅", "ticketCloseRoleYes"),
+          button(CloseAnswer.SKIP, ButtonStyle.Danger, "🔒", "ticketCloseRoleNo"),
+          button(CloseAnswer.KEEP, ButtonStyle.Secondary, "💬", "ticketCloseRequestKeep"),
+        ),
+      ],
+      flags: MessageFlags.Ephemeral,
+      allowedMentions: { parse: [] },
+    });
+    return null;
+  }
+
+  // The answer to that question, which takes its place. Everything is checked
+  // again: someone may have closed or claimed the ticket in the meantime.
+  async function handleCloseAnswer(interaction) {
+    const { text } = answerer(interaction);
+    const replace = (content) => interaction.update({ content, components: [], allowedMentions: { parse: [] } });
+    const answer = async (status, key, values = {}) => {
+      await replace(replyText(status, key, text(key, values)));
+      return result(status, key, values);
+    };
+    const choice = interaction.customId.slice(CLOSE_ANSWER_PREFIX.length);
+    if (choice !== CloseAnswer.GIVE && choice !== CloseAnswer.SKIP) {
+      await replace(text("roleConfirmCancelled"));
+      return null;
+    }
+    const { ticket, refused } = await ticketToClose(interaction, answer);
+    if (refused) {
+      return refused;
+    }
+    // The buttons go first, so nobody answers twice.
+    await answer(Status.SUCCESS, "ticketClosedLog", { number: ticket.number });
+    return closeTicket(interaction, ticket, null, { withRole: choice === CloseAnswer.GIVE });
   }
 
   // A deleted ticket thread or channel closes its ticket. The transcript
@@ -1893,6 +1951,7 @@ export function createTicketsCommand({
       [PANEL_PREFIX]: { label: "Ticket panel button, dropdown or form", handle: handlePanelComponent },
       [RATE_PREFIX]: { label: "Ticket rating", handle: handleRating },
       [CLOSE_REQUEST_PREFIX]: { label: "Ticket close request button", handle: handleCloseRequest },
+      [CLOSE_ANSWER_PREFIX]: { label: "Close ticket button", handle: handleCloseAnswer },
       ...ticketAi.componentPrefixes,
     },
   };

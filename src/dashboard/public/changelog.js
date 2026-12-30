@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "3.100.0",
+    date: "2026-12-30",
+    changes: [
+      {
+        title: "Changed",
+        items: ["If a ticket gives a role when staff close it, the Close ticket button now asks them first: close it with the role, close it without, or keep it open."],
+      },
+    ],
+  },
+  {
     version: "3.99.1",
     date: "2026-12-30",
     changes: [

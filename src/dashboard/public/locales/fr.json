@@ -1410,7 +1410,7 @@
   "ticketClosedCategoryHelp": "Les salons des tickets fermés sont déplacés ici. Vide : ils restent où ils sont.",
   "ticketCloseRole": "Rôle quand le staff ferme un ticket",
   "ticketCloseRoleNone": "Aucun rôle",
-  "ticketCloseRoleHelp": "Le membre qui a ouvert le ticket le reçoit, par exemple @Vérifié après une vérification. Il le reçoit aussi quand il accepte la demande de fermeture du staff, mais pas quand il ferme le ticket lui-même ou que le ticket se ferme tout seul. Les types de ticket peuvent avoir le leur. Les rôles de bot et les rôles avec des permissions de modération ne sont pas dans la liste.",
+  "ticketCloseRoleHelp": "Le membre qui a ouvert le ticket le reçoit, par exemple @Vérifié après une vérification. Le bouton Fermer le ticket demande d'abord au staff. Le membre le reçoit aussi quand il accepte la demande de fermeture du staff, mais pas quand il ferme le ticket lui-même ou que le ticket se ferme tout seul. Les types de ticket peuvent avoir le leur. Les rôles de bot et les rôles avec des permissions de modération ne sont pas dans la liste.",
   "ticketClosedCategoryNone": "Les laisser où ils sont",
   "ticketsCleanupTitle": "Tickets fermés encore dans Discord",
   "ticketsCleanupHelp": "{count} tickets fermés ont encore leur fil ou salon dans Discord. Leurs transcriptions sont enregistrées, ils peuvent donc être supprimés.",

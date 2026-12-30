@@ -5,7 +5,7 @@ import { buildTicketsCommandData, CLOSE_REQUEST_PREFIX, createTicketsCommand, OP
 import { Status } from "../src/logs/actionLog.js";
 import { resetFormFallback } from "../src/messages/forms.js";
 import { GuildSettings, Setting } from "../src/settings/guildSettings.js";
-import { CLAIM_BUTTON, CLOSE_BUTTON, FORM_ID, MAX_OPEN_TICKETS, MENU_ID, OPEN_BUTTON, RATE_PREFIX, threadName } from "../src/tickets/tickets.js";
+import { CLAIM_BUTTON, CLOSE_ANSWER_PREFIX, CLOSE_BUTTON, FORM_ID, MAX_OPEN_TICKETS, MENU_ID, OPEN_BUTTON, RATE_PREFIX, threadName } from "../src/tickets/tickets.js";
 import { checkTicketSupport, idleStep, normalizeTicketSupport } from "../src/tickets/support.js";
 import { TicketStore, MAX_EVENTS_PER_TICKET } from "../src/tickets/ticketStore.js";
 import { forgetPanelsIn, normalizeExtraPanels, PANEL_PREFIX, panelCustomId, parsePanelCustomId, ticketPanels } from "../src/tickets/panels.js";
@@ -172,7 +172,9 @@ function setup({ canPost = true, mentionable = true, staffMembers = [], threadMe
       }),
       editReply: vi.fn(async () => {}),
       followUp: vi.fn(async () => {}),
-      update: vi.fn(async () => {}),
+      update: vi.fn(async () => {
+        self.replied = true;
+      }),
       showModal: vi.fn(async () => {}),
     };
     return self;
@@ -2594,6 +2596,8 @@ describe("the role given when staff close a ticket", () => {
   const HELPER = "700000000000000006";
   const DELETED = "700000000000000007";
   const HOUR = 60 * 60 * 1000;
+  // What Discord gives back for a message posted under an answered question.
+  const CLOSED_MESSAGE = { id: "600000000000000009" };
 
   // An open ticket in a server where the bot may give @Verified and @Helper.
   // `gives` is what the panel gives, `types` its ticket types (the ticket is
@@ -2630,11 +2634,22 @@ describe("the role given when staff close a ticket", () => {
     }
     const [thread] = t.threads;
     thread.guild = t.guild;
-    const press = async (who, customId = CLOSE_BUTTON) => {
-      const click = t.interaction({ customId, channelId: thread.id, ...who });
-      const handler = customId === CLOSE_BUTTON ? t.command.components[CLOSE_BUTTON] : t.command.componentPrefixes[CLOSE_REQUEST_PREFIX];
-      expect(await handler.handle(click)).toMatchObject({ status: Status.SUCCESS, key: "ticketClosedLog" });
-      return click;
+    // Presses one button, found like the bot finds it (interactionHandler.js).
+    const click = async (customId, who) => {
+      const pressed = t.interaction({ customId, channelId: thread.id, ...who });
+      pressed.followUp.mockResolvedValue(CLOSED_MESSAGE);
+      const { components, componentPrefixes } = t.command;
+      const button = components[customId] ?? Object.entries(componentPrefixes).find(([prefix]) => customId.startsWith(prefix))[1];
+      pressed.outcome = await button.handle(pressed);
+      return pressed;
+    };
+    // Closes the ticket with a button, 🔒 unless another is named. Staff who are
+    // asked about the role first pick `answer`.
+    const press = async (who, { customId = CLOSE_BUTTON, answer = "give" } = {}) => {
+      const first = await click(customId, who);
+      const last = first.outcome ? first : await click(`${CLOSE_ANSWER_PREFIX}${answer}`, who);
+      expect(last.outcome).toMatchObject({ status: Status.SUCCESS, key: "ticketClosedLog" });
+      return last;
     };
     const run = async (subcommand, who, options) => {
       const command = t.interaction({ subcommand, channelId: thread.id, options, ...who });
@@ -2646,6 +2661,7 @@ describe("the role given when staff close a ticket", () => {
       thread,
       member,
       person,
+      click,
       press,
       run,
       // The whole ticket closed, whatever happened to the role.
@@ -2659,24 +2675,21 @@ describe("the role given when staff close a ticket", () => {
     };
   }
   const STAFF = { userId: STRANGER_ID, roleIds: [STAFF_ROLE_ID] };
+  // What the ticket says, before and after the role was given.
+  const CLOSED_TEXT = `🔒 Ticket #1 closed by <@${STRANGER_ID}>.\nThis ticket will be deleted in 5 seconds. Its transcript is saved.`;
+  const GIVEN_TEXT = CLOSED_TEXT.replace("\n", `\n<@${MEMBER_ID}> now has <@&${VERIFIED}>.\n`);
+  // What only the staff member who pressed was told afterwards.
+  const notes = (pressed) => pressed.followUp.mock.calls.map(([message]) => message).filter((message) => message.flags === MessageFlags.Ephemeral);
   const type = (extra = {}) => ({ id: "verify", label: "Verification", questions: [], ...extra });
 
   it("goes to the member who opened it, and the ticket and the log say so", async () => {
     const t = await opened();
-    const close = await t.press(STAFF);
+    const close = await t.run("close", STAFF);
     expect(t.member.roles.add.mock.calls).toEqual([[VERIFIED, `Ticket #1 closed by ${STRANGER_ID}`]]);
     // Discord gets its answer first; the role is only named once it was given.
-    const before = `🔒 Ticket #1 closed by <@${STRANGER_ID}>.\nThis ticket will be deleted in 5 seconds. Its transcript is saved.`;
-    expect(close.reply.mock.calls[0][0].content).toBe(before);
+    expect(close.reply.mock.calls).toEqual([[{ content: CLOSED_TEXT, allowedMentions: { parse: [] } }]]);
     expect(close.reply.mock.invocationCallOrder[0]).toBeLessThan(t.member.roles.add.mock.invocationCallOrder[0]);
-    expect(close.editReply.mock.calls).toEqual([
-      [
-        {
-          content: `🔒 Ticket #1 closed by <@${STRANGER_ID}>.\n<@${MEMBER_ID}> now has <@&${VERIFIED}>.\nThis ticket will be deleted in 5 seconds. Its transcript is saved.`,
-          allowedMentions: { parse: [] },
-        },
-      ],
-    ]);
+    expect(close.editReply.mock.calls).toEqual([[{ content: GIVEN_TEXT, allowedMentions: { parse: [] } }]]);
     expect(close.followUp).not.toHaveBeenCalled();
     expect(t.logged()).toBe(`Gave <@&${VERIFIED}>`);
     expect(t.history()).toBe(`Gave <@&${VERIFIED}>`);
@@ -2722,14 +2735,14 @@ describe("the role given when staff close a ticket", () => {
     const t = await opened();
     const ask = await t.run("close-request", STAFF);
     const accept = ask.reply.mock.calls[0][0].components[0].toJSON().components[0].custom_id;
-    const close = await t.press({ userId: MEMBER_ID }, accept);
+    const close = await t.press({ userId: MEMBER_ID }, { customId: accept });
     expect(t.member.roles.add.mock.calls).toEqual([[VERIFIED, `Ticket #1 closed by ${MEMBER_ID}, as ${STRANGER_ID} asked`]]);
     expect(close.editReply.mock.calls.at(-1)[0].content).toContain(`<@${MEMBER_ID}> now has <@&${VERIFIED}>.`);
 
     // A request that doesn't say who sent it, or that the member sent themselves, isn't staff closing it.
     for (const asker of ["", `:${MEMBER_ID}`]) {
       const own = await opened();
-      await own.press({ userId: MEMBER_ID, roleIds: [STAFF_ROLE_ID] }, `tcr:close:${own.tickets.byThread(own.thread.id).id}${asker}`);
+      await own.press({ userId: MEMBER_ID, roleIds: [STAFF_ROLE_ID] }, { customId: `tcr:close:${own.tickets.byThread(own.thread.id).id}${asker}` });
       expect(own.member.roles.add).not.toHaveBeenCalled();
     }
   });
@@ -2737,7 +2750,7 @@ describe("the role given when staff close a ticket", () => {
   it("tells only the log, not the member, when their role failed after a close request", async () => {
     const t = await opened({ canManageRoles: false });
     const ask = await t.run("close-request", STAFF);
-    const close = await t.press({ userId: MEMBER_ID }, ask.reply.mock.calls[0][0].components[0].toJSON().components[0].custom_id);
+    const close = await t.press({ userId: MEMBER_ID }, { customId: ask.reply.mock.calls[0][0].components[0].toJSON().components[0].custom_id });
     expect(close.followUp).not.toHaveBeenCalled();
     expect(t.logged()).toBe(`Didn't give <@&${VERIFIED}>: the bot needs Manage Roles`);
   });
@@ -2754,6 +2767,138 @@ describe("the role given when staff close a ticket", () => {
     const given = await opened();
     await given.run("close", STAFF, { "give-role": true });
     expect(given.member.roles.add).toHaveBeenCalledTimes(1);
+  });
+
+  it("is asked about before 🔒 closes the ticket", async () => {
+    const t = await opened();
+    const isOpen = () => t.tickets.byNumber(GUILD_ID, 1).closedAt === null;
+    const ask = await t.click(CLOSE_BUTTON, STAFF);
+    const [question] = ask.reply.mock.calls[0];
+    expect(question).toMatchObject({
+      content: `Should <@${MEMBER_ID}> get <@&${VERIFIED}> when this ticket closes? It stays open until you choose.`,
+      flags: MessageFlags.Ephemeral,
+      allowedMentions: { parse: [] },
+    });
+    const buttons = question.components[0].toJSON().components;
+    expect(buttons.map((button) => button.label)).toEqual(["Yes, give and close", "No, just close", "Keep it open"]);
+    // Only a question so far: nothing closed, and nothing for the bot's own log.
+    expect(ask.outcome).toBeNull();
+    expect(isOpen()).toBe(true);
+    expect(t.member.roles.add).not.toHaveBeenCalled();
+
+    // Keep it open: the question is gone and the ticket carries on.
+    const [give, skip, keep] = buttons.map((button) => button.custom_id);
+    const kept = await t.click(keep, STAFF);
+    expect(kept.outcome).toBeNull();
+    expect(kept.update.mock.calls).toEqual([[{ content: "Cancelled. Nothing changed.", components: [], allowedMentions: { parse: [] } }]]);
+    expect(kept.followUp).not.toHaveBeenCalled();
+    expect(isOpen()).toBe(true);
+
+    // Yes: the answer replaces the question, and the ticket gets its own message.
+    const yes = await t.click(give, STAFF);
+    expect(yes.outcome).toMatchObject({ status: Status.SUCCESS, key: "ticketClosedLog" });
+    expect(yes.update.mock.calls).toEqual([[{ content: "✅ Ticket #1 closed.", components: [], allowedMentions: { parse: [] } }]]);
+    expect(yes.reply).not.toHaveBeenCalled();
+    expect(yes.followUp.mock.calls).toEqual([[{ content: CLOSED_TEXT, allowedMentions: { parse: [] } }]]);
+    expect(yes.editReply.mock.calls).toEqual([[{ content: GIVEN_TEXT, allowedMentions: { parse: [] }, message: CLOSED_MESSAGE }]]);
+    expect(t.member.roles.add.mock.calls).toEqual([[VERIFIED, `Ticket #1 closed by ${STRANGER_ID}`]]);
+    expect(t.logged()).toBe(`Gave <@&${VERIFIED}>`);
+    t.expectClosed();
+
+    // No: closed just the same, without the role and without saying so in the ticket.
+    const declined = await opened();
+    const no = await declined.click(skip, STAFF);
+    expect(no.outcome).toMatchObject({ status: Status.SUCCESS, key: "ticketClosedLog" });
+    expect(no.followUp.mock.calls).toEqual([[{ content: CLOSED_TEXT, allowedMentions: { parse: [] } }]]);
+    expect(no.editReply).not.toHaveBeenCalled();
+    expect(declined.member.roles.add).not.toHaveBeenCalled();
+    expect(declined.logged()).toBe(`Didn't give <@&${VERIFIED}>: whoever closed the ticket chose not to`);
+    declined.expectClosed();
+  });
+
+  it("is asked about only when the answer matters, and only for the roles the member lacks", async () => {
+    const asks = async (options, before = () => {}, who = STAFF) => {
+      const t = await opened(options);
+      before(t);
+      const pressed = await t.click(CLOSE_BUTTON, who);
+      if (!pressed.outcome) {
+        return pressed.reply.mock.calls[0][0].content;
+      }
+      // Not asked: closed there and then, with the message in the ticket as the reply.
+      expect(pressed.reply.mock.calls[0][0]).toEqual({ content: CLOSED_TEXT.replace(STRANGER_ID, who.userId), allowedMentions: { parse: [] } });
+      expect(t.member.roles.add).not.toHaveBeenCalled();
+      t.expectClosed();
+      return null;
+    };
+    // A ticket that gives nothing, or a type that doesn't.
+    expect(await asks({ gives: [] })).toBeNull();
+    expect(await asks({ types: [type({ closeRoleIds: [] })] })).toBeNull();
+    // The member who opened it, staff or not, never gets it for closing it.
+    expect(await asks({}, undefined, { userId: MEMBER_ID })).toBeNull();
+    expect(await asks({}, undefined, { userId: MEMBER_ID, roleIds: [STAFF_ROLE_ID] })).toBeNull();
+    // They have it, they're in quarantine, or the role is gone.
+    expect(await asks({ has: [VERIFIED] })).toBeNull();
+    expect(await asks({ quarantine: { isQuarantined: () => true } })).toBeNull();
+    expect(await asks({ gives: [DELETED] })).toBeNull();
+
+    expect(await asks({ gives: [VERIFIED, HELPER, DELETED], has: [HELPER] })).toContain(`get <@&${VERIFIED}> when`);
+    expect(await asks({ gives: [VERIFIED, HELPER] })).toContain(`get <@&${VERIFIED}>, <@&${HELPER}> when`);
+    // A member the bot doesn't know right now may well lack it.
+    expect(await asks({ has: [VERIFIED] }, (t) => t.guild.members.cache.delete(MEMBER_ID))).toContain(`get <@&${VERIFIED}> when`);
+  });
+
+  it("isn't given when the ticket changed while 🔒 was asking", async () => {
+    const CLAIMER_ID = "300000000000000004";
+    const claimer = { userId: CLAIMER_ID, roleIds: [STAFF_ROLE_ID] };
+    const answered = async (change, who = STAFF) => {
+      const t = await opened();
+      expect((await t.click(CLOSE_BUTTON, STAFF)).outcome).toBeNull();
+      await change(t);
+      const late = await t.click(`${CLOSE_ANSWER_PREFIX}give`, who);
+      expect(late.followUp).not.toHaveBeenCalled();
+      expect(t.member.roles.add).not.toHaveBeenCalled();
+      // The question goes, so its buttons can't be pressed again.
+      expect(late.update.mock.calls).toEqual([[expect.objectContaining({ components: [] })]]);
+      return { t, key: late.outcome.key, said: late.update.mock.calls[0][0].content };
+    };
+    const closed = await answered((t) => t.press(claimer, { answer: "skip" }));
+    expect(closed).toMatchObject({ key: "ticketAlreadyClosed", said: "⚠️ This ticket is already closed." });
+    closed.t.expectClosed();
+
+    const claimed = await answered((t) => t.run("claim", claimer));
+    expect(claimed.key).toBe("ticketCloseClaimedOnly");
+    expect(claimed.said).toContain(`Only <@${CLAIMER_ID}> can close this ticket`);
+    expect(claimed.t.tickets.byNumber(GUILD_ID, 1).closedAt).toBeNull();
+
+    const demoted = await answered(() => {}, { userId: STRANGER_ID });
+    expect(demoted.key).toBe("ticketCloseNoPermission");
+    expect(demoted.t.tickets.byNumber(GUILD_ID, 1).closedAt).toBeNull();
+  });
+
+  it("isn't asked about when this person can't close the ticket", async () => {
+    const t = await opened();
+    expect((await t.click(CLOSE_BUTTON, { userId: STRANGER_ID })).outcome.key).toBe("ticketCloseNoPermission");
+    await t.run("claim", { userId: ADMIN_ID, roleIds: [STAFF_ROLE_ID] });
+    expect((await t.click(CLOSE_BUTTON, STAFF)).outcome.key).toBe("ticketCloseClaimedOnly");
+
+    // A closed ticket kept for staff still shows its button.
+    const kept = await opened();
+    await kept.guildSettings.set(GUILD_ID, Setting.TICKET_PANEL, { onClose: "keep" });
+    await kept.press(STAFF, { answer: "skip" });
+    expect(kept.thread).toMatchObject({ locked: true, archived: true });
+    expect((await kept.click(CLOSE_BUTTON, STAFF)).outcome.key).toBe("ticketAlreadyClosed");
+    expect(kept.member.roles.add).not.toHaveBeenCalled();
+  });
+
+  it("still closes the ticket and gives it when the ticket's own message couldn't be posted", async () => {
+    const t = await opened();
+    const yes = t.interaction({ customId: `${CLOSE_ANSWER_PREFIX}give`, channelId: t.thread.id, ...STAFF });
+    yes.followUp.mockRejectedValueOnce(new Error("Service Unavailable"));
+    expect(await t.command.componentPrefixes[CLOSE_ANSWER_PREFIX].handle(yes)).toMatchObject({ key: "ticketClosedLog" });
+    expect(t.member.roles.add).toHaveBeenCalledTimes(1);
+    // Whoever closed it is told instead, in place of the question.
+    expect(yes.editReply.mock.calls).toEqual([[{ content: GIVEN_TEXT, allowedMentions: { parse: [] }, message: undefined }]]);
+    t.expectClosed();
   });
 
   it("isn't given when a quiet ticket closes by itself", async () => {
@@ -2815,9 +2960,7 @@ describe("the role given when staff close a ticket", () => {
       const close = await t.press(STAFF);
       expect(t.member.roles.add).not.toHaveBeenCalled();
       expect(close.editReply).not.toHaveBeenCalled();
-      const note = close.followUp.mock.calls[0][0];
-      expect(note.flags).toBe(MessageFlags.Ephemeral);
-      expect(note.content).toContain(`I couldn't give <@${MEMBER_ID}> <@&${VERIFIED}>.`);
+      expect(notes(close).map((note) => note.content)).toEqual([expect.stringContaining(`I couldn't give <@${MEMBER_ID}> <@&${VERIFIED}>.`)]);
       expect(t.logged()).toBe(`Didn't give <@&${VERIFIED}>: ${why}`);
       t.expectClosed();
     }
@@ -2831,7 +2974,7 @@ describe("the role given when staff close a ticket", () => {
     const close = await t.press(STAFF);
     expect(t.member.roles.add.mock.calls.map(([roleId]) => roleId)).toEqual([VERIFIED, HELPER]);
     expect(close.editReply.mock.calls[0][0].content).toContain(`<@${MEMBER_ID}> now has <@&${HELPER}>.`);
-    expect(close.followUp.mock.calls[0][0].content).toContain(`I couldn't give <@${MEMBER_ID}> <@&${VERIFIED}>, <@&${DELETED}>.`);
+    expect(notes(close)[0].content).toContain(`I couldn't give <@${MEMBER_ID}> <@&${VERIFIED}>, <@&${DELETED}>.`);
     expect(t.logged()).toBe(`Gave <@&${HELPER}>\nDidn't give <@&${VERIFIED}>: Discord refused\nDidn't give <@&${DELETED}>: it was deleted`);
     t.expectClosed();
 
@@ -2851,7 +2994,7 @@ describe("the role given when staff close a ticket", () => {
     const left = await opened();
     left.guild.members.cache.delete(MEMBER_ID);
     const close = await left.press(STAFF);
-    expect(close.followUp.mock.calls[0][0].content).toContain(`<@${MEMBER_ID}> left the server, so they didn't get <@&${VERIFIED}>.`);
+    expect(notes(close)[0].content).toContain(`<@${MEMBER_ID}> left the server, so they didn't get <@&${VERIFIED}>.`);
     expect(left.logged()).toBe(`Didn't give <@&${VERIFIED}>: the member left the server`);
     left.expectClosed();
 
@@ -2859,7 +3002,7 @@ describe("the role given when staff close a ticket", () => {
     const unknown = await opened();
     unknown.guild.members.fetch.mockRejectedValueOnce(new Error("Service Unavailable"));
     const failed = await unknown.press(STAFF);
-    expect(failed.followUp.mock.calls[0][0].content).toContain(`I couldn't give <@${MEMBER_ID}> <@&${VERIFIED}>.`);
+    expect(notes(failed)[0].content).toContain(`I couldn't give <@${MEMBER_ID}> <@&${VERIFIED}>.`);
     expect(unknown.logged()).toBe(`Didn't give <@&${VERIFIED}>: the bot couldn't look the member up`);
     unknown.expectClosed();
 
@@ -2868,7 +3011,7 @@ describe("the role given when staff close a ticket", () => {
     const second = await held.press(STAFF);
     expect(isQuarantined).toHaveBeenCalledWith(GUILD_ID, MEMBER_ID);
     expect(held.member.roles.add).not.toHaveBeenCalled();
-    expect(second.followUp.mock.calls[0][0].content).toContain(`<@${MEMBER_ID}> is in quarantine, so they didn't get <@&${VERIFIED}>.`);
+    expect(notes(second)[0].content).toContain(`<@${MEMBER_ID}> is in quarantine, so they didn't get <@&${VERIFIED}>.`);
     held.expectClosed();
   });
 

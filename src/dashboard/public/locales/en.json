@@ -1410,7 +1410,7 @@
   "ticketClosedCategoryHelp": "Closed ticket channels move here. Empty: they stay where they are.",
   "ticketCloseRole": "Role when staff close a ticket",
   "ticketCloseRoleNone": "No role",
-  "ticketCloseRoleHelp": "The member who opened the ticket gets it, for example @Verified after a check. It's also given when they accept a close request from staff, but not when they close the ticket themselves or it closes by itself. Ticket types can have their own. Bot roles and roles with moderator permissions aren't listed.",
+  "ticketCloseRoleHelp": "The member who opened the ticket gets it, for example @Verified after a check. The Close ticket button asks staff first. The member also gets it when they accept a close request from staff, but not when they close the ticket themselves or it closes by itself. Ticket types can have their own. Bot roles and roles with moderator permissions aren't listed.",
   "ticketClosedCategoryNone": "Leave them where they are",
   "ticketsCleanupTitle": "Closed tickets still in Discord",
   "ticketsCleanupHelp": "{count} closed tickets still have their thread or channel in Discord. Their transcripts are saved, so they can be deleted.",
