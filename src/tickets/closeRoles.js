@@ -120,14 +120,14 @@ export async function giveCloseRoles({ guild, ticket, roleIds, reason, notGiven 
       outcome.had.push(roleId);
       continue;
     }
-    const why = problemWith(guild, guild.roles.cache.get(roleId));
-    if (why) {
-      outcome.failed.push({ roleId, why });
-      continue;
-    }
     try {
-      await addRoles(member, [roleId], reason);
-      outcome.given.push(roleId);
+      const why = problemWith(guild, guild.roles.cache.get(roleId));
+      if (why) {
+        outcome.failed.push({ roleId, why });
+      } else {
+        await addRoles(member, [roleId], reason);
+        outcome.given.push(roleId);
+      }
     } catch (error) {
       logger.warn("Couldn't give a member their closed ticket's role", { guildId: guild.id, ticket: ticket.number, roleId, error });
       outcome.failed.push({ roleId, why: "Discord refused" });

@@ -2834,6 +2834,17 @@ describe("the role given when staff close a ticket", () => {
     expect(close.followUp.mock.calls[0][0].content).toContain(`I couldn't give <@${MEMBER_ID}> <@&${VERIFIED}>, <@&${DELETED}>.`);
     expect(t.logged()).toBe(`Gave <@&${HELPER}>\nDidn't give <@&${VERIFIED}>: Discord refused\nDidn't give <@&${DELETED}>: it was deleted`);
     t.expectClosed();
+
+    // An error while looking at a role doesn't stop the rest either.
+    const broken = await opened({ gives: [VERIFIED, HELPER] });
+    Object.defineProperty(broken.guild.roles.cache.get(VERIFIED), "editable", {
+      get() {
+        throw new Error("The bot's own member isn't known yet");
+      },
+    });
+    await broken.press(STAFF);
+    expect(broken.member.roles.add.mock.calls.map(([roleId]) => roleId)).toEqual([HELPER]);
+    broken.expectClosed();
   });
 
   it("says so when the member left, can't be looked up or is in quarantine, and gives nothing", async () => {
