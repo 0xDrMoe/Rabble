@@ -92,6 +92,7 @@ export const FEATURE_PAGES = [
       ["Forms before the ticket opens", "Up to five questions per type: one line, a paragraph, or a pick-one list. The answers are the ticket's first message."],
       ["Threads or channels", "Open tickets as private threads, or as channels in a category you choose, per panel."],
       ["Transcripts", "When a ticket closes, the conversation is kept as a transcript page your staff can open from the ticket log."],
+      ["A role when it's done", "Give members a role when your staff close their ticket, like Verified once you've checked them. Set it for a whole panel or per ticket type."],
       ["Know how support is going", "Members can rate the help they got, and the Tickets page shows how many tickets were opened and closed and how fast staff answered."],
       ["Staff statistics", "A page that shows who claimed and closed what, how long tickets waited, and the ratings each person got.", "pro"],
     ],

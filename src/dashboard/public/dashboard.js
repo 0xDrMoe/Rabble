@@ -13818,64 +13818,86 @@ function readTicketQuestions(container) {
 // as chips with a remove button, and a dropdown to add another. `emptyKey`
 // says what having none means. Changes fire "input", so forms refresh.
 // Read the choice back with readRoleChooser().
+//   pickable  the roles that can be added, when that isn't all of `roles`: one
+//             that was chosen before keeps its name
+//   noneKey   "none" can be picked too, apart from picking nothing: `value` is
+//             [] for that and null for nothing. Read it with readOwnRoles().
 const MAX_TICKET_ROLES = 10;
+const NO_ROLE = "none";
 
-function roleChooser({ className, roles, value = [], emptyKey, labelKey, max = MAX_TICKET_ROLES, addKey = "ticketRolesAdd", fullKey = "ticketRolesFull" }) {
-  const chosen = [...new Set(value)];
+function roleChooser({ className, roles, pickable = roles, value = [], emptyKey, noneKey = null, labelKey, max = MAX_TICKET_ROLES, addKey = "ticketRolesAdd", fullKey = "ticketRolesFull" }) {
+  const chosen = [...new Set(value ?? [])];
+  let none = Boolean(noneKey) && value?.length === 0;
   const chips = h("div", { class: "role-chips" });
   const empty = h("span", { class: "muted small-text" }, t(emptyKey));
   const add = h("select", { class: "role-chooser-add", "aria-label": t(labelKey) });
   const element = h("div", { class: `role-chooser ${className}` }, chips, add);
   const roleName = (id) => roles.find((role) => role.id === id)?.label ?? t("unknownOption", { id });
   const changed = () => element.dispatchEvent(new Event("input", { bubbles: true }));
+  const chip = (id, name, onRemove) =>
+    h(
+      "span",
+      { class: "badge role-chip", "data-id": id },
+      h("span", {}, name),
+      h(
+        "button",
+        {
+          type: "button",
+          class: "role-chip-remove",
+          title: t("tagRemove"),
+          "aria-label": `${t("tagRemove")} ${name}`,
+          onclick: () => {
+            onRemove();
+            draw();
+            changed();
+          },
+        },
+        "×",
+      ),
+    );
   function draw() {
-    chips.replaceChildren(
-      ...(chosen.length === 0
-        ? [empty]
-        : inRoleOrder(chosen, roles).map((id) => {
-            const chip = h(
-              "span",
-              { class: "badge role-chip", "data-id": id },
-              h("span", {}, roleName(id)),
-              h(
-                "button",
-                {
-                  type: "button",
-                  class: "role-chip-remove",
-                  title: t("tagRemove"),
-                  "aria-label": `${t("tagRemove")} ${roleName(id)}`,
-                  onclick: () => {
-                    chosen.splice(chosen.indexOf(id), 1);
-                    draw();
-                    changed();
-                  },
-                },
-                "×",
-              ),
-            );
-            return chip;
-          })),
-    );
-    const left = roles.filter((role) => !chosen.includes(role.id));
+    const full = chosen.length >= max;
+    element.toggleAttribute("data-none", none);
+    const picked = none
+      ? [chip(null, t(noneKey), () => (none = false))]
+      : inRoleOrder(chosen, roles).map((id) => chip(id, roleName(id), () => chosen.splice(chosen.indexOf(id), 1)));
+    chips.replaceChildren(...(picked.length > 0 ? picked : [empty]));
+    const options = [
+      ...(noneKey && !none ? [{ id: NO_ROLE, label: t(noneKey) }] : []),
+      ...(full ? [] : pickable.filter((role) => !chosen.includes(role.id))),
+    ];
     add.replaceChildren(
-      h("option", { value: "" }, chosen.length >= max ? t(fullKey, { max }) : t(addKey)),
-      ...left.map((role) => h("option", { value: role.id }, role.label)),
+      h("option", { value: "" }, full ? t(fullKey, { max }) : t(addKey)),
+      ...options.map((option) => h("option", { value: option.id }, option.label)),
     );
-    add.disabled = chosen.length >= max || left.length === 0;
+    add.disabled = options.length === 0;
   }
   add.addEventListener("change", (event) => {
     event.stopPropagation();
-    if (add.value && chosen.length < max) {
-      chosen.push(add.value);
-      draw();
-      changed();
+    if (!add.value) {
+      return;
     }
+    none = add.value === NO_ROLE;
+    if (none) {
+      chosen.length = 0;
+    } else {
+      chosen.push(add.value);
+    }
+    draw();
+    changed();
   });
   draw();
   return element;
 }
 
-const readRoleChooser = (element) => [...element.querySelectorAll(":scope > .role-chips > .role-chip")].map((chip) => chip.dataset.id);
+const readRoleChooser = (element) => [...element.querySelectorAll(":scope > .role-chips > .role-chip[data-id]")].map((chip) => chip.dataset.id);
+
+// A chooser with a noneKey: the chosen role IDs, [] for "none", or null while
+// nothing is picked.
+const readOwnRoles = (element) => {
+  const chosen = readRoleChooser(element);
+  return chosen.length > 0 || element.hasAttribute("data-none") ? chosen : null;
+};
 
 // Up to this many roles in a "Role to ping" setting (feeds, form feeds, bump
 // reminders); the server checks the same limit.
@@ -13925,7 +13947,8 @@ function pingRolesField({ labelKey, helpKey, roles, value = [], emptyKey }) {
 // A category's saved staff roles: the list, or the one role saved before lists.
 const categoryStaff = (category) => category.staffRoleIds ?? (category.staffRoleId ? [category.staffRoleId] : []);
 
-function categoryRow(category, roles, onRemove) {
+// `givable` are the roles closing a ticket may give (see ticketPanelEditor).
+function categoryRow(category, { roles, givable }, onRemove) {
   const value = category ?? { id: newCategoryId(), label: "", emoji: null, description: null, staffRoleIds: [], openRoleIds: [], style: "primary", intro: null, nameFormat: null, pingStaff: null, questions: [] };
   const questions = editableList({
     items: (value.questions ?? []).map(ticketQuestion),
@@ -13938,6 +13961,15 @@ function categoryRow(category, roles, onRemove) {
   const ping = value.pingStaff === true ? "on" : value.pingStaff === false ? "off" : "";
   const staff = roleChooser({ className: "category-staff", roles, value: categoryStaff(value), emptyKey: "ticketCategoryStaffDefault", labelKey: "ticketCategoryStaff" });
   const openers = roleChooser({ className: "category-open", roles, value: value.openRoleIds ?? [], emptyKey: "ticketCategoryOpenDefault", labelKey: "ticketCategoryOpen" });
+  const closeRoles = roleChooser({
+    className: "category-close-role",
+    roles,
+    pickable: givable,
+    value: value.closeRoleIds ?? null,
+    emptyKey: "ticketCategoryOpenDefault",
+    noneKey: "ticketCloseRoleNone",
+    labelKey: "ticketCategoryCloseRole",
+  });
   const row = h(
     "details",
     { class: "category-row", "data-id": value.id, open: !category },
@@ -13959,6 +13991,7 @@ function categoryRow(category, roles, onRemove) {
       { class: "category-grid category-roles" },
       h("div", { class: "field" }, h("span", { class: "field-label" }, t("ticketCategoryStaff")), staff, h("span", { class: "help" }, t("ticketCategoryStaffHelp"))),
       h("div", { class: "field" }, h("span", { class: "field-label" }, t("ticketCategoryOpen")), openers, h("span", { class: "help" }, t("ticketCategoryOpenHelp"))),
+      h("div", { class: "field" }, h("span", { class: "field-label" }, t("ticketCategoryCloseRole")), closeRoles, h("span", { class: "help" }, t("ticketCategoryCloseRoleHelp"))),
     ),
     ticketField("ticketCategoryDescription", h("input", { class: "category-description", type: "text", maxLength: 200, value: value.description ?? "", placeholder: t("ticketCategoryDescriptionPlaceholder") })),
     ticketField(
@@ -14009,6 +14042,7 @@ function readTicketCategories(form) {
       description: row.querySelector(".category-description").value.trim() || null,
       staffRoleIds: readRoleChooser(row.querySelector(".category-staff")),
       openRoleIds: readRoleChooser(row.querySelector(".category-open")),
+      closeRoleIds: readOwnRoles(row.querySelector(".category-close-role")),
       style: row.querySelector(".category-style").value,
       intro: row.querySelector(".category-intro").value.trim() || null,
       nameFormat: row.querySelector(".category-name-format").value.trim() || null,
@@ -14289,24 +14323,28 @@ const TICKET_STEPS = [
 ];
 
 // `panel` is { id ("main", a panel's ID, or null for a new one), channelId,
-// staffRoleIds, openRoleIds, look, categories }. `onSaved(panelId)` runs
-// after a save, with the settings already updated.
+// staffRoleIds, openRoleIds, closeRoleIds, look, categories }.
+// `onSaved(panelId)` runs after a save, with the settings already updated.
 function ticketPanelEditor(guildId, data, panel, { onSaved }) {
   const defaults = data.ticketDefaults;
   const look = panel.look ?? {};
   const isMain = panel.id === "main";
   const posted = Boolean(panel.channelId);
   // Staff roles and who can open: any role but @everyone and bots' own roles.
-  const roles = data.roles.filter((role) => role.id !== guildId && !role.managed).map((role) => roleItem(role));
+  // What closing a ticket gives: none with moderator permissions either.
+  const ownRoles = data.roles.filter((role) => role.id !== guildId && !role.managed);
+  const roles = ownRoles.map((role) => roleItem(role));
+  const givable = ownRoles.filter((role) => (BigInt(role.permissions ?? 0) & MODERATOR_PERMISSION_BITS) === 0n).map((role) => roleItem(role));
   const textChannels = data.channels.filter((channel) => channel.type === CHANNEL.TEXT).map((channel) => channelItem(channel, data.channels));
   const channel = picker({ id: "tkChannel", options: textChannels, value: panel.channelId ?? "", emptyLabel: isMain ? t("ticketPanelNotPosted") : t("ticketPanelPickChannel") });
   channel.required = !isMain;
   const staffRoles = roleChooser({ className: "panel-staff", roles, value: panel.staffRoleIds ?? [], emptyKey: "ticketPanelStaffDefault", labelKey: "ticketPanelStaff" });
   const openRoles = roleChooser({ className: "panel-open", roles, value: panel.openRoleIds ?? [], emptyKey: "ticketPanelOpenDefault", labelKey: "ticketPanelOpen" });
+  const closeRoles = roleChooser({ className: "panel-close-role", roles, pickable: givable, value: panel.closeRoleIds ?? [], emptyKey: "ticketCloseRoleNone", labelKey: "ticketCloseRole" });
   const categories = editableList({
     items: panel.categories ?? [],
     limitKey: "ticketCategories",
-    makeRow: (category, remove) => categoryRow(category, roles, remove),
+    makeRow: (category, remove) => categoryRow(category, { roles, givable }, remove),
     focus: ".category-label",
     emptyKey: "ticketCategoriesNone",
     addKey: "ticketCategoriesAdd",
@@ -14374,10 +14412,18 @@ function ticketPanelEditor(guildId, data, panel, { onSaved }) {
   const stepBodies = {
     setup: [
       field("ticketPanelChannel", isMain ? "ticketPanelChannelMainHelp" : "ticketPanelChannelHelp", channel),
-      h("div", { class: "field" }, h("span", { class: "field-label" }, t("ticketPanelStaff")), staffRoles, h("span", { class: "help" }, t("ticketPanelStaffHelp"))),
+      h("div", { class: "field" }, h("span", { class: "field-label" }, t("ticketPanelStaff")), staffRoles, h("span", { class: "help" }, t("ticketPanelStaffHelp", { step: TICKET_STEPS.findIndex(({ id }) => id === "new") + 1 }))),
       h("div", { class: "field" }, h("span", { class: "field-label" }, t("ticketPanelOpen")), openRoles, h("span", { class: "help" }, t("ticketPanelOpenHelp"))),
     ],
-    place: [field("ticketMode", null, mode), modeHelp, openCategoryField, field("ticketOnClose", null, onClose), onCloseHelp, closedCategoryField],
+    place: [
+      field("ticketMode", null, mode),
+      modeHelp,
+      openCategoryField,
+      field("ticketOnClose", null, onClose),
+      onCloseHelp,
+      closedCategoryField,
+      h("div", { class: "field" }, h("span", { class: "field-label" }, t("ticketCloseRole")), closeRoles, h("span", { class: "help" }, t("ticketCloseRoleHelp"))),
+    ],
     panel: [
       h("div", { class: "field" }, h("span", { class: "field-label" }, t("embedColor")), color),
       h("p", { class: "help" }, t("ticketColorHelp")),
@@ -14483,6 +14529,7 @@ function ticketPanelEditor(guildId, data, panel, { onSaved }) {
     channelId: channel.value || null,
     staffRoleIds: readRoleChooser(staffRoles),
     openRoleIds: readRoleChooser(openRoles),
+    closeRoleIds: readRoleChooser(closeRoles),
     look: readTicketLook(form),
     categories: readTicketCategories(form) ?? [],
   });
@@ -14549,6 +14596,15 @@ function ticketPanelEditor(guildId, data, panel, { onSaved }) {
         now.onClose === "keep" && now.mode === "channel" && now.closedCategoryId
           ? `${t("ticketOnCloseKeep")} · ${categoryName(now.closedCategoryId)}`
           : t(now.onClose === "keep" ? "ticketOnCloseKeep" : "ticketOnCloseDelete"),
+      ],
+      [
+        "place",
+        t("ticketCloseRole"),
+        // The panel's, then each type that has its own.
+        [
+          roleNames(where.closeRoleIds, "ticketCloseRoleNone"),
+          ...kinds.filter((kind) => kind.closeRoleIds).map((kind) => `${kind.label || t("ticketCategoryNew")}: ${roleNames(kind.closeRoleIds, "ticketCloseRoleNone")}`),
+        ].join(" · "),
       ],
       ["panel", t("ticketSectionPanel"), h("span", {}, chip, `${now.title || defaults.title} · ${hexColor(now.color ?? defaults.color).toUpperCase()}`)],
       ["types", t("ticketCategories"), kinds.length > 0 ? kinds.map((kind) => `${kind.emoji ? `${kind.emoji} ` : ""}${kind.label || t("ticketCategoryNew")}`).join(", ") : t("ticketReviewNoTypes")],
@@ -14636,6 +14692,7 @@ function ticketPanelsOf(data) {
       messageId: main.messageId ?? null,
       staffRoleIds: main.staffRoleIds ?? [],
       openRoleIds: main.openRoleIds ?? [],
+      closeRoleIds: main.closeRoleIds ?? [],
       look: data.settings.ticketPanel ?? {},
       categories: data.settings.ticketCategories ?? [],
     },
@@ -14659,6 +14716,8 @@ function ticketPanelManager(guildId, data) {
     return found ? `#${found.name}` : t("unknownOption", { id });
   };
   const roleNames = (ids) => inRoleOrder(ids, data.roles).map((id) => `@${data.roles.find((role) => role.id === id)?.name ?? t("unknownOption", { id })}`).join(", ");
+  // Every role its tickets give when staff close them, its types' own included.
+  const closeRolesOf = (panel) => [...new Set([panel, ...(panel.categories ?? [])].flatMap((entry) => entry.closeRoleIds ?? []))];
 
   function savedSettings() {
     state.cache = { guildId, data, at: Date.now() };
@@ -14698,6 +14757,7 @@ function ticketPanelManager(guildId, data) {
                 t("ticketPanelTypesCount", { count: (panel.categories ?? []).length }),
                 panel.staffRoleIds?.length > 0 ? t("ticketPanelStaffList", { roles: roleNames(panel.staffRoleIds) }) : t("ticketPanelStaffDefault"),
                 panel.openRoleIds?.length > 0 ? t("ticketPanelOpenList", { roles: roleNames(panel.openRoleIds) }) : null,
+                closeRolesOf(panel).length > 0 ? t("ticketPanelCloseRoleList", { roles: roleNames(closeRolesOf(panel)) }) : null,
               ]
                 .filter(Boolean)
                 .join(" · "),
@@ -14715,7 +14775,10 @@ function ticketPanelManager(guildId, data) {
     }
     state.unsaved = false;
     selected = panelId;
-    const panel = panelId === null ? { id: null, channelId: null, staffRoleIds: [], openRoleIds: [], look: {}, categories: [] } : ticketPanelsOf(data).find((entry) => entry.id === panelId);
+    const panel =
+      panelId === null
+        ? { id: null, channelId: null, staffRoleIds: [], openRoleIds: [], closeRoleIds: [], look: {}, categories: [] }
+        : ticketPanelsOf(data).find((entry) => entry.id === panelId);
     if (!panel) {
       return pick("main");
     }

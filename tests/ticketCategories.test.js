@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkCategories, InvalidCategories, isButtonEmoji, MAX_CATEGORIES, normalizeCategories, subjectFromAnswers } from "../src/tickets/categories.js";
+import { checkCategories, describeCategories, InvalidCategories, isButtonEmoji, MAX_CATEGORIES, normalizeCategories, subjectFromAnswers } from "../src/tickets/categories.js";
 
 const ROLE_ID = "700000000000000001";
 const isRole = (id) => id === ROLE_ID;
@@ -58,6 +58,26 @@ describe("ticket categories", () => {
     for (const value of bad) {
       expect(() => checkCategories(value, { isRole })).toThrow(InvalidCategories);
     }
+  });
+
+  it("keeps the role a category gives when staff close its ticket, apart from none and the panel's", () => {
+    const VERIFIED = "700000000000000003";
+    const options = { isRole, isGivable: (id) => id === VERIFIED };
+    const checked = (closeRoleIds) => checkCategories([{ ...bug, closeRoleIds }], options)[0];
+    expect(checked([VERIFIED, VERIFIED]).closeRoleIds).toEqual([VERIFIED]);
+    expect(checked([]).closeRoleIds).toEqual([]);
+    // The panel's: nothing is saved, so a category from before is still equal to itself.
+    for (const closeRoleIds of [null, undefined]) {
+      expect(checked(closeRoleIds)).toEqual(cleaned);
+      expect("closeRoleIds" in checked(closeRoleIds)).toBe(false);
+    }
+    // A role that isn't one the bot may give, and any role at all when the caller doesn't say which are.
+    expect(() => checked([ROLE_ID])).toThrow(/role given when staff close it: pick roles that exist/);
+    expect(() => checkCategories([{ ...bug, closeRoleIds: [VERIFIED] }], { isRole })).toThrow(InvalidCategories);
+
+    const saved = normalizeCategories([{ ...bug, closeRoleIds: [VERIFIED] }, { ...bug, id: "none", closeRoleIds: [] }, { ...bug, id: "broken", closeRoleIds: "x" }, { ...bug, id: "panel" }]);
+    expect(saved.map((category) => category.closeRoleIds)).toEqual([[VERIFIED], [], [], undefined]);
+    expect(describeCategories(saved.slice(0, 2))).toBe(`🐞 Bug report (staff <@&${ROLE_ID}>; gives <@&${VERIFIED}>) · 1 question(s); 🐞 Bug report (staff <@&${ROLE_ID}>; gives no role) · 1 question(s)`);
   });
 
   it("keeps each category's own look, intro, thread name, ping and question settings", () => {

@@ -85,8 +85,10 @@ export function transcriptButtonRow(transcriptLink) {
 
 // One log entry. `messageCount` is for a closed ticket's transcript; its
 // dashboard page is a button under the entry (transcriptButtonRow).
-// `aiSummary` is a closed ticket's AI summary; `triage` a new ticket's AI triage.
-export function buildTicketEventEmbed({ ticket, event, actorId = null, userIds = [], detail = null, messageCount, aiSummary = null, triage = null, at = Date.now() }) {
+// `roleNote` is what a closed ticket did with the role it gives (closeRoleNote
+// in tickets/closeRoles.js), `aiSummary` its AI summary; `triage` a new
+// ticket's AI triage.
+export function buildTicketEventEmbed({ ticket, event, actorId = null, userIds = [], detail = null, roleNote = null, messageCount, aiSummary = null, triage = null, at = Date.now() }) {
   const style = STYLE[event] ?? STYLE[TicketEvent.CLOSED];
   const fields = [
     { name: "Member", value: `<@${ticket.userId}>`, inline: true },
@@ -106,6 +108,7 @@ export function buildTicketEventEmbed({ ticket, event, actorId = null, userIds =
       field("Category", ticket.categoryLabel, true);
       field("Subject", ticket.subject);
       field("Reason", detail);
+      field("Role", roleNote);
       field("AI summary", aiSummary);
       break;
     case TicketEvent.AI_TRIAGED:
@@ -164,10 +167,10 @@ export function createTicketLog({ tickets, poster, guildSettings, logger, dashbo
     // files and the server hasn't switched the file off
     // (Setting.TICKET_TRANSCRIPT_FILE). Never throws: the ticket carries on
     // whatever the log does.
-    async record(guild, ticket, { event, actorId = null, userIds = [], detail = null, transcript, transcriptData, messageCount, aiSummary = null, triage = null }) {
+    async record(guild, ticket, { event, actorId = null, userIds = [], detail = null, roleNote = null, transcript, transcriptData, messageCount, aiSummary = null, triage = null }) {
       const at = now();
       try {
-        tickets.addEvent(ticket, { event, actorId, userIds, detail, createdAt: at });
+        tickets.addEvent(ticket, { event, actorId, userIds, detail: [detail, roleNote].filter(Boolean).join("\n") || null, createdAt: at });
       } catch (error) {
         logger.warn("Couldn't save a ticket event", { guildId: ticket.guildId, ticket: ticket.number, event, error });
       }
@@ -188,7 +191,7 @@ export function createTicketLog({ tickets, poster, guildSettings, logger, dashbo
           guild,
           TICKET_LOG_SETTINGS,
           ({ canAttach }) => ({
-            embed: buildTicketEventEmbed({ ticket, event, actorId, userIds, detail, messageCount, aiSummary, triage, at }),
+            embed: buildTicketEventEmbed({ ticket, event, actorId, userIds, detail, roleNote, messageCount, aiSummary, triage, at }),
             components: link ? [transcriptButtonRow(link)] : [],
             files:
               attachFile && canAttach

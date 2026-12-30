@@ -6,14 +6,17 @@
 // The first, "main", panel is saved the way the only panel always was, so
 // servers set up before keep working untouched:
 //
-//   Setting.TICKETS            { channelId, messageId, staffRoleIds, openRoleIds, title, message }
+//   Setting.TICKETS            { channelId, messageId, staffRoleIds, openRoleIds, closeRoleIds, title, message }
 //                              (older saves have one `staffRoleId` instead of staffRoleIds)
 //   Setting.TICKET_PANEL       its look (tickets/panel.js)
 //   Setting.TICKET_CATEGORIES  its categories (tickets/categories.js)
 //
 // Every other panel is one entry of Setting.TICKET_PANELS:
 //
-//   { id, channelId, messageId, staffRoleIds, openRoleIds, look, categories }
+//   { id, channelId, messageId, staffRoleIds, openRoleIds, closeRoleIds, look, categories }
+//
+// closeRoleIds are the roles members get when staff close their ticket
+// (tickets/closeRoles.js).
 //
 // What's shared by all panels: one open ticket per member, the open-ticket
 // cap, support settings (auto-close, ratings) and the ticket log.
@@ -63,6 +66,7 @@ export function mainPanel(guildSettings, guildId) {
     messageId: typeof saved?.messageId === "string" ? saved.messageId : null,
     staffRoleIds: mainStaffRoleIds(saved),
     openRoleIds: roleList(saved?.openRoleIds),
+    closeRoleIds: roleList(saved?.closeRoleIds),
     look: mainPanelLook(guildSettings, guildId),
     categories: mainPanelCategories(guildSettings, guildId),
   };
@@ -86,6 +90,7 @@ export function normalizeExtraPanels(saved) {
       messageId: snowflakeOrNull(value.messageId),
       staffRoleIds: roleList(value.staffRoleIds),
       openRoleIds: roleList(value.openRoleIds),
+      closeRoleIds: roleList(value.closeRoleIds),
       look: normalizeLook(value.look),
       categories: normalizeCategories(value.categories),
     });
@@ -107,6 +112,9 @@ export async function saveExtraPanels(guildSettings, guildId, panels) {
 export const ticketPanels = (guildSettings, guildId) => [mainPanel(guildSettings, guildId), ...extraPanels(guildSettings, guildId)];
 
 export const isPosted = (panel) => Boolean(panel?.channelId);
+
+// Every role `panel` gives when staff close a ticket, its types' own included.
+export const givenCloseRoles = (panel) => [...new Set([...panel.closeRoleIds, ...panel.categories.flatMap((category) => category.closeRoleIds ?? [])])];
 
 // The panel with this ID ("main" or null for the main one), or undefined.
 export function findPanel(guildSettings, guildId, panelId) {
@@ -132,8 +140,8 @@ export function newPanelId(panels) {
 export async function saveMainPanel(guildSettings, guildId, changes) {
   const saved = guildSettings.get(guildId, Setting.TICKETS) ?? {};
   const { staffRoleId: _old, ...rest } = saved;
-  const next = { ...rest, staffRoleIds: mainStaffRoleIds(saved), openRoleIds: roleList(saved.openRoleIds), ...changes };
-  const empty = !next.channelId && next.staffRoleIds.length === 0 && next.openRoleIds.length === 0;
+  const next = { ...rest, staffRoleIds: mainStaffRoleIds(saved), openRoleIds: roleList(saved.openRoleIds), closeRoleIds: roleList(saved.closeRoleIds), ...changes };
+  const empty = !next.channelId && [next.staffRoleIds, next.openRoleIds, next.closeRoleIds].every((roleIds) => roleIds.length === 0);
   if (empty) {
     await guildSettings.clear(guildId, Setting.TICKETS);
   } else {

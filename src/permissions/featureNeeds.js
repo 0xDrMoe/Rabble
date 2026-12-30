@@ -32,8 +32,7 @@ import { normalizeAntiNuke, Punishment } from "../raid/antiNuke.js";
 import { GateAction, joinGateOn, normalizeJoinGate } from "../raid/raid.js";
 import { Setting } from "../settings/guildSettings.js";
 import { normalizeCounters } from "../stats/statsCounters.js";
-import { normalizeLook } from "../tickets/panel.js";
-import { normalizeExtraPanels } from "../tickets/panels.js";
+import { givenCloseRoles, isPosted, ticketPanels } from "../tickets/panels.js";
 
 const isId = (value) => typeof value === "string" && /^\d{17,20}$/.test(value);
 
@@ -46,6 +45,8 @@ const TICKET_CHANNELS = ["ViewChannel", "SendMessages", "EmbedLinks", "ReadMessa
 const TEMP_VOICE = ["ViewChannel", "ManageChannels", "ManageRoles", "MoveMembers", "Connect"];
 
 const SERVER = Symbol("server");
+
+const postedTicketPanels = (settings) => ticketPanels({ get: (_guildId, setting) => settings[setting] }, null).filter(isPosted);
 
 const PUNISH = { timeout: "ModerateMembers", kick: "KickMembers", ban: "BanMembers" };
 
@@ -209,18 +210,17 @@ export function featureNeeds(settings = {}) {
     }
   });
 
-  // Tickets: each posted panel, in threads or channels.
+  // Tickets: each posted panel, in threads or channels, and the roles its
+  // tickets give when staff close them.
   safely(() => {
-    const main = settings[Setting.TICKETS];
-    const panels = [
-      ...(isId(main?.channelId) ? [{ channelId: main.channelId, look: normalizeLook(settings[Setting.TICKET_PANEL]) }] : []),
-      ...normalizeExtraPanels(settings[Setting.TICKET_PANELS]),
-    ];
-    for (const panel of panels) {
+    for (const panel of postedTicketPanels(settings)) {
+      if (givenCloseRoles(panel).length > 0) {
+        add("tickets", ["ManageRoles"]);
+      }
       // The claim lock removes other staff's messages from claimed tickets,
       // so it needs Manage Messages where the tickets are.
-      const withLock = (permissions) => (panel.look?.claimLock ? [...permissions, "ManageMessages"] : permissions);
-      if (panel.look?.mode === "channel") {
+      const withLock = (permissions) => (panel.look.claimLock ? [...permissions, "ManageMessages"] : permissions);
+      if (panel.look.mode === "channel") {
         add("tickets", POST, panel.channelId);
         if (isId(panel.look.categoryId)) {
           add("tickets", withLock(TICKET_CHANNELS), panel.look.categoryId);
@@ -381,6 +381,9 @@ export function givenRoles(settings = {}) {
   add(settings[Setting.QUARANTINE_ROLE], "quarantine", "moderation");
   add(settings[Setting.BIRTHDAYS]?.roleId, "birthday", "birthdays");
   add(settings[Setting.PRO_SUPPORTER_ROLE], "proSupporter", "overview");
+  for (const roleId of postedTicketPanels(settings).flatMap(givenCloseRoles)) {
+    add(roleId, "ticketClose", "tickets");
+  }
   for (const color of Array.isArray(settings[Setting.COLORS]) ? settings[Setting.COLORS] : []) {
     add(color?.roleId, "color", "colors");
   }
