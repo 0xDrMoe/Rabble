@@ -982,13 +982,18 @@ function languageSelect() {
   );
 }
 
+// The language menu for someone who isn't logged in. On a phone only the globe
+// shows, with the menu lying unseen over it (style.css): the languages' names
+// need more room than a small phone has beside the login button.
+const languagePick = () => h("label", { class: "language-pick", title: t("language") }, icon("globe"), languageSelect());
+
 // The account button in the top bar and its menu: appearance, language, log out.
 // Logged out, only the language menu is shown.
 function renderAccount() {
   const account = document.getElementById("account");
   if (!state.me) {
     account.replaceChildren(
-      languageSelect(),
+      languagePick(),
       h(
         "button",
         { class: "icon-button", type: "button", "aria-label": t("appearanceTitle"), title: t("appearanceTitle"), onclick: openAppearance },
