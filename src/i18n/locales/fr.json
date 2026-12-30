@@ -1252,6 +1252,7 @@
   "scheduleListEmpty": "Aucun message programmé. Ajoutes-en un avec `/schedule add`.",
   "scheduleListTitle": "**Messages programmés ({count}/{max})**",
   "scheduleEvery": "toutes les {every}",
+  "scheduleEverySlowed": "toutes les {every} (réglé sur {picked}, qui fait partie de Pro)",
   "scheduleNotFound": "Aucun message programmé avec ce numéro. Vois `/schedule list`.",
   "scheduleRemoved": "Message programmé #{id} supprimé.",
 
@@ -1305,6 +1306,7 @@
   "levelsShowExtras": "**XP vocale :** {voice}\n**Bonus booster :** {booster}\n**Bonus de rôles :** {roles}",
   "levelsShowRates": "**XP par message :** {min} à {max}, au plus une fois toutes les {seconds} secondes\n**XP vocale par minute :** {voice}\n**Courbe des niveaux :** {curve}",
   "levelsCurveStandard": "standard (modifiable sur la page Niveaux du tableau de bord)",
+  "levelsCurvePaused": "`{formula}` (en pause, fait partie de Pro : les niveaux suivent la courbe standard pour l'instant)",
 
   "permAdministrator": "Administrateur",
   "antinukeCommandDescription": "Empêche le staff ou un bot de détruire le serveur (propriétaire seulement)",
@@ -2956,6 +2958,7 @@
 
   "planProRaises": "Pro monte cette limite à {max}.",
   "proFeatureOnly": "**{feature}** fait partie de Pro. Utilise `/pro` pour voir ce que Pro apporte ou lancer l’essai gratuit.",
+  "proPausedPart": "{what} (en pause, fait partie de Pro)",
   "proFeature_lyrics": "Les paroles",
   "proFeature_musicFilters": "Les filtres de musique",
   "proFeature_music247": "La musique 24/7",
@@ -3088,6 +3091,7 @@
   "eventNothingToChange": "Choisissez au moins une chose à changer.",
   "eventDiscordNoPermission": "Je n'ai pas pu créer l'événement Discord : il me faut les permissions **Gérer les événements** et **Créer des événements**.",
   "eventDiscordFailed": "Je n'ai pas pu créer l'événement Discord. L'événement lui-même est enregistré.",
+  "eventDiscordPaused": "J'ai retiré l'événement Discord correspondant : il fait partie de Pro et ne pouvait pas suivre ce changement.",
   "eventProRepeat": "Les événements répétés sont un extra Pro.",
   "eventProCapacity": "Les limites de participants et les listes d'attente sont un extra Pro.",
   "eventProDiscord": "Les événements Discord associés sont un extra Pro.",
@@ -3128,6 +3132,7 @@
   "eventYour_maybe": "Vous avez répondu peut-être.",
   "eventYour_no": "Vous ne pouvez pas venir.",
   "eventYour_waitlist": "L'événement est complet. Vous êtes numéro {place} sur la liste d'attente et aurez la place si quelqu'un se désiste.",
+  "eventNoLimitNow": "Vous êtes sur la liste d'attente, mais les places ne sont pas limitées en ce moment. Appuyez sur **{going}** pour participer.",
   "eventAnswerCleared": "Votre réponse a été retirée.",
   "eventOver": "Cet événement est terminé.",
   "eventRsvp_going": "Participe à **{event}** (`#{id}`)",

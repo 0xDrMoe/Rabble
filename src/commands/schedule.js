@@ -29,6 +29,7 @@ import {
   MAX_SCHEDULED_LENGTH,
   MIN_INTERVAL_MS,
   minIntervalFor,
+  repeatNow,
 } from "../scheduled/scheduler.js";
 import { formatDuration, parseDuration } from "../utils/duration.js";
 
@@ -136,8 +137,15 @@ export function createScheduleCommand({ store, forcedLanguage, now = Date.now })
         if (messages.length === 0) {
           return answer(Status.SUCCESS, "scheduleListEmpty");
         }
+        // A message that can't repeat as often as picked (Pro ended) says so.
+        const repeats = (message) => {
+          const every = repeatNow(message);
+          return every === message.intervalMs
+            ? text("scheduleEvery", { every: formatDuration(every) })
+            : text("scheduleEverySlowed", { every: formatDuration(every), picked: formatDuration(message.intervalMs) });
+        };
         const lines = messages.map((message) => {
-          const repeat = message.intervalMs ? ` · ${text("scheduleEvery", { every: formatDuration(message.intervalMs) })}` : "";
+          const repeat = message.intervalMs ? ` · ${repeats(message)}` : "";
           return `**#${message.id}** <#${message.channelId}> · ${timestamp(message.nextAt, "f")}${repeat}\n> ${preview(message.content)}`;
         });
         await interaction.reply({

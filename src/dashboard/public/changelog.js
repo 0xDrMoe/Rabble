@@ -17,6 +17,20 @@
 
 export const CHANGELOG = [
   {
+    version: "3.95.2",
+    date: "2026-12-30",
+    changes: [
+      {
+        title: "Changed",
+        items: [
+          "The extras that come with Pro now stop when a server's Pro ends, and work again once it has Pro. What you set up stays saved, and other features keep working.",
+          "The dashboard shows which settings are paused without Pro.",
+          "The Terms of Service now say more clearly what happens when Pro ends.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.95.1",
     date: "2026-12-30",
     changes: [

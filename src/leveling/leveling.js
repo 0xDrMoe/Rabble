@@ -23,6 +23,7 @@ import { addRoles, removeRoles } from "../utils/memberRoles.js";
 import { reportIfMissing } from "../permissions/botAccess.js";
 import { proGuildIds } from "../plans/plans.js";
 import { servedGuilds } from "../guilds/guildScope.js";
+import { curveInUse } from "./ownCurve.js";
 
 const ANNOUNCE_PERMISSIONS = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages];
 const VOICE_TICK_MS = 60 * 1000;
@@ -40,9 +41,10 @@ export function fillLevelMessage(template, { member, level, guild }) {
 }
 
 // The reward roles a member should have at `level`: every one reached, or only
-// the highest when rewards don't stack.
-export function rewardRolesFor(config, level) {
-  const reached = config.rewards.filter((reward) => reward.level <= level).map((reward) => reward.roleId);
+// the highest when rewards don't stack. `kept(roleId)`: a reward above their
+// level that counts as reached all the same.
+export function rewardRolesFor(config, level, kept = () => false) {
+  const reached = config.rewards.filter((reward) => reward.level <= level || kept(reward.roleId)).map((reward) => reward.roleId);
   return config.stackRewards ? reached : reached.slice(-1);
 }
 
@@ -77,18 +79,19 @@ export function createLeveling({ guildSettings, store, logger, forcedLanguage, r
   }
 
   // Gives and takes reward roles so the member has exactly what their level
-  // earns. Roles the bot can't manage are skipped.
-  async function syncRewards(member, level, config = configFor(member.guild.id)) {
+  // earns. Roles the bot can't manage are skipped. `keepHigher`: rewards above
+  // their level that they have already stay with them.
+  async function syncRewards(member, level, config = configFor(member.guild.id), { keepHigher = false } = {}) {
     if (config.rewards.length === 0) {
       return { added: [], removed: [] };
     }
-    const wanted = new Set(rewardRolesFor(config, level));
+    const has = (roleId) => member.roles.cache.has(roleId);
+    const wanted = new Set(rewardRolesFor(config, level, keepHigher ? has : undefined));
     // Without Manage Roles no role is editable: staff hear about it once a day.
     if (wanted.size > 0 && member.guild.members?.me && !member.guild.members.me.permissions?.has?.(PermissionFlagsBits.ManageRoles)) {
       reportIfMissing(member.guild, { feature: "levels", permissions: [PermissionFlagsBits.ManageRoles], logger });
     }
     const manageable = (roleId) => member.guild.roles.cache.get(roleId)?.editable;
-    const has = (roleId) => member.roles.cache.has(roleId);
     // A reward role that has since been given moderator permissions isn't handed out.
     const givable = (roleId) => manageable(roleId) && !isModeratorRole(member.guild.roles.cache.get(roleId));
     const added = [...wanted].filter((roleId) => !has(roleId) && givable(roleId));
@@ -146,11 +149,13 @@ export function createLeveling({ guildSettings, store, logger, forcedLanguage, r
   }
 
   // After XP was added: rewards, and the announcement on a level-up.
-  async function afterAward(award, member, here, config) {
-    const [before, after] = [levelForXp(award.before, config), levelForXp(award.after, config)];
+  async function afterAward(guildId, award, member, here, config) {
+    const curve = curveInUse(guildId, config);
+    const [before, after] = [levelForXp(award.before, curve), levelForXp(award.after, curve)];
     // Also catches up members who reached a level before its reward was added.
-    // No request is made when their roles are already right.
-    await syncRewards(member, after, config);
+    // No request is made when their roles are already right. A server whose own
+    // curve is paused can show lower levels: nobody loses a role over that.
+    await syncRewards(member, after, config, { keepHigher: curve !== config });
     if (after <= before) {
       return { xp: award.after, level: after, leveledUp: false };
     }
@@ -191,7 +196,7 @@ export function createLeveling({ guildSettings, store, logger, forcedLanguage, r
       return undefined;
     }
     lastAwarded.set(cooldownKey, time);
-    return afterAward(award, member, message.channel, config);
+    return afterAward(guildId, award, member, message.channel, config);
   }
 
   // One minute of voice XP for a server: everyone in a voice channel with at
@@ -226,7 +231,7 @@ export function createLeveling({ guildSettings, store, logger, forcedLanguage, r
           now: now(),
         });
         awarded.push(member.id);
-        await afterAward(award, member, channel, config);
+        await afterAward(guild.id, award, member, channel, config);
       }
     }
     return awarded;

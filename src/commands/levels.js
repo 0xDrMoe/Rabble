@@ -41,6 +41,7 @@ import { result, Status } from "../logs/actionLog.js";
 import { variableRefusal } from "./commandHelpers.js";
 import { Period, periodAllowed, PERIODS, periodStart } from "../leveling/levelStore.js";
 import { fetchMee6, IMPORT_LIMITS, ImportFailed, ImportProblem, planImport, planRewards, readImportFile } from "../leveling/levelImport.js";
+import { curveInUse, formulaPaused } from "../leveling/ownCurve.js";
 import { isModeratorRole } from "../permissions/moderatorPermissions.js";
 import { Setting } from "../settings/guildSettings.js";
 import { CountedFeature } from "../stats/featureUse.js";
@@ -246,7 +247,7 @@ export function createLevelCommands({ levels, leveling, guildSettings, forcedLan
       throw error;
     }
     const current = levels.allXp(guildId);
-    const plan = planImport(data.members, { config, currentXp: (userId) => current.get(userId) ?? 0 });
+    const plan = planImport(data.members, { config: curveInUse(guildId, config), currentXp: (userId) => current.get(userId) ?? 0 });
     const rewards = planRewards(interaction.options.getBoolean("rewards") === false ? [] : data.rewards, {
       existing: config.rewards,
       isRewardRole: (roleId) => {
@@ -301,7 +302,7 @@ export function createLevelCommands({ levels, leveling, guildSettings, forcedLan
     if (!entry || entry.xp <= 0) {
       return answer(Status.SUCCESS, user.id === interaction.user.id ? "rankNoXpYou" : "rankNoXp", { member: `<@${user.id}>` });
     }
-    const { level, current, needed } = levelProgress(entry.xp, configFor(interaction.guildId));
+    const { level, current, needed } = levelProgress(entry.xp, curveInUse(interaction.guildId, configFor(interaction.guildId)));
     const member = interaction.options.getMember?.("member") ?? (user.id === interaction.user.id ? interaction.member : null);
     const place = levels.rank(interaction.guildId, user.id);
     const footer = text("rankFooter", { xp: number(entry.xp), messages: number(entry.messages) });
@@ -385,12 +386,13 @@ export function createLevelCommands({ levels, leveling, guildSettings, forcedLan
     const range = { limit: LEADERBOARD_PAGE, offset: (page - 1) * LEADERBOARD_PAGE };
     const entries = since === undefined ? levels.top(interaction.guildId, range) : levels.topSince(interaction.guildId, since, range);
     const medals = ["🥇", "🥈", "🥉"];
+    const curve = curveInUse(interaction.guildId, config);
     const lines = entries.map((entry, index) => {
       const place = range.offset + index + 1;
       const values = {
         place: medals[place - 1] ?? `**${place}.**`,
         member: `<@${entry.userId}>`,
-        level: number(levelProgress(entry.xp, config).level),
+        level: number(levelProgress(entry.xp, curve).level),
         xp: number(entry.xp),
       };
       return since === undefined ? text("leaderboardLine", values) : text("leaderboardLinePeriod", { ...values, gained: number(entry.gained) });
@@ -408,7 +410,7 @@ export function createLevelCommands({ levels, leveling, guildSettings, forcedLan
   }
 
   // A one-paragraph summary of the settings.
-  function describe(config, text) {
+  function describe(guildId, config, text) {
     const where =
       config.announce === Announce.CHANNEL && config.announceChannelId
         ? `<#${config.announceChannelId}>`
@@ -416,6 +418,7 @@ export function createLevelCommands({ levels, leveling, guildSettings, forcedLan
     const rewards = config.rewards.length > 0 ? config.rewards.map((reward) => text("levelsRewardLine", { level: reward.level, role: `<@&${reward.roleId}>` })).join("\n") : text("levelsNone");
     const noXp = [...config.noXpChannelIds.map((id) => `<#${id}>`), ...config.noXpRoleIds.map((id) => `<@&${id}>`)];
     const boosts = config.roleMultipliers.map((boost) => `<@&${boost.roleId}> ×${boost.multiplier}`);
+    const ownCurve = formulaPaused(guildId, config) ? text("levelsCurvePaused", { formula: config.levelFormula }) : `\`${config.levelFormula}\``;
     return `${text("levelsShow", {
       state: text(config.enabled ? "levelsStateOn" : "levelsStateOff"),
       where,
@@ -432,7 +435,7 @@ export function createLevelCommands({ levels, leveling, guildSettings, forcedLan
       max: config.xpMax,
       seconds: config.cooldownSeconds,
       voice: config.voiceXpPerMinute,
-      curve: config.levelFormula ? `\`${config.levelFormula}\`` : text("levelsCurveStandard"),
+      curve: config.levelFormula ? ownCurve : text("levelsCurveStandard"),
     })}`;
   }
 
@@ -452,7 +455,7 @@ export function createLevelCommands({ levels, leveling, guildSettings, forcedLan
 
     switch (subcommand) {
       case "show":
-        await interaction.reply({ content: describe(config, text).slice(0, 2000), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+        await interaction.reply({ content: describe(guildId, config, text).slice(0, 2000), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
         return result(Status.SUCCESS);
       case "on":
         await save({ enabled: true });
@@ -567,7 +570,7 @@ export function createLevelCommands({ levels, leveling, guildSettings, forcedLan
           return answer(Status.REFUSED, "levelsNoBots");
         }
         const level = interaction.options.getInteger("level", true);
-        levels.setXp(guildId, user.id, totalXpForLevel(level, config), user.username);
+        levels.setXp(guildId, user.id, totalXpForLevel(level, curveInUse(guildId, config)), user.username);
         const member = interaction.options.getMember?.("member");
         if (member) {
           await leveling.syncRewards(member, level, config);

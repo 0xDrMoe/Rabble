@@ -1,7 +1,7 @@
 import { attention, denied, done } from "./helpers/replies.js";
 import { MessageFlags, MessageFlagsBitField, PermissionFlagsBits, PermissionsBitField } from "discord.js";
 import { usePlanStore } from "../src/plans/plans.js";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildPlayCommandData, createMusicCommands } from "../src/commands/music.js";
 import { MusicError } from "../src/music/net.js";
 import { MusicButton, SEARCH_PREFIX } from "../src/music/nowPlaying.js";
@@ -13,6 +13,8 @@ import { fakeLogger } from "./helpers/fakes.js";
 
 const GUILD = "900000000000000001";
 const DJ = "900000000000000050";
+
+afterEach(() => usePlanStore(null));
 
 function fakeSettings(values = {}) {
   const saved = new Map(Object.entries(values));
@@ -247,6 +249,18 @@ describe("/music", () => {
     const reset = fakeInteraction({ sub: "settings", options: { "no-dj-role": true, volume: 80, "channel-status": true }, permissions: [PermissionFlagsBits.ManageGuild] });
     await commands.get("music").execute(reset);
     expect(guildSettings.set).toHaveBeenLastCalledWith(GUILD, Setting.MUSIC, null);
+  });
+
+  it("shows 24/7 as paused while the server doesn't have it", async () => {
+    const { commands } = setup({ settings: { [Setting.MUSIC]: { stay247: true } } });
+    const shown = async () => {
+      const interaction = fakeInteraction({ sub: "settings", permissions: [PermissionFlagsBits.ManageGuild] });
+      await commands.get("music").execute(interaction);
+      return /24\/7: (.*)/.exec(lastText(interaction))[1];
+    };
+    expect(await shown()).toBe("on (paused, comes with Pro)");
+    usePlanStore({ plan: () => "pro" });
+    expect(await shown()).toBe("on");
   });
 
   it("refuses DJ-only mode without a DJ role", async () => {

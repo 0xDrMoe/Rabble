@@ -3,7 +3,7 @@
 //
 // Registered by buildDashboard (../app.js).
 
-import { MAX_DELAY_MS, MAX_INTERVAL_MS, MAX_SCHEDULED_LENGTH, minIntervalFor } from "../../scheduled/scheduler.js";
+import { MAX_DELAY_MS, MAX_INTERVAL_MS, MAX_SCHEDULED_LENGTH, minIntervalFor, repeatNow } from "../../scheduled/scheduler.js";
 import { limitOf, limitPlanOf, planOf } from "../../plans/plans.js";
 import { apiMessage, planLimitMessage } from "../apiMessages.js";
 
@@ -18,7 +18,9 @@ export function registerScheduledRoutes(app, { discord, scheduledMessages, requi
     channelId: message.channelId,
     content: message.content,
     nextAt: message.nextAt,
+    // As picked, and as often as it's posted now (less often once Pro ended).
     intervalMs: message.intervalMs,
+    repeatMs: repeatNow(message),
     allowMentions: message.allowMentions,
     createdBy: message.createdBy,
     createdByName: names[message.createdBy] ?? null,

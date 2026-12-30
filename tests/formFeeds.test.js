@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildDashboard } from "../src/dashboard/app.js";
 import { appsScript, formHookUrl } from "../src/forms/appsScript.js";
 import { FormFeedStore } from "../src/forms/formFeedStore.js";
-import { PLAN_LIMITS } from "../src/plans/plans.js";
+import { Plan, PLAN_LIMITS, PlanStore } from "../src/plans/plans.js";
 import { buildFormPost, parseSubmission, RESPONSE_FILE_NAME, sampleSubmission } from "../src/forms/formPost.js";
 import { CaseStore } from "../src/moderation/caseStore.js";
 import { GuildSettings } from "../src/settings/guildSettings.js";
@@ -223,6 +223,8 @@ describe("dashboard form feeds", () => {
     return { rabble_session: callback.cookies.find((cookie) => cookie.name === "rabble_session").value };
   }
 
+  // The server has form feeds: it keeps them from before they came with Pro.
+  const keepFormFeeds = () => db.prepare("INSERT INTO kept_features (guild_id, feature, at) VALUES (?, 'formFeeds', 1)").run(GUILD_ID);
   const send = (cookies, method, url, payload) => app.inject({ method, url, cookies, payload, headers: { origin: URL_ORIGIN } });
   const base = `/api/guilds/${GUILD_ID}/forms`;
   const hook = (feed, payload, secret = feed.secret) =>
@@ -239,7 +241,7 @@ describe("dashboard form feeds", () => {
     const refused = await send(cookies, "POST", base, { name: "Staff application", channelId: CHANNEL_ID });
     expect(refused.statusCode).toBe(403);
     expect(refused.json()).toMatchObject({ error: "pro-feature", key: "api_proFeature" });
-    db.prepare("INSERT INTO kept_features (guild_id, feature, at) VALUES (?, 'formFeeds', 1)").run(GUILD_ID);
+    keepFormFeeds();
     const added = await send(cookies, "POST", base, { name: " Staff   application ", channelId: CHANNEL_ID, roleId: ROLE_ID, color: 0x22aa88, showEmail: true });
     expect(added.statusCode).toBe(200);
     const { form } = added.json();
@@ -266,7 +268,7 @@ describe("dashboard form feeds", () => {
 
   it("refuses bad settings, @everyone and more than the limit", async () => {
     const cookies = await login();
-    db.prepare("INSERT INTO kept_features (guild_id, feature, at) VALUES (?, 'formFeeds', 1)").run(GUILD_ID);
+    keepFormFeeds();
     expect((await send(cookies, "POST", base, { name: "", channelId: CHANNEL_ID })).statusCode).toBe(400);
     expect((await send(cookies, "POST", base, { name: "A", channelId: "1" })).statusCode).toBe(400);
     expect((await send(cookies, "POST", base, { name: "A", channelId: CHANNEL_ID, roleId: GUILD_ID })).statusCode).toBe(400);
@@ -281,6 +283,7 @@ describe("dashboard form feeds", () => {
   });
 
   it("posts a test response that pings the feed's role", async () => {
+    keepFormFeeds();
     const cookies = await login();
     const feed = store.add({ guildId: GUILD_ID, name: "Reports", channelId: CHANNEL_ID, roleId: ROLE_ID, createdBy: USER_ID });
     expect((await send(cookies, "POST", `${base}/${feed.id}/test`)).statusCode).toBe(200);
@@ -294,6 +297,7 @@ describe("dashboard form feeds", () => {
   });
 
   it("posts a response from the form's script, with no Origin and the role allowed to ping", async () => {
+    keepFormFeeds();
     const feed = store.add({ guildId: GUILD_ID, name: "Reports", channelId: CHANNEL_ID, roleId: ROLE_ID, createdBy: USER_ID });
     const result = await hook(feed, response);
     expect(result.statusCode).toBe(200);
@@ -316,7 +320,37 @@ describe("dashboard form feeds", () => {
     expect(discord.postMessage).not.toHaveBeenCalled();
   });
 
+  it("posts nothing while the server doesn't have form feeds, and carries on once it does", async () => {
+    const cookies = await login();
+    const plans = new PlanStore(db);
+    const feed = store.add({ guildId: GUILD_ID, name: "Reports", channelId: CHANNEL_ID, createdBy: USER_ID });
+    plans.grant(GUILD_ID, Plan.PRO);
+    expect((await hook(feed, response)).statusCode).toBe(200);
+    discord.postMessage.mockClear();
+
+    plans.grant(GUILD_ID, Plan.FREE);
+    // Google shows the form's owner why it wasn't posted; a wrong secret still learns nothing.
+    const refused = await hook(feed, response);
+    expect(refused.statusCode).toBe(403);
+    expect(refused.json()).toEqual({ error: "pro-feature", message: expect.stringMatching(/paused.*Google Forms/) });
+    expect((await hook(feed, response, "wrong")).statusCode).toBe(404);
+    const tested = await send(cookies, "POST", `${base}/${feed.id}/test`);
+    expect(tested.statusCode).toBe(403);
+    expect(tested.json()).toMatchObject({ error: "pro-feature", key: "api_proFeature" });
+    expect(discord.postMessage).not.toHaveBeenCalled();
+    // The feed stays, and can still be listed, changed and given a new secret.
+    expect((await send(cookies, "GET", base)).json().forms).toMatchObject([{ id: feed.id, posts: 1, lastError: null }]);
+    expect((await send(cookies, "PATCH", `${base}/${feed.id}`, { name: "Apps" })).statusCode).toBe(200);
+    const { secret } = (await send(cookies, "POST", `${base}/${feed.id}/secret`)).json().form;
+
+    plans.grant(GUILD_ID, Plan.PRO);
+    expect((await hook(feed, response, secret)).json()).toEqual({ ok: true, number: 2 });
+    plans.grant(GUILD_ID, Plan.FREE);
+    expect((await send(cookies, "DELETE", `${base}/${feed.id}`)).statusCode).toBe(200);
+  });
+
   it("refuses a malformed response", async () => {
+    keepFormFeeds();
     const feed = store.add({ guildId: GUILD_ID, name: "Reports", channelId: CHANNEL_ID, createdBy: USER_ID });
     const result = await hook(feed, { answers: "nope" });
     expect(result.statusCode).toBe(400);
@@ -324,6 +358,7 @@ describe("dashboard form feeds", () => {
   });
 
   it("says why a response couldn't be posted, and shows it on the page", async () => {
+    keepFormFeeds();
     const feed = store.add({ guildId: GUILD_ID, name: "Reports", channelId: CHANNEL_ID, createdBy: USER_ID });
     discord.postMessage.mockRejectedValueOnce(Object.assign(new Error("Missing Access"), { status: 403 }));
     const result = await hook(feed, response);
@@ -335,6 +370,7 @@ describe("dashboard form feeds", () => {
   });
 
   it("limits how many responses a feed posts a minute", async () => {
+    keepFormFeeds();
     const feed = store.add({ guildId: GUILD_ID, name: "Reports", channelId: CHANNEL_ID, createdBy: USER_ID });
     const codes = [];
     for (let index = 0; index < 21; index += 1) {

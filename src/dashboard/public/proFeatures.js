@@ -5,6 +5,10 @@
 // server that already used one when it moved to Pro keeps it for good
 // (kept_features, migration 88; plans.js hasFeature), so nothing a server
 // relied on was taken away.
+//
+// For every other server they stop when its Pro ends, until it has Pro again:
+// check hasFeature where the extra runs, not only where it's set up. What was
+// set up stays saved, and its page says it's paused.
 
 export const ProFeature = Object.freeze({
   MUSIC_247: "music247", // the bot stays in the voice channel when the queue is done

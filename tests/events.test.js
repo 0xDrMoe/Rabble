@@ -1,8 +1,8 @@
-import { ChannelType, MessageFlags, PermissionFlagsBits, PermissionsBitField } from "discord.js";
+import { ButtonStyle, ChannelType, MessageFlags, PermissionFlagsBits, PermissionsBitField } from "discord.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildCalendarCommandData, buildEventCommandData, createEventCommands } from "../src/commands/events.js";
 import { buildCalendarSvg, renderCalendar } from "../src/events/calendarImage.js";
-import { createCalendars, DM_PREFIX, NAV_PREFIX, PICK_PREFIX, RSVP_PREFIX } from "../src/events/calendars.js";
+import { asRun, createCalendars, DM_PREFIX, NAV_PREFIX, PICK_PREFIX, RSVP_PREFIX } from "../src/events/calendars.js";
 import { checkEvent, InvalidEvent, parseDate, parseTime } from "../src/events/eventInput.js";
 import { createEventScheduler } from "../src/events/eventScheduler.js";
 import { EventStore, Rsvp } from "../src/events/eventStore.js";
@@ -411,6 +411,8 @@ describe("the event store", () => {
     const weekly = event(store, { startsAt: NOW - DAY, repeat: "weekly" });
     event(store);
     expect(store.countUpcoming(GUILD_ID, NOW)).toBe(2);
+    // Where nothing repeats (no Pro), one whose date is over isn't coming up.
+    expect(store.countUpcoming(GUILD_ID, NOW, { repeats: false })).toBe(1);
     store.setRsvp(weekly, "1", Rsvp.GOING, NOW);
     expect(store.repeatingEnded(NOW).map((row) => row.id)).toEqual([weekly.id]);
     store.advance(weekly.id, NOW + 6 * DAY);
@@ -854,5 +856,155 @@ describe("reminders and repeats", () => {
     expect(t.channels.get(CHANNEL_ID).edits.at(-1).embeds[0].data.description).toContain("From the web");
     expect(t.store.discordDirty()).toEqual([]);
     expect(t.store.queuedDiscordDeletes()).toEqual([]);
+  });
+});
+
+describe("once Pro is over", () => {
+  const fieldNames = (payload) => payload.embeds[0].data.fields.map((field) => field.name);
+  const buttonStyle = (payload, choice) => payload.components[0].components.find((button) => button.data.custom_id.endsWith(`:${choice}`)).data.style;
+  const suggest = async (t, sub) => {
+    const names = [];
+    await t.eventCommand.autocomplete({
+      guildId: GUILD_ID,
+      locale: "en-US",
+      options: { getFocused: () => ({ name: "event", value: "" }), getSubcommand: () => sub },
+      respond: async (choices) => names.push(...choices.map((choice) => choice.name)),
+    });
+    return names;
+  };
+
+  it("runs an event without what comes with Pro, and leaves what's saved alone", () => {
+    const saved = { guildId: GUILD_ID, repeat: "weekly", capacity: 5, title: "Raid" };
+    expect(asRun(saved)).toEqual({ ...saved, repeat: "none", capacity: null });
+    expect(saved).toMatchObject({ repeat: "weekly", capacity: 5 });
+    givePro();
+    expect(asRun(saved)).toBe(saved);
+  });
+
+  it("stops repeating an event, and moves it to its next date once the server has Pro again", async () => {
+    const t = setup({ pro: true });
+    await t.makeCalendar();
+    await t.createEvent({ date: "2026-12-07", time: "18:00", repeat: "weekly" });
+    const [event] = t.store.list(GUILD_ID);
+    await t.press(`${RSVP_PREFIX}${event.id}:going`);
+    const list = () => t.eventCommand.execute(t.interaction({ userId: MEMBER, permissions: [], sub: "list" }));
+    const drawnDays = () => t.render.mock.calls.at(-1)[0].occurrences.map((entry) => new Date(entry.startsAt).getUTCDate());
+    expect((await list()).values.list).toContain("Repeats every week");
+    expect(drawnDays()).toEqual([7, 14, 21, 28, 4]);
+
+    // Its next date still takes place; the ones after it are gone from the calendar.
+    usePlanStore(null);
+    expect((await list()).values.list).not.toContain("Repeats");
+    t.advance(6000);
+    await t.scheduler.sweep();
+    expect(drawnDays()).toEqual([7]);
+    const card = (await t.press(`${PICK_PREFIX}${event.calendarId}`, { values: [String(event.id)] })).pressed.replies[0];
+    expect(card.embeds[0].data.fields[0].value).not.toContain("Repeats");
+
+    // Once that's over it waits there, however often the bot looks.
+    t.advance(2 * DAY);
+    await t.scheduler.sweep();
+    await t.scheduler.sweep();
+    expect(t.store.get(event.id)).toMatchObject({ startsAt: event.startsAt, repeat: "weekly" });
+    expect(await list()).toMatchObject({ key: "eventListEmpty" });
+    // Staff find it to change or delete it; it isn't suggested to look at.
+    expect(await suggest(t, "edit")).toHaveLength(1);
+    expect(await suggest(t, "delete")).toHaveLength(1);
+    expect(await suggest(t, "info")).toEqual([]);
+    // It doesn't take up a place among the server's events, and is never forgotten.
+    for (let day = 10; day < 25; day += 1) {
+      expect(await t.createEvent({ date: `2026-12-${day}` })).toMatchObject({ key: "eventCreated" });
+    }
+    expect(await t.createEvent({ date: "2026-12-26" })).toMatchObject({ key: "eventFull" });
+    t.advance(40 * DAY);
+    await t.scheduler.sweep();
+    expect(t.store.get(event.id)).toMatchObject({ startsAt: event.startsAt, repeat: "weekly" });
+
+    // 17 January 2027 is a Sunday: the next Monday is the 18th.
+    givePro();
+    await t.scheduler.sweep();
+    expect(t.store.get(event.id).startsAt).toBe(Date.UTC(2027, 0, 18, 18));
+    expect(t.store.rsvps(event.id)).toEqual([]);
+  });
+
+  it("keeps moving other servers' events on, however many wait", async () => {
+    const t = setup();
+    const { calendar } = await t.makeCalendar();
+    const other = "900000000000000002";
+    usePlanStore({ plan: (guildId) => (guildId === other ? Plan.FREE : Plan.PRO) });
+    const weekly = (guildId, startsAt) =>
+      t.store.create({ guildId, calendarId: calendar.id, title: "Raid", startsAt, durationMs: HOUR, repeat: "weekly", createdBy: STAFF, createdAt: NOW });
+    for (let index = 0; index < 120; index += 1) {
+      weekly(other, NOW - 3 * DAY);
+    }
+    const mine = weekly(GUILD_ID, NOW - DAY);
+    await t.scheduler.sweep();
+    expect(t.store.get(mine.id).startsAt).toBe(NOW + 6 * DAY);
+  });
+
+  it("lifts the limit on spots, so people on the waitlist can join, and puts it back with Pro", async () => {
+    const t = setup({ pro: true });
+    await t.makeCalendar();
+    await t.createEvent({ capacity: 1 });
+    const [event] = t.store.list(GUILD_ID);
+    const answer = (choice, userId) => t.press(`${RSVP_PREFIX}${event.id}:${choice}`, { userId, ephemeralMessage: true });
+    const open = async (userId) => (await t.press(`${PICK_PREFIX}${event.calendarId}`, { userId, values: [String(event.id)] })).pressed.replies[0];
+    await answer("going", STAFF);
+    const waiting = await answer("going", MEMBER);
+    expect(waiting.outcome).toMatchObject({ key: "eventRsvp_waitlist" });
+    expect(buttonStyle(waiting.pressed.replies[0], "going")).toBe(ButtonStyle.Primary);
+
+    usePlanStore(null);
+    const card = await open(MEMBER);
+    expect(card.content).toBe("You're on the waitlist, but there's no limit on spots right now. Press **Going** to join.");
+    expect(fieldNames(card)).toContain("Going (1)");
+    expect(buttonStyle(card, "going")).toBe(ButtonStyle.Secondary);
+    const joined = await answer("going", MEMBER);
+    expect(joined.outcome).toMatchObject({ key: "eventRsvp_going" });
+    expect(joined.pressed.replies[0].content).toBe("You're going.");
+    expect(t.store.counts(event.id)).toMatchObject({ going: 2, waitlist: 0 });
+
+    // With Pro the limit counts again: nobody loses their spot, the next one waits.
+    givePro();
+    expect(fieldNames(await open(STAFF))).toContain("Going (2/1)");
+    expect((await answer("going", "300000000000000003")).outcome).toMatchObject({ key: "eventRsvp_waitlist" });
+    expect(t.store.counts(event.id)).toMatchObject({ going: 2, waitlist: 1 });
+  });
+
+  it("removes the matching Discord event when the event changes, and makes it again with Pro", async () => {
+    const t = setup({ pro: true });
+    await t.makeCalendar();
+    await t.createEvent({ "discord-event": true });
+    const saved = () => t.store.list(GUILD_ID)[0];
+    const first = saved().discordEventId;
+    const rename = async (title) => {
+      const interaction = t.interaction({ sub: "edit", options: { event: saved().id, title } });
+      expect(await t.eventCommand.execute(interaction)).toMatchObject({ key: "eventEdited" });
+      return interaction.replies.at(-1).content;
+    };
+
+    // Nothing happens to it by itself.
+    usePlanStore(null);
+    await t.scheduler.sweep();
+    expect(t.guild.scheduledEvents.delete).not.toHaveBeenCalled();
+
+    expect(await rename("Raid II")).toContain("I removed the matching Discord event: it comes with Pro");
+    expect(t.guild.scheduledEvents.delete).toHaveBeenCalledWith(first);
+    expect(t.guild.scheduledEvents.edit).not.toHaveBeenCalled();
+    expect(saved()).toMatchObject({ discordEventId: null, discordSync: true });
+    expect(await rename("Raid III")).not.toContain("Discord event");
+    expect(t.guild.scheduledEvents.created).toHaveLength(1);
+
+    givePro();
+    await rename("Raid IV");
+    expect(t.guild.scheduledEvents.created.at(-1)).toMatchObject({ name: "Raid IV" });
+    expect(saved().discordEventId).toBe("500000000000000002");
+
+    // The same for a change on the dashboard, which asks the bot to follow.
+    usePlanStore(null);
+    t.store.markDiscordDirty(saved().id);
+    await t.scheduler.sweep();
+    expect(t.guild.scheduledEvents.delete).toHaveBeenLastCalledWith("500000000000000002");
+    expect(saved().discordEventId).toBeNull();
   });
 });

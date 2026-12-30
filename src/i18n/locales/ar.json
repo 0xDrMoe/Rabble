@@ -1252,6 +1252,7 @@
   "scheduleListEmpty": "لا توجد رسائل مجدولة. أضف واحدة بـ `/schedule add`.",
   "scheduleListTitle": "**الرسائل المجدولة ({count}/{max})**",
   "scheduleEvery": "كل {every}",
+  "scheduleEverySlowed": "كل {every} (المضبوط: كل {picked}، وهذا يأتي مع Pro)",
   "scheduleNotFound": "لا توجد رسالة مجدولة بهذا الرقم. راجع `/schedule list`.",
   "scheduleRemoved": "حُذفت الرسالة المجدولة #{id}.",
 
@@ -1305,6 +1306,7 @@
   "levelsShowExtras": "**خبرة الصوت:** {voice}\n**مضاعفة الداعمين:** {booster}\n**مضاعفات الرتب:** {roles}",
   "levelsShowRates": "**الخبرة لكل رسالة:** من {min} إلى {max}، مرة كل {seconds} ثانية على الأكثر\n**خبرة الصوت في الدقيقة:** {voice}\n**منحنى المستويات:** {curve}",
   "levelsCurveStandard": "القياسي (غيّره من صفحة المستويات في لوحة التحكم)",
+  "levelsCurvePaused": "`{formula}` (متوقف مؤقتًا، يأتي مع Pro: تُحسب المستويات بالمنحنى القياسي حاليًا)",
 
   "permAdministrator": "مسؤول",
   "antinukeCommandDescription": "يمنع الطاقم أو البوتات من تدمير الخادم (للمالك فقط)",
@@ -2956,6 +2958,7 @@
 
   "planProRaises": "يرفع Pro هذا الحد إلى {max}.",
   "proFeatureOnly": "**{feature}** تأتي مع Pro. استخدم `/pro` لترى ما يضيفه Pro أو لبدء التجربة المجانية.",
+  "proPausedPart": "{what} (متوقف مؤقتًا، يأتي مع Pro)",
   "proFeature_lyrics": "كلمات الأغاني",
   "proFeature_musicFilters": "فلاتر الموسيقى",
   "proFeature_music247": "الموسيقى 24/7",
@@ -3088,6 +3091,7 @@
   "eventNothingToChange": "اختر شيئًا واحدًا على الأقل لتغييره.",
   "eventDiscordNoPermission": "لم أستطع إنشاء فعالية ديسكورد: أحتاج صلاحيتي **إدارة الفعاليات** و**إنشاء الفعاليات**.",
   "eventDiscordFailed": "لم أستطع إنشاء فعالية ديسكورد. الفعالية نفسها محفوظة.",
+  "eventDiscordPaused": "أزلت فعالية ديسكورد المطابقة: فهي تأتي مع Pro ولم يكن بإمكانها متابعة هذا التغيير.",
   "eventProRepeat": "الفعاليات المتكررة من إضافات Pro.",
   "eventProCapacity": "حدود الحضور وقوائم الانتظار من إضافات Pro.",
   "eventProDiscord": "فعاليات ديسكورد المطابقة من إضافات Pro.",
@@ -3128,6 +3132,7 @@
   "eventYour_maybe": "أجبت بـ«ربما».",
   "eventYour_no": "لن تحضر.",
   "eventYour_waitlist": "الفعالية ممتلئة. أنت رقم {place} في قائمة الانتظار وستحصل على المكان عندما ينسحب أحدهم.",
+  "eventNoLimitNow": "أنت في قائمة الانتظار، لكن لا يوجد حد للمقاعد حاليًا. اضغط **{going}** للانضمام.",
   "eventAnswerCleared": "تمت إزالة ردّك.",
   "eventOver": "انتهت هذه الفعالية.",
   "eventRsvp_going": "سيحضر **{event}** (`#{id}`)",

@@ -1,14 +1,18 @@
 // Keeps event calendars current. Every few seconds it draws the calendars
 // that asked for it (an event changed, someone RSVPed, the dashboard saved),
 // sends the reminders that are due and moves repeating events on to their
-// next date. Once a minute it redraws calendars whose day changed (so today's
-// ring moves at midnight in the calendar's time zone, and the month turns
-// over), and it forgets one-off events that ended over 30 days ago.
+// next date (that takes Pro: without it they wait on their last date). Once a
+// minute it redraws calendars whose day changed (so today's ring moves at
+// midnight in the calendar's time zone, and the month turns over), and it
+// forgets one-off events that ended over 30 days ago.
 
 import { servesGuild } from "../guilds/guildScope.js";
-import { DEFAULT_DM_LEAD_MINUTES, KEEP_ENDED_MS } from "./calendars.js";
+import { DEFAULT_DM_LEAD_MINUTES, isPro, KEEP_ENDED_MS } from "./calendars.js";
 import { calendarsOf } from "./options.js";
 import { dayKey, partsIn } from "./time.js";
+
+// Repeating events moved on in one go at most; the rest follow a few seconds later.
+const MOVES_AT_ONCE = 100;
 
 // Options:
 //   client, calendars (events/calendars.js), guildSettings, logger
@@ -47,7 +51,15 @@ export function createEventScheduler({ client, calendars, guildSettings, logger,
   }
 
   async function moveRepeatsOn() {
-    for (const event of store.repeatingEnded(now()).filter((row) => servesGuild(row.guildId))) {
+    const plans = new Map(); // guildId -> whether it has Pro, asked once per server
+    const repeats = ({ guildId }) => {
+      if (!plans.has(guildId)) {
+        plans.set(guildId, isPro(guildId));
+      }
+      return plans.get(guildId);
+    };
+    const ended = store.repeatingEnded(now()).filter((row) => servesGuild(row.guildId) && repeats(row));
+    for (const event of ended.slice(0, MOVES_AT_ONCE)) {
       await calendars.moveOn(client.guilds.cache.get(event.guildId), event).catch((error) => logger.error("Moving a repeating event on crashed", { guildId: event.guildId, event: event.id, error }));
     }
   }

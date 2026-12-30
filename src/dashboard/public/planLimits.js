@@ -9,7 +9,9 @@
 // A server that already has more than its plan allows (it had more before
 // these limits, or Pro ended) keeps everything it has, and it all keeps
 // working. It just can't add more until it's back under the limit
-// (exceedsLimit below). Nothing is ever deleted because of a plan.
+// (exceedsLimit below). Nothing a server set up is ever deleted because of a
+// plan; only daily XP is kept for fewer days without Pro (leveling/levelStore.js).
+// The extras in proFeatures.js are different: they stop when Pro ends.
 //
 // `kept` (the fifth value of each line) is never below what the bot allowed
 // before, so the code that reads saved lists (the normalize* functions) can

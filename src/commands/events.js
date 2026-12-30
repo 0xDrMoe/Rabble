@@ -30,7 +30,7 @@
 import { replyText } from "../messages/replies.js";
 import { ChannelType, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { isValidTimeZone } from "../birthdays/birthdays.js";
-import { canManageEvents, DM_PREFIX, isPro, MONTHS_AHEAD, MONTHS_BACK, NAV_PREFIX, PICK_PREFIX, proProblem, RSVP_PREFIX } from "../events/calendars.js";
+import { asRun, canManageEvents, DM_PREFIX, isPro, MONTHS_AHEAD, MONTHS_BACK, NAV_PREFIX, PICK_PREFIX, proProblem, RSVP_PREFIX } from "../events/calendars.js";
 import { checkEvent, InvalidEvent, MAX_CAPACITY, MAX_DESCRIPTION, MAX_LOCATION, MAX_TITLE } from "../events/eventInput.js";
 import { Rsvp, RSVP_CHOICES } from "../events/eventStore.js";
 import {
@@ -64,6 +64,9 @@ const POSTING = [ChannelType.GuildText, ChannelType.GuildAnnouncement];
 const POST_PERMISSIONS = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.AttachFiles];
 const CARD_PERMISSIONS = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks];
 const MEMBER_SUBCOMMANDS = new Set(["list", "info"]);
+// Subcommands that also suggest repeating events whose date is over: without
+// Pro they wait there until the server has it again.
+const WAITING_SUBCOMMANDS = new Set(["edit", "delete"]);
 const CLEARABLE = ["description", "location", "reminder", "ping", "capacity"];
 const LISTED = 15;
 
@@ -395,7 +398,11 @@ export function createEventCommands({ calendars, guildSettings, logger, forcedLa
       if (typed && !calendar) {
         return answer(Status.REFUSED, "calendarNotFound");
       }
-      const upcoming = store.list(guild.id, calendar?.id ?? null).filter((event) => event.endsAt > now() && findCalendar(options, event.calendarId));
+      const pro = isPro(guild.id);
+      const upcoming = store
+        .list(guild.id, calendar?.id ?? null)
+        .filter((event) => event.endsAt > now() && findCalendar(options, event.calendarId))
+        .map((event) => asRun(event, pro));
       if (upcoming.length === 0) {
         return answer(Status.SUCCESS, "eventListEmpty");
       }
@@ -439,7 +446,8 @@ export function createEventCommands({ calendars, guildSettings, logger, forcedLa
       return answer(Status.REFUSED, `eventBad_${error.code}`);
     };
     // What to add to a success message when Discord's own event couldn't be kept in step.
-    const discordNote = (problem) => (problem ? `\n${text(problem === "permission" ? "eventDiscordNoPermission" : "eventDiscordFailed")}` : "");
+    const discordNotes = { permission: "eventDiscordNoPermission", pro: "eventDiscordPaused" };
+    const discordNote = (problem) => (problem ? `\n${text(discordNotes[problem] ?? "eventDiscordFailed")}` : "");
 
     if (sub === "create") {
       const typed = interaction.options.getString("calendar");
@@ -457,7 +465,7 @@ export function createEventCommands({ calendars, guildSettings, logger, forcedLa
       if (pro) {
         return answer(Status.REFUSED, pro);
       }
-      if (store.countUpcoming(guild.id, now()) >= limitOf(guild.id, "calendarEvents")) {
+      if (store.countUpcoming(guild.id, now(), { repeats: isPro(guild.id) }) >= limitOf(guild.id, "calendarEvents")) {
         return answer(Status.REFUSED, "eventFull", limitValues(language, guild.id, "calendarEvents"));
       }
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
@@ -557,10 +565,12 @@ export function createEventCommands({ calendars, guildSettings, logger, forcedLa
     }
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const at = now();
+    const withWaiting = WAITING_SUBCOMMANDS.has(interaction.options.getSubcommand(false));
+    const shown = (event) => event.endsAt > at || (withWaiting && event.repeat !== Repeat.NONE);
     await interaction.respond(
       store
         .list(interaction.guildId)
-        .filter((event) => event.endsAt > at && (event.title.toLowerCase().includes(typed) || String(event.id) === typed.replace(/^#/, "")))
+        .filter((event) => shown(event) && (event.title.toLowerCase().includes(typed) || String(event.id) === typed.replace(/^#/, "")))
         .slice(0, 25)
         .map((event) => {
           const zone = findCalendar(options, event.calendarId)?.timeZone ?? "UTC";

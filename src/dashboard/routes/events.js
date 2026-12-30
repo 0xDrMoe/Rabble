@@ -12,11 +12,11 @@
 // Registered by buildDashboard (../app.js).
 
 import { renderCalendar } from "../../events/calendarImage.js";
-import { proProblem } from "../../events/calendars.js";
+import { asRun, isPro, proProblem } from "../../events/calendars.js";
 import { checkEvent, InvalidEvent } from "../../events/eventInput.js";
 import { calendarsOf, findCalendar, lookFor, normalizeLook } from "../../events/options.js";
-import { monthsBetween, occurrencesBetween, monthRange, parseMonthKey, partsIn } from "../../events/time.js";
-import { limitOf, limitPlanOf, Plan, planOf } from "../../plans/plans.js";
+import { monthsBetween, occurrencesBetween, monthRange, parseMonthKey, partsIn, Repeat } from "../../events/time.js";
+import { limitOf, limitPlanOf } from "../../plans/plans.js";
 import { apiMessage, planLimitMessage } from "../apiMessages.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -104,15 +104,19 @@ export function registerEventRoutes(app, { events, guildSettings, discord, logge
     const { guildId } = access;
     const options = optionsOf(guildId);
     const at = now();
+    const pro = isPro(guildId);
+    // Without Pro a repeating event stays on its last date, so it's listed
+    // (and can be changed or deleted) after that date is over too.
+    const waiting = (event) => !pro && event.repeat !== Repeat.NONE;
     return {
       events: events
         .list(guildId)
-        .filter((event) => event.endsAt > at && findCalendar(options, event.calendarId))
+        .filter((event) => (event.endsAt > at || waiting(event)) && findCalendar(options, event.calendarId))
         .map((event) => eventJson(event, findCalendar(options, event.calendarId))),
-      upcoming: events.countUpcoming(guildId, at),
+      upcoming: events.countUpcoming(guildId, at, { repeats: pro }),
       max: limitOf(guildId, "calendarEvents"),
       maxCalendars: limitOf(guildId, "calendars"),
-      pro: planOf(guildId) === Plan.PRO,
+      pro,
       posts: Object.fromEntries(events.posts(guildId).map((post) => [post.calendarId, { channelId: post.channelId, messageId: post.messageId }])),
     };
   });
@@ -138,7 +142,7 @@ export function registerEventRoutes(app, { events, guildSettings, discord, logge
     if (proProblem(fields, null, guildId)) {
       return reply.code(403).send({ error: "pro-only", ...apiMessage("eventProOnly") });
     }
-    if (events.countUpcoming(guildId, now()) >= limitOf(guildId, "calendarEvents")) {
+    if (events.countUpcoming(guildId, now(), { repeats: isPro(guildId) }) >= limitOf(guildId, "calendarEvents")) {
       return reply.code(409).send({ error: "events-full", ...planLimitMessage(limitPlanOf(guildId), "calendarEvents") });
     }
     const event = events.create({ ...fields, guildId, calendarId: calendar.id, createdBy: session.userId, createdAt: now() });
@@ -252,8 +256,9 @@ export function registerEventRoutes(app, { events, guildSettings, discord, logge
     const wanted = parseMonthKey(query.month);
     const month = wanted && Math.abs(monthsBetween(current, wanted)) <= 12 ? wanted : { year: current.year, month: current.month };
     const range = monthRange(month, timeZone);
+    const pro = isPro(guildId);
     const occurrences = saved
-      ? events.list(guildId, saved.id).flatMap((event) => occurrencesBetween(event, range.start - 7 * DAY_MS, range.end + 7 * DAY_MS, timeZone).map((startsAt) => ({ eventId: event.id, title: event.title, startsAt })))
+      ? events.list(guildId, saved.id).flatMap((event) => occurrencesBetween(asRun(event, pro), range.start - 7 * DAY_MS, range.end + 7 * DAY_MS, timeZone).map((startsAt) => ({ eventId: event.id, title: event.title, startsAt })))
       : [];
     try {
       const png = await renderCalendar({ month, occurrences, look, name: typeof query.name === "string" && query.name.trim() ? query.name.trim().slice(0, 40) : (saved?.name ?? "Events"), timeZone, now: at });
