@@ -1484,22 +1484,19 @@ function devOverviewContent(data, { requests, refresh }) {
     "pink",
     news
       ? [
-          h("dl", { class: "dev-kvs dev-kvs-count" }, row(t("devNewsOnSiteCount"), formatNumber(news.onSite)), row(t("devNewsSubscribers"), formatNumber(news.subscribers))),
+          h(
+            "dl",
+            { class: "dev-kvs dev-kvs-count" },
+            row(t("devNewsOnSiteCount"), formatNumber(news.onSite)),
+            row(t("devNewsSubscribers"), formatNumber(news.subscribers)),
+            row(t("devNewsServers"), formatNumber(news.servers)),
+          ),
           news.latest.length === 0
             ? h("p", { class: "muted empty" }, t("devNewsNone"))
             : h(
                 "ol",
-                { class: "dev-list" },
-                news.latest.map((post) =>
-                  h(
-                    "li",
-                    {},
-                    h("span", { class: "grow" }, post.title),
-                    post.site ? h("span", { class: "badge badge-green" }, t("devNewsOnSite")) : null,
-                    post.dm ? h("span", { class: `badge ${NEWS_TONES[post.status] ?? ""}`.trim() }, t(`devNewsDm_${post.status}`)) : null,
-                    h("time", { class: "muted" }, formatAgo(post.createdAt)),
-                  ),
-                ),
+                { class: "dev-list dev-news-list" },
+                news.latest.map((post) => h("li", {}, h("span", { class: "grow" }, h("span", {}, post.title), newsBadges(post)), h("time", { class: "muted" }, formatAgo(post.createdAt)))),
               ),
         ]
       : h("p", { class: "muted empty" }, t("devNewsNone")),
@@ -1941,31 +1938,52 @@ export async function showDevAi() {
   });
 }
 
-// /dev/news: write Rabble news. A post can go on the site (the public /news
-// page and the news card on the dashboard, for everyone) and by DM (sent by
-// the bot, only to people who turned Rabble news on for their own account, at
-// most once a day). The server checks everything again (src/dashboard/routes/news.js).
+// /dev/news: write Rabble news once and choose where it goes: on the site (the
+// public /news page and the news card on the dashboard, for everyone), by DM
+// (only to people who turned Rabble news on for their own account) and in
+// staff channels (only in servers that picked one). The bot sends the last
+// two, each at most once a day. The server checks everything again
+// (src/dashboard/routes/news.js).
 
 const NEWS_TONES = { queued: "badge-amber", sending: "badge-cyan", sent: "badge-green", cancelled: "" };
 // While a post is going out, the page reads its progress this often.
 const NEWS_REFRESH_MS = 5_000;
 
+// A post still going out, by DM or in staff channels.
+const newsGoingOut = (post) => post.status === "queued" || post.status === "sending" || post.channelWaiting > 0;
+// How far a post's staff channels are: "sending", "cancelled" (stopped before every server had it) or "sent".
+function newsChannelStatus(post) {
+  if (post.channelWaiting > 0) {
+    return "sending";
+  }
+  return post.status === "cancelled" && post.channelSent + post.channelFailed < post.channelAudience ? "cancelled" : "sent";
+}
+// Where a post went, one badge for each place.
+function newsBadges(post) {
+  const badge = (status, key) => h("span", { class: `badge ${NEWS_TONES[status] ?? ""}`.trim() }, t(key));
+  const channels = newsChannelStatus(post);
+  return [
+    post.site ? badge("sent", "devNewsOnSite") : null,
+    post.dm ? badge(post.status, `devNewsDm_${post.status}`) : null,
+    post.channels ? badge(channels, `devNewsChannels_${channels}`) : null,
+  ];
+}
+
 export async function showDevNews() {
   await devPage("/dev/news", t("devNewsIntro"), async (body, page) => {
     let data = await api("/api/dev/news");
     let timer;
-    const active = () => data.posts.some((post) => post.status === "queued" || post.status === "sending");
     // Only the list is redrawn while a post goes out, so a draft being typed stays.
     const history = h("section", { class: "card" });
     const facts = h("p", { class: "help" });
     const drawHistory = () => {
-      facts.textContent = t("devNewsAudience", { count: formatNumber(data.subscribers), hours: formatNumber(data.gapHours) });
+      facts.textContent = t("devNewsAudience", { hours: formatNumber(data.gapHours) });
       history.replaceChildren(
         h("h2", {}, t("devNewsHistory")),
         data.posts.length === 0 ? h("p", { class: "muted empty" }, t("devNewsNone")) : h("ol", { class: "dev-list dev-news-list" }, data.posts.map((post) => devNewsItem(post, apply))),
       );
       clearTimeout(timer);
-      if (active()) {
+      if (data.posts.some(newsGoingOut)) {
         timer = setTimeout(async () => {
           if (!page.isConnected) {
             return;
@@ -1991,20 +2009,33 @@ function devNewsForm(current, apply, facts) {
   const title = h("input", { type: "text", maxLength: max.title, placeholder: t("devNewsTitlePlaceholder") });
   const words = h("textarea", { rows: 6, maxLength: max.body, placeholder: t("devNewsBodyPlaceholder") });
   const link = h("input", { type: "url", maxLength: max.link, placeholder: "https://rabble.bot/changelog" });
-  // Where it goes: the site for everyone, a DM for the people who asked.
-  const site = h("input", { type: "checkbox", checked: true });
-  const dm = h("input", { type: "checkbox", checked: current().subscribers > 0 && !current().nextAllowedAt, disabled: current().subscribers === 0 });
+  // Where it goes: the site for everyone, a DM for the people who asked, the
+  // staff channel of the servers that picked one. Ticked when it can go there now.
+  const site = h("input", { type: "checkbox" });
+  const dm = h("input", { type: "checkbox" });
+  const channels = h("input", { type: "checkbox" });
+  const tickPlaces = () => {
+    const { subscribers, nextAllowedAt, servers, channelsNextAllowedAt } = current();
+    site.checked = true;
+    dm.checked = subscribers > 0 && !nextAllowedAt;
+    dm.disabled = subscribers === 0;
+    channels.checked = servers > 0 && !channelsNextAllowedAt;
+    channels.disabled = servers === 0;
+  };
+  tickPlaces();
   const test = h("button", { type: "button", class: "ghost" }, icon("eye", "icon small"), t("devNewsTest"));
   const send = h("button", { type: "button", class: "primary" }, icon("send", "icon small"), t("devNewsPublish"));
   const queue = async (button, isTest) => {
     setBusy(button, true);
     try {
-      apply(await api("/api/dev/news", { method: "POST", body: { title: title.value, body: words.value, link: link.value || undefined, test: isTest, site: site.checked, dm: dm.checked } }));
-      toast(t(isTest ? "devNewsTestQueued" : dm.checked ? "devNewsQueued" : "devNewsPublished"));
+      const where = { site: site.checked, dm: dm.checked, channels: channels.checked };
+      apply(await api("/api/dev/news", { method: "POST", body: { title: title.value, body: words.value, link: link.value || undefined, test: isTest, ...where } }));
+      toast(t(isTest ? "devNewsTestQueued" : where.dm || where.channels ? "devNewsQueued" : "devNewsPublished"));
       if (!isTest) {
         title.value = "";
         words.value = "";
         link.value = "";
+        tickPlaces();
       }
     } catch (error) {
       failed(error);
@@ -2014,8 +2045,11 @@ function devNewsForm(current, apply, facts) {
   };
   test.addEventListener("click", () => queue(test, true));
   send.addEventListener("click", () => {
-    // A DM can't be taken back, so it asks first. The site can be undone with one button.
-    if (!dm.checked || confirm(t("devNewsConfirm", { count: formatNumber(current().subscribers) }))) {
+    // DMs and posts in other servers can't be taken back, so those ask first.
+    // The site can be undone with one button.
+    const question = dm.checked && channels.checked ? "devNewsConfirmBoth" : channels.checked ? "devNewsConfirmChannels" : dm.checked ? "devNewsConfirm" : null;
+    const { subscribers, servers } = current();
+    if (!question || confirm(t(question, { count: formatNumber(subscribers), servers: formatNumber(servers) }))) {
       queue(send, false);
     }
   });
@@ -2037,6 +2071,7 @@ function devNewsForm(current, apply, facts) {
       h("legend", {}, t("devNewsWhere")),
       choice(site, t("devNewsWhereSite"), t("devNewsWhereSiteHelp")),
       choice(dm, t("devNewsWhereDm", { count: formatNumber(current().subscribers) }), null),
+      choice(channels, t("devNewsWhereChannels"), t("devNewsWhereChannelsHelp", { count: formatNumber(current().servers) })),
       facts,
     ),
     h("div", { class: "toolbar" }, send, test),
@@ -2044,7 +2079,6 @@ function devNewsForm(current, apply, facts) {
 }
 
 function devNewsItem(post, apply) {
-  const going = post.status === "queued" || post.status === "sending";
   const change = (button, work) =>
     button?.addEventListener("click", async () => {
       setBusy(button, true);
@@ -2055,11 +2089,12 @@ function devNewsItem(post, apply) {
         setBusy(button, false);
       }
     });
-  const stop = going ? h("button", { type: "button", class: "ghost small danger" }, t("devNewsCancel")) : null;
+  const stop = newsGoingOut(post) ? h("button", { type: "button", class: "ghost small danger" }, t("devNewsCancel")) : null;
   change(stop, () => api(`/api/dev/news/${post.id}`, { method: "DELETE" }));
   // A test went to one person and is never on the site.
   const onSite = post.onlyUser ? null : h("button", { type: "button", class: "ghost small" }, t(post.site ? "devNewsSiteOff" : "devNewsSiteOn"));
   change(onSite, () => api(`/api/dev/news/${post.id}`, { method: "PATCH", body: { site: !post.site } }));
+  const counts = (key, sent, failed, audience) => h("span", { class: "muted dev-news-count" }, t(key, { sent: formatNumber(sent), failed: formatNumber(failed), audience: formatNumber(audience) }));
   return h(
     "li",
     {},
@@ -2067,11 +2102,10 @@ function devNewsItem(post, apply) {
       "span",
       { class: "grow" },
       h("strong", {}, post.title),
-      " ",
-      post.site ? h("span", { class: "badge badge-green" }, t("devNewsOnSite")) : null,
-      post.dm ? h("span", { class: `badge ${NEWS_TONES[post.status] ?? ""}`.trim() }, t(`devNewsDm_${post.status}`)) : null,
+      newsBadges(post),
       post.onlyUser ? h("span", { class: "badge" }, t("devNewsTestBadge")) : null,
-      post.dm ? h("span", { class: "muted dev-news-count" }, t("devNewsCounts", { sent: formatNumber(post.sent), failed: formatNumber(post.failed), audience: formatNumber(post.audience) })) : null,
+      post.dm ? counts("devNewsCounts", post.sent, post.failed, post.audience) : null,
+      post.channels ? counts("devNewsChannelCounts", post.channelSent, post.channelFailed, post.channelAudience) : null,
     ),
     onSite,
     stop,
@@ -4094,6 +4128,14 @@ export async function showLogging(guildId) {
         field("weeklyReportChannel", "weeklyReportChannelHelp", channelPicker("weeklyReportChannelId", t("weeklyReportOff"))),
         proHint(data, "weeklyReport", { setUp: Boolean(data.settings.weeklyReportChannelId) }),
       ),
+      card(
+        t("updatesTitle"),
+        "bell",
+        "pink",
+        h("p", { class: "help" }, t("updatesHelp")),
+        field("updatesChannel", "weeklyReportChannelHelp", channelPicker("updatesChannelId", t("updatesOff"))),
+        testRow(guildId, data, "updates", "testUpdatesHelp"),
+      ),
       card(t("logQuickTitle"), "zap", "purple", h("p", { class: "help" }, t("logQuickHelp")), h("div", { class: "switch-grid" }, quickGroups.map((group) => group.element))),
       onlyIn("advanced", card(t("logRoutesTitle"), "list", "blue", h("p", { class: "help" }, t("logRoutesHelp")), routes.element)),
       onlyIn(
@@ -4159,6 +4201,7 @@ export async function showLogging(guildId) {
       modLogChannelId: selectValue("modLogChannelId"),
       serverLogChannelId: selectValue("serverLogChannelId"),
       weeklyReportChannelId: selectValue("weeklyReportChannelId"),
+      updatesChannelId: selectValue("updatesChannelId"),
       disabledLogEvents: (form) => {
         const off = [...form.querySelectorAll('input[name="logEvent"]')].filter((box) => !box.checked).map((box) => box.value);
         return off.length > 0 ? off : null;
@@ -11430,6 +11473,8 @@ export async function showOverview(guildId) {
         ? h("div", { class: "added-welcome", role: "status" }, butterfly("added-fly"), h("div", {}, h("strong", {}, t("addedTitle", { name: guild.name })), h("p", {}, t("addedText"))))
         : null,
       justAdded && manage ? setupCard(data, { open: true }) : null,
+      // Quick setup asks a new server the same thing, so not both at once.
+      manage && !justAdded ? updatesOffer(data) : null,
       board.control,
       overviewCards,
     ),
@@ -11760,6 +11805,50 @@ function featuresCard(data) {
   );
 }
 
+// The Overview's offer of a staff channel for Rabble updates (news/channelNews.js),
+// for a server that hasn't picked one. Nothing is posted there until someone
+// turns it on. "No thanks" is saved for the whole server with the skipped setup
+// steps, so nobody there is asked again; so is turning the updates off later.
+const UPDATES_OFFER = "updates";
+function updatesOffer(data) {
+  const { guild, settings } = data;
+  const channels = postableChannels(data);
+  if (data.devView || settings.updatesChannelId || (settings.setupSkipped ?? []).includes(UPDATES_OFFER) || channels.length === 0) {
+    return null;
+  }
+  // Start from a channel that is already for staff, when there is one.
+  const forStaff = [settings.weeklyReportChannelId, settings.logsChannelId, settings.modLogChannelId].find((id) => channels.some((channel) => channel.id === id));
+  const channel = picker({ id: "updatesOfferChannel", options: channels, value: forStaff ?? null, emptyLabel: t("embedPickChannel") });
+  channel.setAttribute("aria-label", t("updatesChannel"));
+  const turnOn = h("button", { type: "button", class: "primary small" }, t("updatesInviteOn"));
+  const noThanks = h("button", { type: "button", class: "ghost small" }, t("updatesInviteNo"));
+  const sync = () => (turnOn.disabled = !channel.value);
+  channel.addEventListener("change", sync);
+  sync();
+  const answer = async (button, body, message) => {
+    setBusy(button, true);
+    try {
+      await api(`/api/guilds/${guild.id}/settings`, { method: "PUT", body });
+      toast(message);
+      // Read again: the checkup says so when the bot can't post in that channel.
+      state.cache = null;
+      route();
+    } catch (error) {
+      failed(error);
+      setBusy(button, false);
+    }
+  };
+  turnOn.addEventListener("click", () => answer(turnOn, { updatesChannelId: channel.value }, t("updatesInviteDone", { channel: warnChannelName(data, channel.value) })));
+  noThanks.addEventListener("click", () => answer(noThanks, { setupSkipped: [...(data.settings.setupSkipped ?? []), UPDATES_OFFER] }, t("updatesInviteDismissed")));
+  return h(
+    "section",
+    { class: "card news-card updates-offer tone-pink", "aria-label": t("updatesTitle") },
+    iconChip("bell", "pink"),
+    h("div", { class: "news-card-text" }, h("span", { class: "eyebrow" }, t("updatesTitle")), h("strong", {}, t("updatesInviteTitle")), h("p", { class: "muted" }, t("updatesInviteText"))),
+    h("div", { class: "news-card-actions" }, channel, turnOn, noThanks),
+  );
+}
+
 // What's set up and what isn't, with links to fix it. Steps a server doesn't
 // want can be skipped (saved for everyone as setupSkipped). Hidden once every
 // step is done; folded to one line once the rest are skipped.
@@ -11798,7 +11887,8 @@ function setupCard(data, { open = false } = {}) {
       setBusy(button, false);
     }
   };
-  const currentSkips = steps.filter((step) => step.skipped).map((step) => step.id);
+  // Skips that aren't steps on this card (the offer of Rabble updates) stay as they are.
+  const currentSkips = [...(settings.setupSkipped ?? []).filter((id) => !steps.some((step) => step.id === id)), ...steps.filter((step) => step.skipped).map((step) => step.id)];
   const skip = (ids) => (event) => saveSkipped([...currentSkips, ...ids], event.currentTarget);
   const unskip = (id) => (event) => saveSkipped(currentSkips.filter((skippedId) => skippedId !== id), event.currentTarget);
 
@@ -11859,13 +11949,14 @@ function setupCard(data, { open = false } = {}) {
 }
 
 // Quick setup: the basics in one pass, for a server that just added the bot
-// (and from the Setup card afterwards). Four short questions; anything left
+// (and from the Setup card afterwards). Five short questions; anything left
 // empty is left as it is. Saved with one request, like a settings page.
 function openQuickSetup(data, onSaved) {
   const { guild, settings } = data;
   document.querySelectorAll("dialog.quick-setup").forEach((open) => open.close());
   const NEW_CHANNEL = "new";
-  const option = (value, label, selected) => h("option", { value, selected: selected ? "" : undefined }, label);
+  const LOGS_CHANNEL = "logs";
+  const option = (value, label, selected) => h("option", { value, selected: Boolean(selected) }, label);
   const channels = postableChannels(data);
   const channelSelect = (id, saved, first) =>
     h("select", { id }, ...first, ...channels.map((channel) => option(channel.id, channel.label, channel.id === saved)));
@@ -11881,6 +11972,18 @@ function openQuickSetup(data, onSaved) {
   automod.checked = !automodOn;
   automod.disabled = automodOn;
   const welcome = channelSelect("quickWelcome", settings.welcomeChannelId, [option("", t("quickLeave"), !settings.welcomeChannelId)]);
+  // News about Rabble goes nowhere unless a channel is picked here. The logs
+  // channel is only on offer when there is one, picked above or before.
+  const withLogs = option(LOGS_CHANNEL, t("quickUpdatesLogs"), false);
+  const updates = channelSelect("quickUpdates", settings.updatesChannelId, [option("", t("quickLeave"), !settings.updatesChannelId), withLogs]);
+  const syncUpdates = () => {
+    withLogs.disabled = !logs.value && !settings.logsChannelId;
+    if (withLogs.disabled && updates.value === LOGS_CHANNEL) {
+      updates.value = "";
+    }
+  };
+  logs.addEventListener("change", syncUpdates);
+  syncUpdates();
   const question = (number, titleKey, helpKey, control) =>
     h(
       "div",
@@ -11922,8 +12025,14 @@ function openQuickSetup(data, onSaved) {
             if (welcome.value && welcome.value !== settings.welcomeChannelId) {
               changes.welcomeChannelId = welcome.value;
             }
+            const updatesId = updates.value === LOGS_CHANNEL ? logsId || settings.logsChannelId : updates.value;
+            if (updatesId && updatesId !== settings.updatesChannelId) {
+              changes.updatesChannelId = updatesId;
+            }
             if (Object.keys(changes).length > 0) {
               await api(`/api/guilds/${guild.id}/settings`, { method: "PUT", body: changes });
+              // The page behind shows what was just saved, not what it loaded a moment ago.
+              state.cache = null;
             }
             dialog.close();
             toast(t(Object.keys(changes).length > 0 ? "quickSaved" : "quickNothing"));
@@ -11940,6 +12049,7 @@ function openQuickSetup(data, onSaved) {
       question(2, "quickModsTitle", "quickModsHelp", mods),
       question(3, "quickAutomodTitle", "quickAutomodHelp", automod),
       question(4, "quickWelcomeTitle", "quickWelcomeHelp", welcome),
+      question(5, "quickUpdatesTitle", "quickUpdatesHelp", updates),
       h("div", { class: "quick-actions" }, later, h("span", { class: "grow" }), save),
     ),
   );

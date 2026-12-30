@@ -223,7 +223,7 @@ export function createCommands({
     ...createMemberToolCommands({ guildSettings, modLog, forcedLanguage, massRole, roleInfo, memberLoader, roleCounts, onModeratorAction, logger }),
     massRole,
     createWelcomeCommand({ guildSettings, forcedLanguage }),
-    createTestCommand({ guildSettings, forcedLanguage }),
+    createTestCommand({ guildSettings, forcedLanguage, dashboardUrl }),
     createRolePanelCommand({ guildSettings, logger, forcedLanguage, confirmations: roleConfirmations }),
     createColorCommand({ guildSettings, logger, forcedLanguage, service: colors }),
     ...createTagCommands({ guildSettings, forcedLanguage }),

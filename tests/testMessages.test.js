@@ -62,6 +62,16 @@ describe("test messages", () => {
     expect(alert.payload.embeds[0].title).toContain("Possible raid");
   });
 
+  it("posts a sample Rabble update in the channel picked for them, pinging nobody", () => {
+    const settings = new GuildSettings();
+    expect(reasonOf(() => build(TestKind.UPDATES, settings))).toBe("noChannel");
+    settings.set(GUILD_ID, Setting.UPDATES_CHANNEL, CHANNEL_ID);
+    const [update] = build(TestKind.UPDATES, settings, { dashboardUrl: "https://rabble.example" });
+    expect(update).toMatchObject({ channelId: CHANNEL_ID, payload: { content: LABEL, allowedMentions: { parse: [] } } });
+    expect(update.payload.embeds[0]).toMatchObject({ title: "This is what a Rabble update looks like", author: { name: "Rabble updates" } });
+    expect(update.payload.components[0].components.map((button) => button.url)).toEqual([`https://rabble.example/g/${GUILD_ID}/logging`]);
+  });
+
   it("posts the welcome and leave messages in their channels and the DM to the tester", async () => {
     const settings = new GuildSettings();
     expect(reasonOf(() => build(TestKind.WELCOME, settings))).toBe("noChannel");
@@ -254,7 +264,7 @@ describe("/test", () => {
   it("has a subcommand per test, for Manage Server only", () => {
     const data = buildTestCommandData();
     expect(data.default_member_permissions).toBe("32");
-    expect(data.options.map((option) => option.name)).toEqual(["welcome", "leave", "welcome-dm", "level-up", "birthday", "starboard", "logs", "bump", "milestone", "boost", "raid", "automod"]);
+    expect(data.options.map((option) => option.name)).toEqual(["welcome", "leave", "welcome-dm", "level-up", "birthday", "starboard", "logs", "bump", "milestone", "boost", "raid", "updates", "automod"]);
   });
 
   it("posts the test where the real message goes and waits between tests", async () => {

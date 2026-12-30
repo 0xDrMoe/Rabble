@@ -181,6 +181,7 @@ export function referenceMarkdown(snapshot) {
         ["Mod-log channel", channelName(settings[Setting.MOD_LOG_CHANNEL])],
         ["Server-log channel", channelName(settings[Setting.SERVER_LOG_CHANNEL])],
         ["Ticket-log channel", channelName(settings[Setting.TICKET_LOG_CHANNEL])],
+        ["Rabble updates channel", channelName(settings[Setting.UPDATES_CHANNEL])],
         ["Moderator roles", list(settings[Setting.MOD_ROLES]).map(roleName).join(", ") || "none"],
         ["Staff roles", list(settings[Setting.STAFF_ROLES]).map(roleName).join(", ") || "none"],
         ["Dashboard roles", list(settings[Setting.DASHBOARD_ROLES]).map(roleName).join(", ") || "none"],

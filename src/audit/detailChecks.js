@@ -109,6 +109,7 @@ export function detailChecks({ snapshot, add, pass, ask = null, note = () => {},
   channelSetting("Mod-log channel", settings[Setting.MOD_LOG_CHANNEL]);
   channelSetting("Server-log channel", settings[Setting.SERVER_LOG_CHANNEL]);
   channelSetting("Ticket-log channel", settings[Setting.TICKET_LOG_CHANNEL]);
+  channelSetting("Rabble updates channel", settings[Setting.UPDATES_CHANNEL]);
   channelSetting("Welcome channel", settings[Setting.WELCOME_CHANNEL]);
   channelSetting("Leave channel", settings[Setting.LEAVE_CHANNEL]);
   if (gone.length > 0) {

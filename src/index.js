@@ -40,6 +40,7 @@ import { createInteractionHandler } from "./interactionHandler.js";
 import { createInstallNudge } from "./guilds/installNudge.js";
 import { AccountPrefStore } from "./members/accountPrefs.js";
 import { createMessageOptOut } from "./members/messageOptOut.js";
+import { createChannelNews } from "./news/channelNews.js";
 import { createNewsSender } from "./news/newsSender.js";
 import { NewsStore } from "./news/newsStore.js";
 import { createAntiNuke } from "./raid/antiNuke.js";
@@ -313,6 +314,8 @@ async function start() {
   const weeklyBoards = new WeeklyBoardStore(db);
   const boardArchives = new BoardArchiveStore(db);
   const weeklyReports = new WeeklyReportStore(db);
+  // News about Rabble that the developers write on the dashboard.
+  const newsStore = new NewsStore(db);
   // Commands run and uptime, for the dashboard's public landing page.
   const botStats = new BotStatsStore(db);
   // Outages and their timelines, for the /status page (stats/incidents.js).
@@ -704,6 +707,7 @@ async function start() {
     [Setting.LEAVE_CHANNEL, "The leave channel was deleted; set a new one with /welcome leave-channel"],
     [Setting.WEEKLY_BOARD_CHANNEL, "The weekly leaderboard channel was deleted; pick a new one on the dashboard's Leveling page"],
     [Setting.WEEKLY_REPORT_CHANNEL, "The weekly report channel was deleted; pick a new one on the dashboard's Logging page"],
+    [Setting.UPDATES_CHANNEL, "The Rabble updates channel was deleted; updates stop until a new one is set with /settings updates-channel"],
   ];
 
   // Runs an event handler, logging instead of crashing if it fails.
@@ -751,6 +755,7 @@ async function start() {
   let livePoller;
   let trialReminders;
   let newsSender;
+  let channelNews;
   let statusRotation;
   const botLists = createBotListPoster({ token: topggToken(), dblToken: dblToken(), logger });
   for (const listToken of [topggToken(), dblToken()]) {
@@ -832,6 +837,10 @@ async function start() {
       weeklyReport?.stop();
       weeklyReport = createWeeklyReport({ client: readyClient, guildSettings, store: weeklyReports, memberEvents, cases: store, tickets, commandUsage, logger, dashboardUrl: config.dashboardUrl, forcedLanguage: config.forcedLanguage });
       weeklyReport.start();
+      // Rabble news in the staff channel each server picked for it (news/channelNews.js).
+      channelNews?.stop();
+      channelNews = createChannelNews({ client: readyClient, guildSettings, store: newsStore, logger, dashboardUrl: config.dashboardUrl, forcedLanguage: config.forcedLanguage });
+      channelNews.start();
       tempRoleScheduler?.stop();
       tempRoleScheduler = createTempRoleScheduler({ client: readyClient, store: tempRoles, modLog, logger });
       tempRoleScheduler.start();
@@ -931,7 +940,7 @@ async function start() {
         trialReminders.start();
         // Rabble news the developers queued on the dashboard, to people who asked for it.
         newsSender?.stop();
-        newsSender = createNewsSender({ client: readyClient, store: new NewsStore(db), prefs: accountPrefs, logger, forcedLanguage: config.forcedLanguage });
+        newsSender = createNewsSender({ client: readyClient, store: newsStore, prefs: accountPrefs, logger, forcedLanguage: config.forcedLanguage });
         newsSender.start();
       }
       inviteTracker.primeAll(servedGuilds(readyClient)).catch((error) => logger.error("Couldn't load invites", { error }));
@@ -1308,6 +1317,7 @@ async function start() {
       weeklyBoard?.stop();
       boardArchive?.stop();
       weeklyReport?.stop();
+      channelNews?.stop();
       tempRoleScheduler?.stop();
       channelTimerScheduler?.stop();
       feedPoller?.stop();

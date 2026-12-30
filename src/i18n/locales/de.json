@@ -129,6 +129,13 @@
   "settingsServerLogChannelCleared": "Der Server-Log-Kanal wurde entfernt. Server-Ereignisse werden nicht mehr geloggt.",
   "settingsShowServerLogChannel": "Server-Log-Kanal: {channel}",
   "settingsShowNoServerLogChannel": "Server-Log-Kanal: nicht festgelegt",
+  "settingsUpdatesChannelDescription": "News über Rabble (neue Funktionen, Änderungen) in einem Kanal für dein Team posten.",
+  "settingsUpdatesChannelOptionDescription": "Der Kanal für Rabble-News. Wähle einen, den nur dein Team sieht.",
+  "settingsUpdatesChannelName": "Kanal für Rabble-News",
+  "settingsUpdatesChannelSet": "Rabble-News werden jetzt in {channel} gepostet: neue Funktionen und wichtige Änderungen, höchstens ein Beitrag am Tag. Niemand wird gepingt. Ausschalten kannst du sie jederzeit mit `/settings clear`.",
+  "settingsUpdatesChannelCleared": "Rabble-News sind aus. Sie werden auf diesem Server nicht mehr gepostet.",
+  "settingsShowUpdatesChannel": "Kanal für Rabble-News: {channel}",
+  "settingsShowNoUpdatesChannel": "Kanal für Rabble-News: nicht festgelegt",
   "banCommandDescription": "Jemanden vom Server bannen, dauerhaft oder für eine Weile.",
   "banUserOptionDescription": "Die Person, die gebannt wird (ein Mitglied oder eine eingefügte Nutzer-ID).",
   "banDurationOptionDescription": "Wie lange, z. B. 1d oder 2w. Leer lassen für einen dauerhaften Bann.",
@@ -2428,6 +2435,7 @@
 
   "testMilestoneDescription": "Den nächsten Mitglieder-Meilenstein posten, mit dir als Mitglied.",
   "testRaidDescription": "Eine Beispiel-Raid-Warnung dort posten, wo Raid-Warnungen landen.",
+  "testUpdatesDescription": "Einen Beispielbeitrag der Rabble-News in dem Kanal posten, den du dafür gewählt hast.",
   "testReason_milestonesOff": "Mitglieder-Meilensteine sind aus. Schalte sie zuerst mit `/welcome milestones` ein.",
 
   "colorCommandDescription": "Wähle eine Farbe für deinen Namen oder verwalte die Farbrollen des Servers.",
@@ -3267,5 +3275,10 @@
   "newsNowOn": "🔔 Rabble-News sind an. Ab und zu schreibe ich dir per DM über neue Funktionen und wichtige Änderungen. Du kannst sie jederzeit ausschalten: mit dem Knopf unter einer News-DM oder im Kontomenü des Dashboards.",
   "newsNowOff": "🔕 Rabble-News sind aus. Ich schicke dir keine News mehr per DM.",
   "newsFooter": "Du bekommst das, weil du Rabble-News eingeschaltet hast.",
-  "newsOpen": "Mehr lesen"
+  "newsOpen": "Mehr lesen",
+  "updatesAuthor": "Rabble-News",
+  "updatesFooter": "Hier gepostet, weil dieser Server diesen Kanal für Rabble-News gewählt hat. /settings clear schaltet sie aus.",
+  "updatesManage": "Ändern oder ausschalten",
+  "updatesSampleTitle": "So sehen Rabble-News aus",
+  "updatesSampleBody": "Hier werden neue Funktionen und wichtige Änderungen gepostet, höchstens einmal am Tag. Niemand wird gepingt."
 }

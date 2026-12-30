@@ -12,31 +12,12 @@
 //
 // Only the main bot runs this: news is about Rabble, not one server's custom bot.
 
-import { messageEmbed } from "../messages/embeds.js";
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle } from "discord.js";
-import { BRAND_COLOR } from "../guilds/guildJoin.js";
-import { translate } from "../i18n/i18n.js";
 import { sendDm } from "../utils/dms.js";
-import { newsButton } from "./newsButtons.js";
+import { newsMessage } from "./newsMessages.js";
 
 export const NEWS_CHECK_EVERY_MS = 60 * 1000;
 export const NEWS_PACE_MS = 1000;
 const PAGE = 50;
-
-// The DM for a post.
-export function newsMessage(post, { language = "en" } = {}) {
-  const embed = messageEmbed()
-    .setColor(BRAND_COLOR)
-    .setTitle(post.title)
-    .setDescription(post.body)
-    .setFooter({ text: translate(language, "newsFooter") });
-  const row = new ActionRowBuilder();
-  if (post.link) {
-    row.addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(post.link).setLabel(translate(language, "newsOpen")).setEmoji("🦋"));
-  }
-  row.addComponents(newsButton(false, language));
-  return { embeds: [embed], components: [row], allowedMentions: { parse: [] } };
-}
 
 // Options: client, store (NewsStore), prefs (AccountPrefStore), logger,
 // forcedLanguage; send, wait, paceMs (tests)

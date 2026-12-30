@@ -129,6 +129,13 @@
   "settingsServerLogChannelCleared": "Il canale log del server è stato rimosso. Gli eventi del server non vengono più registrati.",
   "settingsShowServerLogChannel": "Canale log del server: {channel}",
   "settingsShowNoServerLogChannel": "Canale log del server: non impostato",
+  "settingsUpdatesChannelDescription": "Pubblica le novità di Rabble (nuove funzioni, modifiche) in un canale per il tuo staff.",
+  "settingsUpdatesChannelOptionDescription": "Il canale per le novità di Rabble. Scegline uno visibile solo allo staff.",
+  "settingsUpdatesChannelName": "Canale delle novità di Rabble",
+  "settingsUpdatesChannelSet": "Le novità di Rabble verranno ora pubblicate in {channel}: nuove funzioni e modifiche importanti, al massimo un post al giorno. Nessuno viene menzionato. Disattivale quando vuoi con `/settings clear`.",
+  "settingsUpdatesChannelCleared": "Le novità di Rabble sono disattivate. Non verranno più pubblicate in questo server.",
+  "settingsShowUpdatesChannel": "Canale delle novità di Rabble: {channel}",
+  "settingsShowNoUpdatesChannel": "Canale delle novità di Rabble: non impostato",
   "banCommandDescription": "Banna qualcuno dal server, per sempre o per un po'.",
   "banUserOptionDescription": "La persona da bannare (un membro, o incolla un ID utente).",
   "banDurationOptionDescription": "Per quanto, come 1d o 2w. Lascia vuoto per un ban permanente.",
@@ -2428,6 +2435,7 @@
 
   "testMilestoneDescription": "Pubblica il prossimo traguardo di membri, con te come membro.",
   "testRaidDescription": "Pubblica un avviso di raid di esempio dove vanno gli avvisi di raid.",
+  "testUpdatesDescription": "Pubblica una novità di Rabble di esempio nel canale scelto per le novità.",
   "testReason_milestonesOff": "I traguardi di membri sono disattivati. Attivali prima con `/welcome milestones`.",
 
   "colorCommandDescription": "Scegli un colore per il tuo nome o gestisci i ruoli colore del server.",
@@ -3267,5 +3275,10 @@
   "newsNowOn": "🔔 Le novità di Rabble sono attive. Ogni tanto ti scriverò in DM di nuove funzioni e cambiamenti importanti. Puoi disattivarle quando vuoi: con il pulsante sotto un DM di novità o nel menu dell'account della dashboard.",
   "newsNowOff": "🔕 Le novità di Rabble sono disattivate. Non ti invierò più novità in DM.",
   "newsFooter": "Ricevi questo messaggio perché hai attivato le novità di Rabble.",
-  "newsOpen": "Leggi di più"
+  "newsOpen": "Leggi di più",
+  "updatesAuthor": "Novità di Rabble",
+  "updatesFooter": "Pubblicato qui perché questo server ha scelto questo canale per le novità di Rabble. /settings clear le disattiva.",
+  "updatesManage": "Cambia o disattiva",
+  "updatesSampleTitle": "Ecco come appare una novità di Rabble",
+  "updatesSampleBody": "Qui vengono pubblicate nuove funzioni e modifiche importanti, al massimo una volta al giorno. Nessuno viene menzionato."
 }

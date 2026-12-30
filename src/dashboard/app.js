@@ -133,6 +133,7 @@ import { IncidentStore } from "../stats/incidents.js";
 import { AccountPrefStore } from "../members/accountPrefs.js";
 import { createMessageOptOut } from "../members/messageOptOut.js";
 import { NewsStore } from "../news/newsStore.js";
+import { declineUpdatesOffer } from "../news/updatesServers.js";
 import { buildPanelComponents, buildPanelMessage, panelLook, TICKET_COLOR } from "../tickets/tickets.js";
 import { checkLook, DEFAULT_CHANNEL_NAME_FORMAT, DEFAULT_NAME_FORMAT, describeLook, InvalidPanel as InvalidTicketPanel, normalizeLook } from "../tickets/panel.js";
 import { checkTicketSupport, normalizeTicketSupport } from "../tickets/support.js";
@@ -1263,6 +1264,9 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       lines.push(...changed.map((line) => (line.startsWith("**") ? `**${label} › ${line.slice(2)}` : `**${label}:** ${line}`)));
       undo[setting] = { before: before ?? null, after: savedValue(guildId, setting) ?? null };
       ticketPanelChanged ||= TICKET_PANEL_SETTINGS.includes(setting);
+      if (setting === Setting.UPDATES_CHANNEL && value === null) {
+        await declineUpdatesOffer(guildSettings, guildId);
+      }
       if ([Setting.COUNTRY_GUIDE, Setting.COUNTRY_CHANNEL, Setting.COUNTRY_ROLES].includes(setting) && !(await redrawCountryGuide(guildId, guild))) {
         notes.push("The posted country guide couldn't be updated; post it again from the Country page.");
       }
@@ -2698,6 +2702,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
         member: tester,
         language: pickLanguage(guild.preferred_locale, config.forcedLanguage),
         forcedLanguage: config.forcedLanguage,
+        dashboardUrl: baseUrl,
         feed: feed?.guildId === guildId ? feed : null,
         scheduled,
       });
@@ -3526,7 +3531,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
 
   registerLayoutRoutes(app, { layouts, requireSession });
   // Rabble news: each person's own switch, and the developers' page (routes/news.js).
-  registerNewsRoutes(app, { news, prefs: accountPrefs, developers, devActions, requireSession });
+  registerNewsRoutes(app, { news, prefs: accountPrefs, guildSettings, discord, developers, devActions, requireSession, logger });
   registerAccountPrivacyRoutes(app, { optOut: createMessageOptOut({ prefs: accountPrefs, quoteStore: quotes }), requireSession });
   registerSecretRoutes(app, { secrets, requireSession, currentSession: (request) => sessions.get(sessionTokenOf(request)) });
   registerStickyRoutes(app, { discord, stickies, requireGuild, logAction, POSTABLE, discordRefused });

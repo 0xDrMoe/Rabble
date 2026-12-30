@@ -28,6 +28,7 @@ import { BACKUP_REPORT, BotHealthStore, COMMANDS_REPORT } from "../stats/botHeal
 
 // How many error groups the Developer page lists.
 const ERROR_GROUPS_SHOWN = 30;
+import { updatesGuildIds } from "../news/updatesServers.js";
 import { HEARTBEAT_MS, OFFLINE_AFTER_MS } from "../stats/botStats.js";
 import { needsWriteUp } from "../stats/incidents.js";
 import { Setting } from "../settings/guildSettings.js";
@@ -387,6 +388,35 @@ export function registerDeveloperRoutes(app, { db, discord, guildSettings, devel
     });
   }
 
+  // Rabble news at a glance: who gets it, whether a post is going out, and the latest three.
+  async function newsSummary() {
+    const recent = news.list(8);
+    return {
+      subscribers: accountPrefs ? accountPrefs.newsCount() : 0,
+      servers: (await updatesGuildIds({ guildSettings, discord, logger })).length,
+      onSite: news.published().length,
+      sending: Boolean(news.next()) || recent.some((post) => post.channelWaiting > 0),
+      latest: recent
+        .filter((post) => post.onlyUser === null)
+        .slice(0, 3)
+        .map(({ id, title, status, site, dm, sent, audience, channels, channelAudience, channelSent, channelFailed, channelWaiting, createdAt }) => ({
+          id,
+          title,
+          status,
+          site,
+          dm,
+          sent,
+          audience,
+          channels,
+          channelAudience,
+          channelSent,
+          channelFailed,
+          channelWaiting,
+          createdAt,
+        })),
+    };
+  }
+
   const devLimit = { config: { rateLimit: { max: 60, timeWindow: "1 minute" } } };
 
   const healthEntry = (name) => {
@@ -426,19 +456,8 @@ export function registerDeveloperRoutes(app, { db, discord, guildSettings, devel
       // Times an AI assistant safeguard stepped in that nobody has reviewed yet (ai/flagStore.js).
       aiFlags: aiFlags ? aiFlags.counts().open : 0,
       aiPolicies: aiPolicies ? aiPolicies.pending() : 0,
-      // Rabble news: who asked for DMs, what is on the site, the latest posts (news/newsStore.js).
-      news: news
-        ? {
-            subscribers: accountPrefs ? accountPrefs.newsCount() : 0,
-            onSite: news.published().length,
-            sending: Boolean(news.next()),
-            latest: news
-              .list(8)
-              .filter((post) => post.onlyUser === null)
-              .slice(0, 3)
-              .map(({ id, title, status, site, dm, sent, audience, createdAt }) => ({ id, title, status, site, dm, sent, audience, createdAt })),
-          }
-        : null,
+      // Rabble news: who gets it, what is on the site, the latest posts (news/newsStore.js).
+      news: news ? await newsSummary() : null,
       biggest: [...guilds].sort((a, b) => (b.memberCount ?? 0) - (a.memberCount ?? 0)).slice(0, 5).map(({ id, name, icon, memberCount }) => ({ id, name, icon, memberCount })),
       featureUse: [...features.entries()].sort((a, b) => b[1] - a[1]).map(([id, count]) => ({ id, count })),
       // The newer features: servers that set each one up and that used it lately (stats/featureUse.js).
