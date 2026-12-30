@@ -7,6 +7,7 @@
 // Discord makes of those, they should never be sent.
 import { ChannelType, PermissionFlagsBits } from "discord.js";
 import { vi } from "vitest";
+import { ROLE_COUNTS_MS } from "../../src/dashboard/discordApi.js";
 import { INVITE_PERMISSIONS } from "../../src/guilds/invite.js";
 import { apiPermissionReader } from "../../src/permissions/apiPermissions.js";
 import { outranks } from "../../src/permissions/roleRank.js";
@@ -38,6 +39,7 @@ export function templateServer({ guildId = "900000000000000001", ownerId = "3000
   // Newer than anything a test starts the server with, as on Discord: with
   // roles sharing a position, the older one is on top.
   let lastId = 800000000000000000n;
+  let keptCounts = null; // { counts, readAt }: see roleMemberCounts
   const newId = () => String((lastId += 1n));
   const category = (name) => ({ id: newId(), name, type: GuildCategory, position: 0, parent_id: null, permission_overwrites: [] });
   const [texts, voices] = [category("Text Channels"), { ...category("Voice Channels"), position: 1 }];
@@ -225,10 +227,16 @@ export function templateServer({ guildId = "900000000000000001", ownerId = "3000
       const isPrivate = (thread) => thread.type === ChannelType.PrivateThread;
       return copy(state.threads.filter((thread) => thread.archived && thread.parent_id === channelId && isPrivate(thread) === (kind === "private")));
     }),
-    // Discord leaves out the roles nobody has.
-    roleMemberCounts: vi.fn(async () => {
+    // Discord leaves out the roles nobody has. It tells this too seldom to be
+    // asked every time, so like the dashboard's own client (discordApi.js) this
+    // keeps an answer for two minutes, unless a fresh one is asked for.
+    roleMemberCounts: vi.fn(async (_guildId, { fresh = false } = {}) => {
+      if (!fresh && keptCounts && Date.now() - keptCounts.readAt < ROLE_COUNTS_MS) {
+        return keptCounts.counts;
+      }
       const counts = {};
       [...state.members.values()].flat().forEach((roleId) => (counts[roleId] = (counts[roleId] ?? 0) + 1));
+      keptCounts = { counts, readAt: Date.now() };
       return counts;
     }),
     invites: vi.fn(async () => {

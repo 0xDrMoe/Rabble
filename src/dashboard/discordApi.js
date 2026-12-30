@@ -32,6 +32,12 @@ const MEMBER_PAGE = 1000;
 export const MEMBER_LIST_MAX = 50_000;
 const MEMBER_LIST_MS = 2 * 60_000;
 const MEMBER_LISTS_KEPT = 20;
+// How many members have each role is something Discord tells only a few times
+// in two minutes per server. Whoever asks more often is kept waiting, for up to
+// two minutes. So an answer is kept this long (see roleMemberCounts), for the
+// servers asked about last.
+export const ROLE_COUNTS_MS = 2 * 60_000;
+const ROLE_COUNTS_KEPT = 200;
 // Discord's error for editing a message someone else (here, a webhook) posted.
 const CANNOT_EDIT_OTHERS_MESSAGE = 50005;
 // A wait on Discord's rate limit this long is written in the log: whoever
@@ -277,6 +283,34 @@ export function createDiscordApi({ config, fetch = globalThis.fetch, rest, logge
     }
     return memberListLoads.get(guildId);
   }
+  // { roleId: how many members have it }, without @everyone and the roles
+  // nobody has. A kept answer does for what only shows it. `fresh` asks Discord
+  // again: for right before something is done about it (a role is deleted).
+  // Ask for that once per piece of work, not once per role.
+  const roleCounts = new Map(); // guildId → { counts, readAt }
+  const roleCountLoads = new Map();
+  function roleMemberCounts(guildId, { fresh = false } = {}) {
+    const kept = roleCounts.get(guildId);
+    if (!fresh && kept && Date.now() - kept.readAt < ROLE_COUNTS_MS) {
+      return Promise.resolve(kept.counts);
+    }
+    if (!roleCountLoads.has(guildId)) {
+      const load = Promise.resolve()
+        .then(() => bot.get(Routes.guildRoleMemberCounts(guildId)))
+        .then((counts) => {
+          roleCounts.delete(guildId);
+          roleCounts.set(guildId, { counts, readAt: Date.now() });
+          // Forget the answers read longest ago (Maps keep insertion order).
+          while (roleCounts.size > ROLE_COUNTS_KEPT) {
+            roleCounts.delete(roleCounts.keys().next().value);
+          }
+          return counts;
+        })
+        .finally(() => roleCountLoads.delete(guildId));
+      roleCountLoads.set(guildId, load);
+    }
+    return roleCountLoads.get(guildId);
+  }
   // Any Discord user (also people who left), or null if there's no such user.
   const users = cached((userId) => orNull(bot.get(Routes.user(userId))), { staleMs: STALE_MS });
   // A ban { reason, user }, or null if they aren't banned. Keyed "guild:user".
@@ -494,8 +528,7 @@ export function createDiscordApi({ config, fetch = globalThis.fetch, rest, logge
     activeThreads: async (guildId) => (await bot.get(Routes.guildActiveThreads(guildId))).threads ?? [],
     // A few of a channel's closed threads; `kind` is "public" or "private" (needs Manage Threads).
     archivedThreads: async (_guildId, channelId, kind) => (await bot.get(Routes.channelThreads(channelId, kind), { query: new URLSearchParams({ limit: "10" }) })).threads ?? [],
-    // { roleId: how many members have it }, without @everyone.
-    roleMemberCounts: (guildId) => bot.get(Routes.guildRoleMemberCounts(guildId)),
+    roleMemberCounts,
     invites: (guildId) => bot.get(Routes.guildInvites(guildId)),
     webhooks: (guildId) => bot.get(Routes.guildWebhooks(guildId)),
     scheduledEvents: (guildId) => bot.get(Routes.guildScheduledEvents(guildId)),

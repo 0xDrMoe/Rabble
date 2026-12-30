@@ -41,6 +41,8 @@ export function registerServerTemplateUndoRoutes(app, { db, discord, guildSettin
     const state = templateState(guildSettings, guildId);
     // A server's own bot, and Rabble from before it had one.
     const botIds = new Set([botId, discord.clientId, discord.clientIdFor?.(guildId)].filter(Boolean));
+    // How many members have each role can be two minutes old: Discord tells it
+    // that seldom (discordApi.js). Before a role goes, it's asked again (remove.js).
     const [use, voice, members] = await Promise.all([discordUse({ discord, guildId, guild, botIds }), voiceUse({ discord, guildId, voiceTimes }), discord.roleMemberCounts(guildId)]);
     const facts = {
       ...server,
