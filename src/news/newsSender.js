@@ -5,7 +5,7 @@
 // dashboard and sends it to each person in turn, slowly (one DM per
 // NEWS_PACE_MS): Discord watches bots that DM many people quickly. Someone
 // whose DMs are closed, or whom the bot can't reach, is counted as not
-// reached and skipped. Each DM carries a button that turns the news off.
+// reached and skipped. Each DM says where to turn the news off.
 //
 // Who asked is checked again per person at the moment of sending, so turning
 // it off takes effect at once, even part-way through a post.

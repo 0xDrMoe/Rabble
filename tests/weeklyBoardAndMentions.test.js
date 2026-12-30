@@ -6,7 +6,6 @@ import { createGuildJoinHandler, missingInvitePermissions } from "../src/guilds/
 import { INVITE_PERMISSIONS } from "../src/guilds/invite.js";
 import { dayNumber, LevelStore } from "../src/leveling/levelStore.js";
 import { createWeeklyBoard, WeeklyBoardStore, weekNumber, weekStartDay } from "../src/leveling/weeklyBoard.js";
-import { UPDATES_OFF_BUTTON } from "../src/news/updatesButtons.js";
 import { GuildSettings, Setting } from "../src/settings/guildSettings.js";
 import { openDatabase } from "../src/storage/database.js";
 import { foldsOf, textOf } from "./helpers/cards.js";
@@ -112,7 +111,7 @@ describe("setup message", () => {
     expect(text).toContain("My role is missing permissions I asked for:");
     expect(text).toContain("Manage Roles");
     const buttons = sent.components[0].toJSON().components;
-    expect(buttons.map((button) => button.url ?? button.custom_id)).toEqual([`https://rabble.example.com/g/${GUILD_ID}`, "https://rabble.example.com/guide", UPDATES_OFF_BUTTON]);
+    expect(buttons.map((button) => button.url ?? button.custom_id)).toEqual([`https://rabble.example.com/g/${GUILD_ID}`, "https://rabble.example.com/guide"]);
   });
 });
 

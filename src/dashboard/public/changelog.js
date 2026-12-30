@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "3.100.1",
+    date: "2026-12-30",
+    changes: [
+      {
+        title: "Changed",
+        items: ["Rabble updates, news DMs and the setup message now say where to turn updates off, instead of having a button for it."],
+      },
+    ],
+  },
+  {
     version: "3.100.0",
     date: "2026-12-30",
     changes: [

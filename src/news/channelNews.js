@@ -5,9 +5,9 @@
 // messaged. Posts ping nobody.
 //
 // A server picks a channel in Quick setup, on the dashboard's Overview or
-// Logging page, or with /settings updates-channel. The button under every post
-// (updatesButtons.js), those pages and /settings clear turn updates off. The
-// choice is read again right before posting, so one made a moment ago counts.
+// Logging page, or with /settings updates-channel. Those pages and /settings
+// clear turn updates off, as every post says. The choice is read again right
+// before posting, so one made a moment ago counts.
 //
 // Every bot process runs this for the servers it looks after
 // (guilds/guildScope.js), so a server with its own custom bot gets the post

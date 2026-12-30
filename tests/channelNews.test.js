@@ -6,6 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { PermissionFlagsBits } from "discord.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useGuildScope } from "../src/guilds/guildScope.js";
+import { SUPPORTED_LANGUAGES } from "../src/i18n/i18n.js";
 import { AccountPrefStore } from "../src/members/accountPrefs.js";
 import { createChannelNews } from "../src/news/channelNews.js";
 import { channelNewsMessage } from "../src/news/newsMessages.js";
@@ -104,15 +105,15 @@ describe("news posts for staff channels", () => {
 });
 
 describe("the message in a staff channel", () => {
-  const buttonsOf = (message) => message.components[0].toJSON().components.map((button) => button.url ?? button.custom_id);
+  const buttonsOf = (message) => message.components.flatMap((row) => row.toJSON().components).map((button) => button.url ?? button.custom_id);
 
-  it("says what it is, why it's there and how to turn it off, and pings nobody", () => {
+  it("says what it is, why it's there and where to turn it off, and pings nobody", () => {
     const message = channelNewsMessage({ title: "Hello", body: "**New** things.", link: "https://rabble.bot/changelog" }, { dashboardUrl: DASHBOARD, guildId: G1 });
     const embed = message.embeds[0].toJSON();
     expect(embed).toMatchObject({ title: "Hello", description: "**New** things.", author: { name: "Rabble updates" } });
     expect(embed.footer.text).toContain("this server chose this channel");
-    expect(embed.footer.text).toContain("/settings clear");
-    expect(buttonsOf(message)).toEqual(["https://rabble.bot/changelog", "updates:off", `${DASHBOARD}/g/${G1}/logging`]);
+    expect(embed.footer.text).toContain("Turn them off on the dashboard or with /settings clear.");
+    expect(buttonsOf(message)).toEqual(["https://rabble.bot/changelog", `${DASHBOARD}/g/${G1}/logging`]);
     expect(message.allowedMentions).toEqual({ parse: [] });
     expect(message.content).toBeUndefined();
   });
@@ -122,12 +123,20 @@ describe("the message in a staff channel", () => {
     const { text } = message.embeds[0].toJSON().footer;
     expect(text).toContain("hasn't chosen a channel");
     expect(text).toContain("Discord posts for its moderators");
-    expect(text).toContain("/settings clear");
-    expect(buttonsOf(message)).toEqual(["updates:off", `${DASHBOARD}/g/${G1}/logging`]);
+    expect(text).toContain("Turn them off on the dashboard or with /settings clear.");
+    expect(buttonsOf(message)).toEqual([`${DASHBOARD}/g/${G1}/logging`]);
   });
 
-  it("can always be turned off with one press, also without a link or a dashboard", () => {
-    expect(buttonsOf(channelNewsMessage({ title: "T", body: "B", link: null }))).toEqual(["updates:off"]);
+  it("has no row of buttons without a link or a dashboard", () => {
+    expect(channelNewsMessage({ title: "T", body: "B", link: null }).components).toEqual([]);
+  });
+
+  it.each(SUPPORTED_LANGUAGES)("names both places to turn it off in %s", (language) => {
+    for (const automatic of [false, true]) {
+      const { text } = channelNewsMessage({ title: "T", body: "B", link: null }, { language, automatic }).embeds[0].toJSON().footer;
+      expect(text).toMatch(/dashboard|panel|tableau de bord|painel|لوحة التحكم/i);
+      expect(text).toContain("/settings clear");
+    }
   });
 });
 

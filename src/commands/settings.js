@@ -344,7 +344,7 @@ export function createSettingsCommand({ guildSettings, forcedLanguage, dashboard
     data: buildSettingsCommandData(),
     execute,
     autocomplete,
-    // The button under a Rabble update that turns them off.
+    // The "Turn off" button under older Rabble updates.
     components: createUpdatesButtons({ guildSettings, forcedLanguage }).components,
   };
 }

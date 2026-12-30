@@ -1,5 +1,5 @@
 // What a server chose for Rabble updates: a channel, off, or nothing yet
-// (src/news/updatesChoice.js), and the button that turns them off.
+// (src/news/updatesChoice.js), and the button that used to turn them off.
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -96,7 +96,7 @@ describe("a no from before 3.98.0", () => {
   });
 });
 
-describe("the button under an update", () => {
+describe("the button under an update from before 3.100.1", () => {
   const press = async (guildSettings, { allowed = true, inGuild = true, locale = "en-US" } = {}) => {
     const interaction = {
       locale,
@@ -109,7 +109,7 @@ describe("the button under an update", () => {
     return { outcome, reply: interaction.reply.mock.calls[0][0] };
   };
 
-  it("turns them off for the server, whether it picked the channel or not", async () => {
+  it("still turns them off for the server, whether it picked the channel or not", async () => {
     const guildSettings = new GuildSettings();
     const { outcome, reply } = await press(guildSettings);
     expect(outcome.status).toBe(Status.SUCCESS);

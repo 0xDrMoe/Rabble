@@ -4458,7 +4458,7 @@
   "devNewsWhereChannels": "في قنوات الطاقم",
   "devNewsWhereChannelsHelp": "الخوادم التي اختارت قناة: {count}. تختارها من الإعداد السريع أو لوحة التحكم أو بالأمر /settings updates-channel. لا يصل شيء إلى الخوادم التي أوقفت الأخبار.",
   "devNewsWhereAutomatic": "أيضًا في الخوادم التي لم تختر ({count})",
-  "devNewsWhereAutomaticHelp": "يُنشر حيث ينشر Discord لمشرفيها إن كان Rabble يستطيع النشر هناك. لم تطلبه هذه الخوادم، لذلك في كل منشور زر لإيقاف الأخبار.",
+  "devNewsWhereAutomaticHelp": "يُنشر حيث ينشر Discord لمشرفيها إن كان Rabble يستطيع النشر هناك. لم تطلبه هذه الخوادم، لذلك يوضح كل منشور كيفية إيقاف الأخبار.",
   "devNewsSiteOn": "إظهار على الموقع",
   "devNewsSiteOff": "إزالة من الموقع",
   "devActionNewsSiteOn": "{who} نشر «{title}» على الموقع",

@@ -1,7 +1,11 @@
 // The buttons that turn Rabble news by DM on and off for the person who
-// presses them (members/accountPrefs.js). They sit under /mydata, on the "Add
-// Rabble to a server" note (guilds/installNudge.js) and under every news DM
-// (newsSender.js), so turning it off is always one press away.
+// presses them (members/accountPrefs.js). Both sit under /mydata, and the one
+// for on also on the "Add Rabble to a server" note (guilds/installNudge.js).
+// People turn news on in Discord, so they must be able to turn it off there as
+// easily (GDPR, article 7): keep both under /mydata.
+//
+// News DMs have none (newsMessages.js). Those from before 3.100.1 still carry
+// the one for off, and it keeps working.
 //
 // They aren't a command of their own: they ride along with /mydata
 // (commands/index.js).

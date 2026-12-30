@@ -4458,7 +4458,7 @@
   "devNewsWhereChannels": "Dans les salons du staff",
   "devNewsWhereChannelsHelp": "Serveurs qui en ont choisi un : {count}. Ils le choisissent dans la Configuration rapide, sur leur tableau de bord ou avec /settings updates-channel. Ceux qui ont désactivé les nouvelles ne reçoivent rien.",
   "devNewsWhereAutomatic": "Aussi dans les serveurs qui n'ont rien choisi ({count})",
-  "devNewsWhereAutomaticHelp": "Elle va là où Discord publie pour leurs modérateurs, si Rabble peut y publier. Ils ne l'ont pas demandée, alors chaque publication a un bouton pour désactiver les nouvelles.",
+  "devNewsWhereAutomaticHelp": "Elle va là où Discord publie pour leurs modérateurs, si Rabble peut y publier. Ils ne l'ont pas demandée, alors chaque publication dit comment désactiver les nouvelles.",
   "devNewsSiteOn": "Afficher sur le site",
   "devNewsSiteOff": "Retirer du site",
   "devActionNewsSiteOn": "{who} a mis « {title} » sur le site",

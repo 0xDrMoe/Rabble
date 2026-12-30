@@ -4458,7 +4458,7 @@
   "devNewsWhereChannels": "In staff channels",
   "devNewsWhereChannelsHelp": "Servers that picked one: {count}. They choose it in Quick setup, on their dashboard or with /settings updates-channel. Servers that turned updates off get nothing.",
   "devNewsWhereAutomatic": "Also in servers that haven't chosen ({count})",
-  "devNewsWhereAutomaticHelp": "It goes where Discord posts for their moderators, if Rabble can post there. They didn't ask for it, so every post has a button that turns updates off.",
+  "devNewsWhereAutomaticHelp": "It goes where Discord posts for their moderators, if Rabble can post there. They didn't ask for it, so every post says how to turn updates off.",
   "devNewsSiteOn": "Show on the site",
   "devNewsSiteOff": "Take off the site",
   "devActionNewsSiteOn": "{who} put \"{title}\" on the site",
