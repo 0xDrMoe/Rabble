@@ -961,7 +961,7 @@ export const COMMAND_PARTS = [
           },
           {
             usage: "/tickets close [reason] [give-role]",
-            what: "Closes the ticket you're in: saves a transcript to the ticket log, then deletes the thread or channel 5 seconds later (or keeps it for staff, if the panel says so). The 🔒 button in the ticket does the same. If the ticket gives a role when staff close it (set on the Tickets page), the member who opened it gets the role now; members who close their own ticket don't. On panels with **Only the claimer can reply or close** on, a claimed ticket can only be closed by the staff member who claimed it.",
+            what: "Closes the ticket you're in: saves a transcript to the ticket log, then deletes the thread or channel 5 seconds later (or keeps it for staff, if the panel says so). The 🔒 button in the ticket does the same. If the ticket gives a role when staff close it (set on the Tickets page), this command gives it to the member who opened the ticket, while 🔒 first asks you whether they should get it. Members who close their own ticket don't get it. On panels with **Only the claimer can reply or close** on, a claimed ticket can only be closed by the staff member who claimed it.",
             options: [
               ["reason", "Why it's closed, up to 300 characters. Shown in the ticket and the log."],
               ["give-role", "`False` closes the ticket without giving the member its role, say when a check didn't work out. Left out, they get it. It changes nothing for a ticket that gives no role."],

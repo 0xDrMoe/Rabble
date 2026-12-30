@@ -8,9 +8,13 @@
 //                          list follows its panel
 //
 // Only staff closing a ticket gives them; commands/tickets.js decides that and
-// says why when nobody from staff did (`notGiven`). Like every role the bot
-// hands out by itself, they never belong to a bot or have moderator
-// permissions: checked when they're picked, and again when they're given.
+// says why when nobody from staff did (`notGiven`). The Close button asks them
+// first (rolesToAskAbout), so a check that didn't work out doesn't end with
+// the role by accident.
+//
+// Like every role the bot hands out by itself, they never belong to a bot or
+// have moderator permissions: checked when they're picked, and again when
+// they're given.
 
 import { PermissionFlagsBits, RESTJSONErrorCodes } from "discord.js";
 import { reportIfMissing } from "../permissions/botAccess.js";
@@ -52,6 +56,19 @@ export function closeRoleIds(panel, ticket) {
   }
   const category = findCategory(panel.categories, ticket.categoryId);
   return category ? (category.closeRoleIds ?? panel.closeRoleIds) : [];
+}
+
+// The roles to ask staff about before the Close button closes `ticket`: those
+// of `roleIds` its member could still get. None when their answer would change
+// nothing: the member has them all, the roles were deleted, or the member is in
+// quarantine. Goes by what the bot knows already, so the question comes at
+// once; a member it doesn't know of right now is asked about too.
+export function rolesToAskAbout({ guild, ticket, roleIds, isQuarantined = () => false }) {
+  if (roleIds.length === 0 || isQuarantined(guild.id, ticket.userId)) {
+    return [];
+  }
+  const has = guild.members.cache.get(ticket.userId)?.roles.cache;
+  return roleIds.filter((id) => guild.roles.cache.has(id) && !has?.has(id));
 }
 
 // The roles panel `after` gives somewhere (as a whole, or for one of its

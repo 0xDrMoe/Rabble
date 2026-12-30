@@ -15,6 +15,10 @@ import { DEFAULT_NAME_FORMAT, fillTemplate, formatChannelName, formatThreadName,
 
 export const OPEN_BUTTON = "tk:open";
 export const CLOSE_BUTTON = "tk:close";
+// The answers when that button asks staff about the role a ticket gives:
+// "tk:close:<answer>", close it with or without the role, or keep it open.
+export const CLOSE_ANSWER_PREFIX = "tk:close:";
+export const CloseAnswer = Object.freeze({ GIVE: "give", SKIP: "skip", KEEP: "keep" });
 export const CLAIM_BUTTON = "tk:claim";
 // "tk:rate:<ticket id>:<1-5>", sent by DM when a ticket closes (tickets/support.js).
 export const RATE_PREFIX = "tk:rate:";

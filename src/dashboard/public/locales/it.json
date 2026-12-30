@@ -1410,7 +1410,7 @@
   "ticketClosedCategoryHelp": "I canali dei ticket chiusi vengono spostati qui. Vuoto: restano dove sono.",
   "ticketCloseRole": "Ruolo quando lo staff chiude un ticket",
   "ticketCloseRoleNone": "Nessun ruolo",
-  "ticketCloseRoleHelp": "Lo riceve il membro che ha aperto il ticket, per esempio @Verificato dopo un controllo. Viene dato anche quando accetta la richiesta di chiusura dello staff, ma non quando chiude il ticket da solo o il ticket si chiude da sé. I tipi di ticket possono avere il proprio. I ruoli dei bot e quelli con permessi da moderatore non sono in elenco.",
+  "ticketCloseRoleHelp": "Lo riceve il membro che ha aperto il ticket, per esempio @Verificato dopo un controllo. Il pulsante Chiudi ticket lo chiede prima allo staff. Viene dato anche quando il membro accetta la richiesta di chiusura dello staff, ma non quando chiude il ticket da solo o il ticket si chiude da sé. I tipi di ticket possono avere il proprio. I ruoli dei bot e quelli con permessi da moderatore non sono in elenco.",
   "ticketClosedCategoryNone": "Lasciarli dove sono",
   "ticketsCleanupTitle": "Ticket chiusi ancora su Discord",
   "ticketsCleanupHelp": "{count} ticket chiusi hanno ancora il loro thread o canale su Discord. Le trascrizioni sono salvate, quindi si possono eliminare.",

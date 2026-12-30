@@ -1410,7 +1410,7 @@
   "ticketClosedCategoryHelp": "Os canais de tickets fechados vão para cá. Vazio: ficam onde estão.",
   "ticketCloseRole": "Cargo quando a staff fecha um ticket",
   "ticketCloseRoleNone": "Nenhum cargo",
-  "ticketCloseRoleHelp": "Vai para o membro que abriu o ticket, por exemplo @Verificado depois de uma verificação. Também é dado quando ele aceita o pedido da staff para fechar, mas não quando fecha o ticket por conta própria ou quando o ticket fecha sozinho. Os tipos de ticket podem ter o seu. Cargos de bots e cargos com permissões de moderador não aparecem na lista.",
+  "ticketCloseRoleHelp": "Vai para o membro que abriu o ticket, por exemplo @Verificado depois de uma verificação. O botão Fechar ticket pergunta primeiro à staff. Também é dado quando o membro aceita o pedido da staff para fechar, mas não quando fecha o ticket por conta própria ou quando o ticket fecha sozinho. Os tipos de ticket podem ter o seu. Cargos de bots e cargos com permissões de moderador não aparecem na lista.",
   "ticketClosedCategoryNone": "Deixá-los onde estão",
   "ticketsCleanupTitle": "Tickets fechados ainda no Discord",
   "ticketsCleanupHelp": "{count} tickets fechados ainda têm o tópico ou canal no Discord. As transcrições estão salvas, então podem ser apagados.",

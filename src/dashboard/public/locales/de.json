@@ -1410,7 +1410,7 @@
   "ticketClosedCategoryHelp": "Geschlossene Ticket-Kanäle werden hierhin verschoben. Leer: Sie bleiben, wo sie sind.",
   "ticketCloseRole": "Rolle, wenn das Team ein Ticket schließt",
   "ticketCloseRoleNone": "Keine Rolle",
-  "ticketCloseRoleHelp": "Das Mitglied, das das Ticket geöffnet hat, bekommt sie, zum Beispiel @Verifiziert nach einer Prüfung. Auch dann, wenn es die Anfrage des Teams zum Schließen annimmt, aber nicht, wenn es das Ticket selbst schließt oder das Ticket sich von allein schließt. Ticket-Arten können eine eigene haben. Bot-Rollen und Rollen mit Moderatorrechten stehen nicht in der Liste.",
+  "ticketCloseRoleHelp": "Das Mitglied, das das Ticket geöffnet hat, bekommt sie, zum Beispiel @Verifiziert nach einer Prüfung. Der Button „Ticket schließen“ fragt vorher das Team. Das Mitglied bekommt sie auch, wenn es die Anfrage des Teams zum Schließen annimmt, aber nicht, wenn es das Ticket selbst schließt oder das Ticket sich von allein schließt. Ticket-Arten können eine eigene haben. Bot-Rollen und Rollen mit Moderatorrechten stehen nicht in der Liste.",
   "ticketClosedCategoryNone": "Dort lassen, wo sie sind",
   "ticketsCleanupTitle": "Geschlossene Tickets, die noch in Discord sind",
   "ticketsCleanupHelp": "{count} geschlossene Tickets haben noch ihren Thread oder Kanal in Discord. Ihre Protokolle sind gespeichert, sie können also gelöscht werden.",
