@@ -8,19 +8,21 @@
 //    channel, or the first channel it can talk in: a setup checklist with
 //    clickable commands, any invite permissions its role is missing, and
 //    buttons to the dashboard and the guide. Everything starts off, apart from
-//    Rabble updates where Rabble can already post for the moderators
-//    (news/updatesSuggestion.js): the message says so, and how to stop them.
+//    Rabble updates (news/updatesSuggestion.js). The message always says so,
+//    with a button that turns them off, also when they can't start yet: the
+//    server may become a Community server, or let Rabble in, long after this.
 //
 // Discord also sends a "guild create" event when a server comes back after an
 // outage, so the message only goes out if the bot joined in the last few
 // minutes.
 
 import { messageEmbed, MessageColor } from "../messages/embeds.js";
-import { ButtonBuilder, ButtonStyle, ChannelType, PermissionFlagsBits, PermissionsBitField } from "discord.js";
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, PermissionFlagsBits, PermissionsBitField } from "discord.js";
 import { linkCommands } from "../commands/commandMentions.js";
 import { dashboardButtonRow } from "../commands/dashboard.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
-import { automaticUpdatesChannel } from "../news/updatesSuggestion.js";
+import { updatesOffButton } from "../news/updatesButtons.js";
+import { updatesStartByThemselves } from "../news/updatesSuggestion.js";
 import { Setting } from "../settings/guildSettings.js";
 import { INVITE_PERMISSIONS } from "./invite.js";
 
@@ -88,14 +90,17 @@ export function introEmbed({ language, dashboardUrl, countriesOff, updatesOn = f
     .setDescription(lines.join("\n\n"));
 }
 
-// Open dashboard and Read the guide, when the dashboard is set up.
-function joinButtons(language, dashboardUrl, guildId) {
-  if (!dashboardUrl) {
-    return [];
+// Open dashboard and Read the guide, when the dashboard is set up, and Turn off
+// Rabble updates.
+function joinButtons({ language, dashboardUrl, guildId, updatesOn }) {
+  const row = dashboardUrl ? dashboardButtonRow(`${dashboardUrl}/g/${guildId}`, translate(language, "dashboardOpen")) : new ActionRowBuilder();
+  if (dashboardUrl) {
+    row.addComponents(new ButtonBuilder().setURL(`${dashboardUrl}/guide`).setLabel(translate(language, "joinGuideButton")).setEmoji("📖").setStyle(ButtonStyle.Link));
   }
-  const row = dashboardButtonRow(`${dashboardUrl}/g/${guildId}`, translate(language, "dashboardOpen"));
-  row.addComponents(new ButtonBuilder().setURL(`${dashboardUrl}/guide`).setLabel(translate(language, "joinGuideButton")).setEmoji("📖").setStyle(ButtonStyle.Link));
-  return [row];
+  if (updatesOn) {
+    row.addComponents(updatesOffButton(language, "joinUpdatesOff"));
+  }
+  return row.components.length > 0 ? [row] : [];
 }
 
 export function createGuildJoinHandler({ guildSettings, logger, dashboardUrl, forcedLanguage, now = () => Date.now() }) {
@@ -125,10 +130,11 @@ export function createGuildJoinHandler({ guildSettings, logger, dashboardUrl, fo
     const language = pickLanguage(guild.preferredLocale, forcedLanguage);
     const base = dashboardUrl ? `${dashboardUrl}/g/${guild.id}` : undefined;
     const missing = missingInvitePermissions(guild.members.me);
-    const updatesOn = Boolean(automaticUpdatesChannel(guild, guildSettings));
+    // Not in a server that chose before, and then removed Rabble and added it again.
+    const updatesOn = updatesStartByThemselves(guildSettings, guild.id);
     await channel.send({
       embeds: [introEmbed({ language, dashboardUrl: base, countriesOff, updatesOn, missing })],
-      components: joinButtons(language, dashboardUrl, guild.id),
+      components: joinButtons({ language, dashboardUrl, guildId: guild.id, updatesOn }),
       allowedMentions: { parse: [] },
     });
   }

@@ -1641,7 +1641,8 @@
   "dashboardThisServer": "diesen Server",
   "dashboardNotSetUp": "Das Dashboard ist für diesen Bot noch nicht eingerichtet.",
   "joinGuide": "**Lieber in Discord?** Mit `/guide` bekommst du eine Tour durch alle Funktionen, mit `/settings` die Grundlagen.",
-  "joinUpdatesOn": "**Eines ist schon an:** Rabble-News kommen dorthin, wo Discord für deine Moderatoren postet, höchstens einmal am Tag. Niemand wird gepingt. `/settings clear` schaltet sie aus.",
+  "joinUpdatesOn": "**Eines ist von Anfang an aktiv: Rabble-News.** Neue Funktionen und wichtige Änderungen, für dein Team. Auf einem Community-Server kommen sie dorthin, wo Discord für deine Moderatoren postet, wenn Rabble dort posten kann. Höchstens ein Beitrag am Tag, und niemand wird gepingt. Ausschalten kannst du sie unten oder mit `/settings clear`.",
+  "joinUpdatesOff": "Rabble-News ausschalten",
   "joinCountriesOff": "Länderrollen (`/country`) sind aus. Du kannst sie auf der Berechtigungen-Seite im Dashboard einschalten.",
 
   "serverInfoCommandDescription": "Zeigt Infos über diesen Server",

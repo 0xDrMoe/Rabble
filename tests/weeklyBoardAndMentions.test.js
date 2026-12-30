@@ -6,6 +6,7 @@ import { createGuildJoinHandler, missingInvitePermissions } from "../src/guilds/
 import { INVITE_PERMISSIONS } from "../src/guilds/invite.js";
 import { dayNumber, LevelStore } from "../src/leveling/levelStore.js";
 import { createWeeklyBoard, WeeklyBoardStore, weekNumber, weekStartDay } from "../src/leveling/weeklyBoard.js";
+import { UPDATES_OFF_BUTTON } from "../src/news/updatesButtons.js";
 import { GuildSettings, Setting } from "../src/settings/guildSettings.js";
 import { openDatabase } from "../src/storage/database.js";
 import { foldsOf, textOf } from "./helpers/cards.js";
@@ -98,7 +99,7 @@ describe("setup message", () => {
     expect(missingInvitePermissions({ permissions: { has: (bit) => bit === PermissionFlagsBits.Administrator } })).toEqual([]);
   });
 
-  it("posts a checklist with clickable commands, missing permissions and two buttons", async () => {
+  it("posts a checklist with clickable commands, missing permissions and buttons", async () => {
     rememberCommands(COMMANDS);
     const { guild, channel } = fakeGuild([PermissionFlagsBits.SendMessages]);
     const join = createGuildJoinHandler({ guildSettings: new GuildSettings(), logger, dashboardUrl: "https://rabble.example.com", now: () => MONDAY });
@@ -111,7 +112,7 @@ describe("setup message", () => {
     expect(text).toContain("My role is missing permissions I asked for:");
     expect(text).toContain("Manage Roles");
     const buttons = sent.components[0].toJSON().components;
-    expect(buttons.map((button) => button.url)).toEqual([`https://rabble.example.com/g/${GUILD_ID}`, "https://rabble.example.com/guide"]);
+    expect(buttons.map((button) => button.url ?? button.custom_id)).toEqual([`https://rabble.example.com/g/${GUILD_ID}`, "https://rabble.example.com/guide", UPDATES_OFF_BUTTON]);
   });
 });
 

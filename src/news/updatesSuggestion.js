@@ -84,11 +84,14 @@ function suggestionFor(guild, guildSettings) {
 // The channel to suggest, whether Rabble can post there yet or not.
 export const suggestedUpdatesChannel = (guild, guildSettings) => suggestionFor(guild, guildSettings)?.channel;
 
-// Where updates started by themselves: only in a server that hasn't chosen, and
-// only where Rabble is known to be able to post. A server's own bot
+// Whether updates start by themselves in this server, now or once Rabble can
+// post for its moderators: only while it hasn't chosen. A server's own bot
 // (customBots/) never starts posting about Rabble by itself.
+export const updatesStartByThemselves = (guildSettings, guildId) => !isCustomBot() && updatesUndecided(guildSettings, guildId);
+
+// Where they started: only where Rabble is known to be able to post.
 export function automaticUpdatesChannel(guild, guildSettings) {
-  if (isCustomBot() || !updatesUndecided(guildSettings, guild.id) || !botPermissionReader(guild)) {
+  if (!updatesStartByThemselves(guildSettings, guild.id) || !botPermissionReader(guild)) {
     return undefined;
   }
   const suggestion = suggestionFor(guild, guildSettings);

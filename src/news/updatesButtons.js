@@ -1,7 +1,8 @@
 // The button under every Rabble update in a staff channel (newsMessages.js) that
 // turns updates off for the server, for people with Manage Server. Many servers
 // never picked that channel themselves (updatesSuggestion.js), so stopping it
-// has to be one press, without looking for a command or a page.
+// has to be one press, without looking for a command or a page. The message
+// Rabble posts when it's added has it too (guilds/guildJoin.js).
 //
 // It isn't a command of its own: it rides along with /settings, which turns
 // updates off the same way and on again (commands/settings.js).
@@ -14,8 +15,9 @@ import { turnUpdatesOff } from "./updatesChoice.js";
 
 export const UPDATES_OFF_BUTTON = "updates:off";
 
-export const updatesOffButton = (language) =>
-  new ButtonBuilder().setCustomId(UPDATES_OFF_BUTTON).setStyle(ButtonStyle.Secondary).setLabel(translate(language, "updatesTurnOff")).setEmoji("🔕");
+// `label`: the name of the text on it. Under an update, "Turn off" is enough.
+export const updatesOffButton = (language, label = "updatesTurnOff") =>
+  new ButtonBuilder().setCustomId(UPDATES_OFF_BUTTON).setStyle(ButtonStyle.Secondary).setLabel(translate(language, label)).setEmoji("🔕");
 
 // Options: guildSettings, forcedLanguage. Returns { components } to add to a
 // command (see commands/index.js).
