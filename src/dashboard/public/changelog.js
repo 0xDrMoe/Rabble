@@ -17,6 +17,14 @@
 
 export const CHANGELOG = [
   {
+    version: "3.95.1",
+    date: "2026-12-30",
+    changes: [
+      { title: "Changed", items: ["On phones, the language menu in the top bar is now a globe button."] },
+      { title: "Fixed", items: ["Fixed an issue with pages sliding sideways on small phones."] },
+    ],
+  },
+  {
     version: "3.95.0",
     date: "2026-12-29",
     changes: [

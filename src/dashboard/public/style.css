@@ -3284,6 +3284,11 @@ dialog textarea {
     margin-inline-start: auto;
   }
 
+  /* As an icon it sits with the other buttons, not halfway along the bar. */
+  .search-button:not([hidden]) + .topbar-right {
+    margin-inline-start: 0;
+  }
+
   .search-button .search-label,
   .search-button kbd {
     display: none;
@@ -9823,6 +9828,55 @@ details[open] > summary .changelog-titles {
   gap: 8px;
 }
 
+/* The language menu beside the login button. With room to spare it is an
+   ordinary menu. On phones it is a globe the size of the button next to it,
+   and the real menu lies over it unseen, so a tap opens the phone's own list. */
+.language-pick {
+  display: contents;
+}
+
+.language-pick > .icon {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  .language-pick {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    min-height: 36px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+  }
+
+  .language-pick:hover {
+    background: var(--surface-2);
+  }
+
+  .language-pick:has(> :focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .language-pick > .icon {
+    display: block;
+  }
+
+  .language-pick > .language {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    padding: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+}
+
 /* The buttons sit next to the account controls on the far side. */
 .topnav-links {
   margin-inline-end: auto;
@@ -9842,6 +9896,34 @@ details[open] > summary .changelog-titles {
   .topnav-invite,
   .topnav-dashboard {
     display: none;
+  }
+
+  /* With large text on a small phone, "Log in" goes on two lines in the
+     languages that need two words for it, instead of off the screen. */
+  .topbar-right,
+  #account {
+    flex-shrink: 1;
+    min-width: 0;
+  }
+
+  #account > .icon-button {
+    flex: none;
+  }
+
+  .topbar-login {
+    white-space: normal;
+  }
+}
+
+/* The smallest phones: a little less air between the buttons. */
+@media (max-width: 360px) {
+  .topbar {
+    gap: 8px;
+    padding-inline: 10px;
+  }
+
+  #account:has(.topbar-login) {
+    gap: 6px;
   }
 }
 
@@ -13270,10 +13352,26 @@ dialog.appearance::backdrop {
   flex-wrap: nowrap;
 }
 
+/* On a phone the saving goes under "Yearly", so all three fit side by side in
+   every language. With very large text they may still take a second row. */
 @media (max-width: 480px) {
+  .pro-periods {
+    flex-wrap: wrap;
+    justify-self: stretch;
+  }
+
   .pro-periods .segment {
-    padding-inline: 10px;
-    gap: 6px;
+    flex: 1 1 auto;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    padding: 6px 7px;
+  }
+}
+
+@media (max-width: 360px) {
+  .pro-periods .segment {
+    padding-inline: 4px;
   }
 }
 
@@ -16839,7 +16937,10 @@ p.blueprint-note {
   .guide-nav-link,
   .guide-nav-part,
   .guide-nav-toggle,
-  .topnav-links .link-button {
+  .topnav-links .link-button,
+  .topbar .icon-button,
+  .search-button,
+  .language-pick {
     min-height: 44px;
   }
 

@@ -50,6 +50,36 @@ describe("every screen size", () => {
     expect(rule(".topnav-links")).toMatch(/overflow:\s*hidden/);
   });
 
+  // The top bar and the Pro page's Monthly / Yearly / Lifetime switch were
+  // wider than small phones in most languages, so every page slid sideways.
+  const within = (width, after) => {
+    const from = css.indexOf(`@media (max-width: ${width}px) {`, css.indexOf(after));
+    return css.slice(from, css.indexOf("\n}\n", from));
+  };
+
+  it("shows the language menu as a globe on phones, with the real menu over it", () => {
+    expect(rule(".language-pick")).toMatch(/display:\s*contents/);
+    expect(rule(".language-pick > .icon")).toMatch(/display:\s*none/);
+    const phone = within(700, ".language-pick > .icon {");
+    expect(phone).toMatch(/\.language-pick \{[^}]*width:\s*36px/);
+    // Unseen, but still there to tap: display: none would leave a dead button.
+    expect(phone).toMatch(/\.language-pick > \.language \{[^}]*position:\s*absolute[^}]*opacity:\s*0/);
+    // Keyboard focus is on the unseen menu, so the globe shows it.
+    expect(phone).toMatch(/\.language-pick:has\(> :focus-visible\) \{[^}]*outline:/);
+  });
+
+  it("lets the login button take two lines before it leaves the screen", () => {
+    const phone = within(600, ".language-pick {");
+    expect(phone).toMatch(/\.topbar-right,\s*#account \{[^}]*flex-shrink:\s*1/);
+    expect(phone).toMatch(/\.topbar-login \{[^}]*white-space:\s*normal/);
+  });
+
+  it("fits the Monthly, Yearly and Lifetime switch on a phone", () => {
+    const phone = within(480, ".pro-periods .segment {");
+    expect(phone).toMatch(/\.pro-periods \{[^}]*flex-wrap:\s*wrap/);
+    expect(phone).toMatch(/\.pro-periods \.segment \{[^}]*flex-direction:\s*column/);
+  });
+
   it("clips the home page's decorative glow at the screen edge", () => {
     expect(rule(".main:has(> .landing)")).toMatch(/overflow-x:\s*clip/);
   });
