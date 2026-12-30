@@ -467,6 +467,19 @@ describe("undoing a template, when things change on the way", () => {
     expect(run.removed).toEqual({ channels: 16, categories: 2, roles: 4 });
   });
 
+  it("asks Discord who has the roles again once, however many roles go and however often the page was opened", async () => {
+    // Discord tells that too seldom to ask for every look or every role: a
+    // run that asked more often sat waiting on Discord for over a minute.
+    const { place, page } = await withTemplate();
+    place.discord.roleMemberCounts.mockClear();
+    await undoPlan(page, "gaming");
+    await undoPlan(page, "gaming");
+    const run = await undoTemplate(page, "gaming", everything);
+    expect(run.removed.roles).toBeGreaterThan(1);
+    const fresh = place.discord.roleMemberCounts.mock.calls.filter(([, options]) => options?.fresh);
+    expect(fresh).toHaveLength(1);
+  });
+
   it("keeps a role that opens a channel someone just wrote in", async () => {
     const place = templateServer();
     const page = await open(place, beforeDeleting(place, () => place.say("staff-chat")));

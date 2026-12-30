@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "3.100.3",
+    date: "2026-12-30",
+    changes: [
+      {
+        title: "Fixed",
+        items: ["Fixed an issue where undoing a server template could wait a long time before it started or before it removed roles."],
+      },
+    ],
+  },
+  {
     version: "3.100.2",
     date: "2026-12-30",
     changes: [

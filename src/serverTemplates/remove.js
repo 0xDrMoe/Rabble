@@ -112,7 +112,8 @@ export async function removeTemplate({ template, plan, chosen, guildId, discord,
   let members = null;
   for (const item of items.filter(isA("role"))) {
     await take(item, "roles", async () => {
-      members ??= await discord.roleMemberCounts(guildId);
+      // Asked again: a member may have been given the role since the preview.
+      members ??= await discord.roleMemberCounts(guildId, { fresh: true });
       if ((members[item.existingId] ?? 0) > 0) {
         throw new LeftAlone(Failure.IN_USE);
       }

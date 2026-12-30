@@ -1,9 +1,10 @@
 // What keeps the site quick: big files compressed once, everything a page
 // needs named up front, and Discord's answers reused while a fresh one loads.
 import zlib from "node:zlib";
+import { Routes } from "discord.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { assetVersion, preloadTags, scriptsNeeded, versionedScripts } from "../src/dashboard/app.js";
-import { createDiscordApi, LONG_WAIT_MS } from "../src/dashboard/discordApi.js";
+import { createDiscordApi, LONG_WAIT_MS, ROLE_COUNTS_MS } from "../src/dashboard/discordApi.js";
 import { compressedAsset, preferredEncoding } from "../src/dashboard/staticAssets.js";
 import { G1, proDashboard } from "./helpers/proDashboard.js";
 
@@ -238,6 +239,53 @@ describe("Discord's answers are reused while a fresh one loads", () => {
     } finally {
       await app.close();
     }
+  });
+});
+
+describe("how many members have each role", () => {
+  // Discord answers this a few times in two minutes per server and then keeps
+  // the next request waiting for up to two minutes: asking on every look at
+  // the undo page left it hanging. `asked` is how often Discord was asked.
+  const countingDiscord = () => {
+    const rest = { get: vi.fn(async (route) => ({ [route]: rest.get.mock.calls.length })) };
+    return { rest, discord: createDiscordApi({ config: { url: "https://example.test", clientId: "9" }, rest }) };
+  };
+  const COUNTS = Routes.guildRoleMemberCounts("5");
+
+  it("is kept for two minutes, per server", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { rest, discord } = countingDiscord();
+    expect(await discord.roleMemberCounts("5")).toEqual({ [COUNTS]: 1 });
+    vi.advanceTimersByTime(ROLE_COUNTS_MS - 1);
+    expect(await discord.roleMemberCounts("5")).toEqual({ [COUNTS]: 1 });
+    expect(rest.get).toHaveBeenCalledTimes(1);
+    // Another server has its own allowance, and its own answer.
+    expect(await discord.roleMemberCounts("6")).toEqual({ [Routes.guildRoleMemberCounts("6")]: 2 });
+    vi.advanceTimersByTime(1);
+    expect(await discord.roleMemberCounts("5")).toEqual({ [COUNTS]: 3 });
+    expect(rest.get).toHaveBeenCalledTimes(3);
+  });
+
+  it("is asked again for whoever is about to act on it, and that answer is kept in turn", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { rest, discord } = countingDiscord();
+    await discord.roleMemberCounts("5");
+    expect(await discord.roleMemberCounts("5", { fresh: true })).toEqual({ [COUNTS]: 2 });
+    vi.advanceTimersByTime(ROLE_COUNTS_MS - 1);
+    expect(await discord.roleMemberCounts("5")).toEqual({ [COUNTS]: 2 });
+    expect(rest.get).toHaveBeenCalledTimes(2);
+  });
+
+  it("is asked once for everyone waiting on it, and a failed answer isn't kept", async () => {
+    let fail = true;
+    const rest = { get: vi.fn(async () => (fail ? Promise.reject(new Error("Discord is down")) : { 7: 2 })) };
+    const discord = createDiscordApi({ config: { url: "https://example.test", clientId: "9" }, rest });
+    const together = await Promise.allSettled([discord.roleMemberCounts("5"), discord.roleMemberCounts("5", { fresh: true }), discord.roleMemberCounts("5")]);
+    expect(together.map((result) => result.status)).toEqual(["rejected", "rejected", "rejected"]);
+    expect(rest.get).toHaveBeenCalledTimes(1);
+    fail = false;
+    expect(await discord.roleMemberCounts("5")).toEqual({ 7: 2 });
+    expect(rest.get).toHaveBeenCalledTimes(2);
   });
 });
 
