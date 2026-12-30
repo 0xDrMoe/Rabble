@@ -1,36 +1,47 @@
-// The servers a news post in staff channels (channelNews.js) reaches: those
-// that picked a channel for Rabble updates and still have the bot (Rabble or
-// their own). Never a server that didn't pick one.
+// The servers a news post in staff channels (channelNews.js) is for:
+//
+//   picked      picked a channel for Rabble updates;
+//   automatic   haven't chosen yet, and Rabble can already post where Discord
+//               posts for their moderators (updatesSuggestion.js).
+//
+// Both only while they have the bot (Rabble or their own), and never a server
+// that turned updates off.
+//
+// Only the bot sees at a glance where it can post, so it tells the dashboard
+// which servers are automatic (automaticGuildIds, saved as UPDATES_REPORT in
+// stats/botHealth.js). Right before posting it looks again, in every server.
 
+import { servesGuild } from "../guilds/guildScope.js";
 import { Setting } from "../settings/guildSettings.js";
+import { updatesUndecided } from "./updatesChoice.js";
+import { automaticUpdatesChannel } from "./updatesSuggestion.js";
 
-// The dashboard's Overview offers a channel to servers without one. Its name
-// among the skipped setup steps (Setting.SETUP_SKIPPED) says a server turned
-// the offer down.
-export const UPDATES_OFFER = "updates";
+// The bot's report: { guildIds }.
+export const UPDATES_REPORT = "updates";
 
-// For whatever turns the updates off: that answers the offer too, so the
-// Overview doesn't make it again.
-export async function declineUpdatesOffer(guildSettings, guildId) {
-  const skipped = guildSettings.getList(guildId, Setting.SETUP_SKIPPED);
-  if (!skipped.includes(UPDATES_OFFER)) {
-    await guildSettings.set(guildId, Setting.SETUP_SKIPPED, [...skipped, UPDATES_OFFER]);
-  }
-}
+// For the bot: which of `guilds` (discord.js servers) are automatic now.
+export const automaticGuildIds = (guilds, guildSettings) =>
+  [...guilds].filter((guild) => guild.available !== false && servesGuild(guild.id) && automaticUpdatesChannel(guild, guildSettings)).map((guild) => guild.id);
 
-// Options: guildSettings; discord, the dashboard's Discord API
-// (dashboard/discordApi.js); logger. When Discord can't say which servers have
-// the bot, every server that picked a channel: the bot skips the ones it isn't in.
-export async function updatesGuildIds({ guildSettings, discord, logger }) {
-  const picked = guildSettings.guildIds().filter((guildId) => Boolean(guildSettings.get(guildId, Setting.UPDATES_CHANNEL)));
-  if (picked.length === 0) {
-    return [];
+// For the dashboard: { picked, automatic }, two lists of server IDs.
+// Options: guildSettings; health (BotHealthStore); discord, the dashboard's
+// Discord API (dashboard/discordApi.js); logger. When Discord can't say which
+// servers have the bot, none is left out: the bot skips the ones it isn't in.
+export async function updatesAudience({ guildSettings, health, discord, logger }) {
+  const audience = {
+    picked: guildSettings.guildIds().filter((guildId) => Boolean(guildSettings.get(guildId, Setting.UPDATES_CHANNEL))),
+    // Without the ones that chose since the bot last looked.
+    automatic: (health.readHealth(UPDATES_REPORT)?.report.guildIds ?? []).filter((guildId) => updatesUndecided(guildSettings, guildId)),
+  };
+  if (audience.picked.length + audience.automatic.length === 0) {
+    return audience;
   }
   try {
     const present = await discord.botGuildIds();
-    return picked.filter((guildId) => present.has(guildId));
+    const here = (guildIds) => guildIds.filter((guildId) => present.has(guildId));
+    return { picked: here(audience.picked), automatic: here(audience.automatic) };
   } catch (error) {
     logger.warn("Couldn't check which servers have the bot for the news", { error });
-    return picked;
+    return audience;
   }
 }

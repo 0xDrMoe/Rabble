@@ -28,7 +28,7 @@ import { BACKUP_REPORT, BotHealthStore, COMMANDS_REPORT } from "../stats/botHeal
 
 // How many error groups the Developer page lists.
 const ERROR_GROUPS_SHOWN = 30;
-import { updatesGuildIds } from "../news/updatesServers.js";
+import { updatesAudience } from "../news/updatesServers.js";
 import { HEARTBEAT_MS, OFFLINE_AFTER_MS } from "../stats/botStats.js";
 import { needsWriteUp } from "../stats/incidents.js";
 import { Setting } from "../settings/guildSettings.js";
@@ -391,9 +391,10 @@ export function registerDeveloperRoutes(app, { db, discord, guildSettings, devel
   // Rabble news at a glance: who gets it, whether a post is going out, and the latest three.
   async function newsSummary() {
     const recent = news.list(8);
+    const { picked, automatic } = await updatesAudience({ guildSettings, health, discord, logger });
     return {
       subscribers: accountPrefs ? accountPrefs.newsCount() : 0,
-      servers: (await updatesGuildIds({ guildSettings, discord, logger })).length,
+      servers: picked.length + automatic.length,
       onSite: news.published().length,
       sending: Boolean(news.next()) || recent.some((post) => post.channelWaiting > 0),
       latest: recent

@@ -83,6 +83,15 @@ describe("settings backup", () => {
     expect(planRestore(both, server())).toMatchObject({ apply: { [Setting.STAFF_ROLES]: [ROLE_ID] }, skipped: [] });
   });
 
+  it("keeps a server's no to Rabble updates, also from a backup from before 3.98.0", () => {
+    const current = { [Setting.UPDATES_CHANNEL]: TEXT_ID };
+    const off = { [Setting.UPDATES]: false, [Setting.UPDATES_CHANNEL]: null };
+    expect(planRestore(backupOf({ [Setting.UPDATES]: false }), server({ current })).apply).toEqual(off);
+    expect(planRestore(backupOf({ [Setting.SETUP_SKIPPED]: ["updates"] }), server()).apply).toEqual({ ...off, [Setting.SETUP_SKIPPED]: null });
+    // A channel in the backup turns them on again.
+    expect(planRestore(backupOf(current), server({ current: { [Setting.UPDATES]: false } })).apply).toEqual({ ...current, [Setting.UPDATES]: null });
+  });
+
   it("restores command permissions only for the owner or whoever added the bot, and never who added it", () => {
     const backup = backupOf({
       [Setting.COMMAND_RULES]: { ban: { disabled: true } },

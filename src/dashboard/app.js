@@ -134,7 +134,7 @@ import { IncidentStore } from "../stats/incidents.js";
 import { AccountPrefStore } from "../members/accountPrefs.js";
 import { createMessageOptOut } from "../members/messageOptOut.js";
 import { NewsStore } from "../news/newsStore.js";
-import { declineUpdatesOffer } from "../news/updatesServers.js";
+import { updatesUndecided, withUpdatesChoice } from "../news/updatesChoice.js";
 import { moderatorNoticeChannelIds, suggestUpdatesChannel } from "../news/updatesSuggestion.js";
 import { buildPanelComponents, buildPanelMessage, panelLook, TICKET_COLOR } from "../tickets/tickets.js";
 import { checkLook, DEFAULT_CHANNEL_NAME_FORMAT, DEFAULT_NAME_FORMAT, describeLook, InvalidPanel as InvalidTicketPanel, normalizeLook } from "../tickets/panel.js";
@@ -573,6 +573,8 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   const inviteJoins = new GrowthStore(db);
   // What the bot couldn't do for lack of a permission, written by the bot.
   const botProblems = new BotProblemStore(db);
+  // What the bot tells the dashboard about itself (stats/botHealth.js).
+  const botHealth = new BotHealthStore(db);
   const savedRoles = new SavedRoleStore(db);
   const tempRoles = new TempRoleStore(db);
   const appeals = new AppealStore(db);
@@ -1267,9 +1269,6 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       lines.push(...changed.map((line) => (line.startsWith("**") ? `**${label} › ${line.slice(2)}` : `**${label}:** ${line}`)));
       undo[setting] = { before: before ?? null, after: savedValue(guildId, setting) ?? null };
       ticketPanelChanged ||= TICKET_PANEL_SETTINGS.includes(setting);
-      if (setting === Setting.UPDATES_CHANNEL && value === null) {
-        await declineUpdatesOffer(guildSettings, guildId);
-      }
       if ([Setting.COUNTRY_GUIDE, Setting.COUNTRY_CHANNEL, Setting.COUNTRY_ROLES].includes(setting) && !(await redrawCountryGuide(guildId, guild))) {
         notes.push("The posted country guide couldn't be updated; post it again from the Country page.");
       }
@@ -1525,7 +1524,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   registerVoteRoutes(app, { config, votes: new VoteStore(db), logger });
   // The Developer section's routes (developer.js): bot developers only.
   // Incidents: the public list, the developers' controls and the outage watcher (routes/incidents.js).
-  registerIncidentRoutes(app, { incidents, botStats, botHealth: new BotHealthStore(db), developers, devActions, requireSession, logger });
+  registerIncidentRoutes(app, { incidents, botStats, botHealth, developers, devActions, requireSession, logger });
   registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, serverGrowth, feeds, devActions, incidents, plans, applications: proApplications, news, accountPrefs, aiFlags, aiPolicies, funnel: proFunnel, featureUse, logger });
 
   // The bot's member in a server, for what Rabble may do there, or null when
@@ -1538,14 +1537,31 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     });
   }
 
-  // The channel to suggest for Rabble updates to a server that hasn't picked
-  // one (news/updatesSuggestion.js): { channelId, missing } or null.
+  // The channel for Rabble updates in a server that hasn't picked one
+  // (news/updatesSuggestion.js): { channelId, missing, automatic } or null.
+  // `automatic`: with nothing missing and until the server chooses, updates are
+  // posted there. A server's own bot doesn't do that, as automaticUpdatesChannel() says.
   async function updatesSuggestion(guildId, guild, channels, { fresh = false } = {}) {
     if (guildSettings.get(guildId, Setting.UPDATES_CHANNEL) || moderatorNoticeChannelIds(guild).length === 0) {
       return null;
     }
     const reader = apiPermissionReader({ guildId, guild, channels, me: await botMemberOf(guildId, { fresh }) });
-    return suggestUpdatesChannel({ guildSettings, guildId, guild, channels, reader });
+    const suggestion = suggestUpdatesChannel({ guildSettings, guildId, guild, channels, reader });
+    return suggestion && { ...suggestion, automatic: Boolean(reader) && !customBots.isLive(customBots.get(guildId)) };
+  }
+
+  // Where a server's Rabble updates go now: { channelId, automatic } or null,
+  // as updatesTarget() gives it in the bot.
+  async function updatesTargetOf(guildId, guild) {
+    const picked = guildSettings.get(guildId, Setting.UPDATES_CHANNEL);
+    if (picked) {
+      return { channelId: picked, automatic: false };
+    }
+    if (!updatesUndecided(guildSettings, guildId)) {
+      return null;
+    }
+    const suggestion = await updatesSuggestion(guildId, guild, await discord.channels(guildId));
+    return suggestion?.automatic && suggestion.missing.length === 0 ? { channelId: suggestion.channelId, automatic: true } : null;
   }
 
   const channelList = (channels) =>
@@ -1740,6 +1756,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       }
       throw error;
     }
+    changes = withUpdatesChoice(changes, guildSettings.all(guildId));
 
     const refused = await refuseRestricted(guildId, guild, session, changes);
     if (refused) {
@@ -2728,6 +2745,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
         language: pickLanguage(guild.preferred_locale, config.forcedLanguage),
         forcedLanguage: config.forcedLanguage,
         dashboardUrl: baseUrl,
+        updates: body.kind === TestKind.UPDATES ? await updatesTargetOf(guildId, guild) : null,
         feed: feed?.guildId === guildId ? feed : null,
         scheduled,
       });
@@ -3556,7 +3574,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
 
   registerLayoutRoutes(app, { layouts, requireSession });
   // Rabble news: each person's own switch, and the developers' page (routes/news.js).
-  registerNewsRoutes(app, { news, prefs: accountPrefs, guildSettings, discord, developers, devActions, requireSession, logger });
+  registerNewsRoutes(app, { news, prefs: accountPrefs, guildSettings, botHealth, discord, developers, devActions, requireSession, logger });
   registerAccountPrivacyRoutes(app, { optOut: createMessageOptOut({ prefs: accountPrefs, quoteStore: quotes }), requireSession });
   registerSecretRoutes(app, { secrets, requireSession, currentSession: (request) => sessions.get(sessionTokenOf(request)) });
   registerStickyRoutes(app, { discord, stickies, requireGuild, logAction, POSTABLE, discordRefused });

@@ -1,4 +1,4 @@
-// Rabble news in the staff channel each server picked (src/news/channelNews.js).
+// Rabble news in servers' staff channels (src/news/channelNews.js).
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,11 +11,14 @@ import { createChannelNews } from "../src/news/channelNews.js";
 import { channelNewsMessage } from "../src/news/newsMessages.js";
 import { createNewsSender } from "../src/news/newsSender.js";
 import { NEWS_GAP_MS, NewsStatus, NewsStore } from "../src/news/newsStore.js";
-import { UPDATES_OFFER } from "../src/news/updatesServers.js";
+import { turnUpdatesOff } from "../src/news/updatesChoice.js";
+import { automaticGuildIds, UPDATES_REPORT } from "../src/news/updatesServers.js";
 import { setPermissionReportSink } from "../src/permissions/botAccess.js";
 import { featureNeeds } from "../src/permissions/featureNeeds.js";
 import { GuildSettings, Setting } from "../src/settings/guildSettings.js";
+import { BotHealthStore } from "../src/stats/botHealth.js";
 import { closeDatabase, openDatabase, SCHEMA_VERSION } from "../src/storage/database.js";
+import { channel, communityApi, communityGuild, GENERAL, hidden, letIn, staffChannel, UPDATES } from "./helpers/communityServer.js";
 import { fakeLogger } from "./helpers/fakes.js";
 import { dashboardSource } from "./helpers/pageSource.js";
 import { G1, G2, OTHER, proDashboard, USER } from "./helpers/proDashboard.js";
@@ -101,19 +104,30 @@ describe("news posts for staff channels", () => {
 });
 
 describe("the message in a staff channel", () => {
-  it("says what it is, why it's there and where to turn it off, and pings nobody", () => {
+  const buttonsOf = (message) => message.components[0].toJSON().components.map((button) => button.url ?? button.custom_id);
+
+  it("says what it is, why it's there and how to turn it off, and pings nobody", () => {
     const message = channelNewsMessage({ title: "Hello", body: "**New** things.", link: "https://rabble.bot/changelog" }, { dashboardUrl: DASHBOARD, guildId: G1 });
     const embed = message.embeds[0].toJSON();
     expect(embed).toMatchObject({ title: "Hello", description: "**New** things.", author: { name: "Rabble updates" } });
     expect(embed.footer.text).toContain("this server chose this channel");
     expect(embed.footer.text).toContain("/settings clear");
-    expect(message.components[0].toJSON().components.map((button) => button.url)).toEqual(["https://rabble.bot/changelog", `${DASHBOARD}/g/${G1}/logging`]);
+    expect(buttonsOf(message)).toEqual(["https://rabble.bot/changelog", "updates:off", `${DASHBOARD}/g/${G1}/logging`]);
     expect(message.allowedMentions).toEqual({ parse: [] });
     expect(message.content).toBeUndefined();
   });
 
-  it("has no empty row of buttons without a link or a dashboard", () => {
-    expect(channelNewsMessage({ title: "T", body: "B", link: null }).components).toEqual([]);
+  it("says so when the server never chose the channel", () => {
+    const message = channelNewsMessage({ title: "T", body: "B", link: null }, { dashboardUrl: DASHBOARD, guildId: G1, automatic: true });
+    const { text } = message.embeds[0].toJSON().footer;
+    expect(text).toContain("hasn't chosen a channel");
+    expect(text).toContain("Discord posts for its moderators");
+    expect(text).toContain("/settings clear");
+    expect(buttonsOf(message)).toEqual(["updates:off", `${DASHBOARD}/g/${G1}/logging`]);
+  });
+
+  it("can always be turned off with one press, also without a link or a dashboard", () => {
+    expect(buttonsOf(channelNewsMessage({ title: "T", body: "B", link: null }))).toEqual(["updates:off"]);
   });
 });
 
@@ -183,7 +197,7 @@ describe("posting in staff channels", () => {
     await guildSettings.set(G2, Setting.UPDATES_CHANNEL, STAFF);
     const post = queue(G1, G2);
     await guildSettings.set(G1, Setting.UPDATES_CHANNEL, OTHER_CHANNEL);
-    await guildSettings.clear(G2, Setting.UPDATES_CHANNEL);
+    await turnUpdatesOff(guildSettings, G2);
     expect(await news.sweep()).toBe(1);
     expect(sentIn(G1, OTHER_CHANNEL)).toHaveBeenCalledTimes(1);
     expect(sentIn(G1)).not.toHaveBeenCalled();
@@ -287,6 +301,70 @@ describe("posting in staff channels", () => {
     const needs = featureNeeds({ [Setting.UPDATES_CHANNEL]: STAFF });
     expect(needs).toContainEqual({ feature: "logging", permissions: ["ViewChannel", "SendMessages", "EmbedLinks"], channelId: STAFF, optional: false });
   });
+
+  describe("in a server that hasn't chosen", () => {
+    // A real discord.js server with a channel where Discord posts for its moderators.
+    function addCommunity(channels = [staffChannel(UPDATES, letIn), channel(GENERAL)]) {
+      const guild = communityGuild(channels);
+      for (const entry of guild.channels.cache.values()) {
+        entry.send = vi.fn(async () => {});
+      }
+      guilds.set(G1, guild);
+      return guild;
+    }
+    const sent = (guild) => [...guild.channels.cache.values()].flatMap((entry) => entry.send.mock.calls.map(([message]) => ({ channelId: entry.id, message })));
+
+    it("posts where Discord posts for the moderators, and says why", async () => {
+      const guild = addCommunity();
+      const post = queue(G1);
+      expect(await news.sweep()).toBe(1);
+      const posts = sent(guild);
+      expect(posts.map(({ channelId }) => channelId)).toEqual([UPDATES]);
+      expect(posts[0].message.embeds[0].toJSON().footer.text).toContain("hasn't chosen a channel");
+      expect(posts[0].message.allowedMentions).toEqual({ parse: [] });
+      expect(store.get(post.id)).toMatchObject({ channelAudience: 1, channelSent: 1, channelFailed: 0, channelWaiting: 0 });
+      // Posting there isn't choosing it: the next post looks again.
+      expect(guildSettings.all(G1)).toEqual({});
+    });
+
+    it("posts nothing once updates were turned off, not even a post already on its way", async () => {
+      const guild = addCommunity();
+      const post = queue(G1);
+      await turnUpdatesOff(guildSettings, G1);
+      expect(await news.sweep()).toBe(0);
+      expect(sent(guild)).toEqual([]);
+      expect(store.get(post.id)).toMatchObject({ channelAudience: 0, channelSent: 0, channelFailed: 0, channelWaiting: 0 });
+    });
+
+    it.each([
+      ["Rabble can't see that channel", [hidden(UPDATES), channel(GENERAL)]],
+      ["members can see it", [channel(UPDATES), channel(GENERAL)]],
+    ])("posts nothing, and warns nobody, when %s", async (name, channels) => {
+      const report = vi.fn();
+      setPermissionReportSink(report);
+      const guild = addCommunity(channels);
+      const post = queue(G1);
+      expect(await news.sweep()).toBe(0);
+      expect(sent(guild)).toEqual([]);
+      expect(report).not.toHaveBeenCalled();
+      expect(store.get(post.id)).toMatchObject({ channelAudience: 0, channelFailed: 0, channelWaiting: 0 });
+    });
+
+    it("is known to the dashboard from the bot's report, without the servers that chose", async () => {
+      const guild = addCommunity();
+      addGuild(G2);
+      expect(automaticGuildIds(guilds.values(), guildSettings)).toEqual([G1]);
+      guild.available = false;
+      expect(automaticGuildIds(guilds.values(), guildSettings)).toEqual([]);
+      guild.available = true;
+      // A server with its own bot is that bot's.
+      useGuildScope((guildId) => guildId !== G1);
+      expect(automaticGuildIds(guilds.values(), guildSettings)).toEqual([]);
+      useGuildScope(null);
+      await guildSettings.set(G1, Setting.UPDATES_CHANNEL, GENERAL);
+      expect(automaticGuildIds(guilds.values(), guildSettings)).toEqual([]);
+    });
+  });
 });
 
 describe("staff channels on the dashboard", () => {
@@ -297,54 +375,93 @@ describe("staff channels on the dashboard", () => {
   });
   const post = { title: "Hello", body: "Something new.", site: false, dm: false, channels: true };
 
-  it("lets a server pick its channel, test it, turn it off and turn the offer down", async () => {
+  it("lets a server pick its channel, test it and turn updates off", async () => {
     dashboard = await proDashboard();
     const { send, login, discord } = dashboard;
     const cookies = await login();
-    const save = (body) => send(cookies, "PUT", `/api/guilds/${G1}/settings`, body);
+    const save = async (body) => {
+      const { settings } = (await send(cookies, "PUT", `/api/guilds/${G1}/settings`, body)).json();
+      return { channel: settings.updatesChannelId, on: settings.rabbleUpdates, skipped: settings.setupSkipped };
+    };
     const test = () => send(cookies, "POST", `/api/guilds/${G1}/test`, { kind: "updates" });
     expect((await test()).json()).toMatchObject({ error: "test-unavailable", reason: "noChannel" });
-    expect((await save({ updatesChannelId: "800000000000000099" })).statusCode).toBe(400);
-    expect((await save({ updatesChannelId: STAFF })).json().settings.updatesChannelId).toBe(STAFF);
+    expect((await send(cookies, "PUT", `/api/guilds/${G1}/settings`, { updatesChannelId: "800000000000000099" })).statusCode).toBe(400);
+    expect(await save({ updatesChannelId: STAFF })).toEqual({ channel: STAFF });
     expect((await test()).json()).toMatchObject({ sent: [{ channelId: STAFF }], failures: [] });
     const [channelId, payload] = discord.postMessage.mock.calls.at(-1);
     expect(channelId).toBe(STAFF);
     expect(payload.embeds[0].author.name).toBe("Rabble updates");
-    // Turning them off is an answer to the Overview's offer too: it isn't made again.
-    const off = (await save({ updatesChannelId: null })).json().settings;
-    expect(off.updatesChannelId).toBeUndefined();
-    expect(off.setupSkipped).toEqual(["updates"]);
-    expect((await save({ setupSkipped: null })).json().settings.setupSkipped).toBeUndefined();
-    // Nothing was turned off here, so the offer stands.
-    expect((await save({ updatesChannelId: null })).json().settings.setupSkipped).toBeUndefined();
-    expect((await save({ setupSkipped: ["updates", "logs"] })).json().settings.setupSkipped).toEqual(["logs", "updates"]);
+    expect(payload.embeds[0].footer.text).toContain("this server chose this channel");
+    // Taking the channel away means off, not "hasn't chosen": they don't start somewhere else.
+    expect(await save({ updatesChannelId: null })).toEqual({ on: false });
+    // Picking one turns them on again, and saying no takes the channel away.
+    expect(await save({ updatesChannelId: STAFF })).toEqual({ channel: STAFF });
+    expect(await save({ rabbleUpdates: false })).toEqual({ on: false });
+    // Back to not having chosen.
+    expect(await save({ rabbleUpdates: true })).toEqual({});
+    // Nothing was turned off here, so nothing was chosen either.
+    expect(await save({ updatesChannelId: null })).toEqual({});
+    // "No thanks" from a page opened before 3.98.0.
+    expect(await save({ setupSkipped: ["updates", "logs"] })).toEqual({ on: false, skipped: ["logs"] });
     // Someone who can't manage the server can't pick it.
     expect((await send(cookies, "PUT", `/api/guilds/${G2}/settings`, { updatesChannelId: STAFF })).statusCode).toBe(403);
   });
 
-  it("offers it on the Overview until someone answers, and Setup steps skipped later don't bring it back", () => {
-    const page = dashboardSource();
-    const offer = page.slice(page.indexOf("const UPDATES_OFFER ="), page.indexOf("function setupCard("));
-    expect(offer).toContain(`const UPDATES_OFFER = "${UPDATES_OFFER}";`);
-    expect(offer).toContain("const declinedUpdates = (data) => (data.settings.setupSkipped ?? []).includes(UPDATES_OFFER);");
-    expect(offer).toContain("if (data.devView || settings.updatesChannelId || declinedUpdates(data) || channels.length === 0)");
-    expect(page).toContain("manage && !justAdded ? updatesOffer(data) : null");
-    expect(page).toContain("(settings.setupSkipped ?? []).filter((id) => !steps.some((step) => step.id === id))");
+  it("tests them where they start by themselves", async () => {
+    dashboard = await proDashboard({ discordExtra: communityApi([staffChannel(UPDATES, letIn), channel(GENERAL)]) });
+    const { send, login, discord, guildSettings } = dashboard;
+    const cookies = await login();
+    const test = async () => (await send(cookies, "POST", `/api/guilds/${G1}/test`, { kind: "updates" })).json();
+    expect(await test()).toMatchObject({ sent: [{ channelId: UPDATES }], failures: [] });
+    expect(discord.postMessage.mock.calls.at(-1)[1].embeds[0].footer.text).toContain("hasn't chosen a channel");
+    await turnUpdatesOff(guildSettings, G1);
+    expect(await test()).toMatchObject({ error: "test-unavailable", reason: "noChannel" });
   });
 
-  it("posts only in servers that picked a channel and still have the bot", async () => {
+  it("puts back exactly what was there when a change is undone", async () => {
+    dashboard = await proDashboard();
+    const { send, login, guildSettings } = dashboard;
+    const cookies = await login();
+    const undoLast = async () => {
+      const [entry] = (await send(cookies, "GET", `/api/guilds/${G1}/activity`)).json().entries;
+      expect((await send(cookies, "POST", `/api/guilds/${G1}/activity/${entry.id}/undo`, {})).statusCode).toBe(200);
+      return guildSettings.all(G1);
+    };
+    const save = (body) => send(cookies, "PUT", `/api/guilds/${G1}/settings`, body);
+    await save({ updatesChannelId: STAFF });
+    await save({ rabbleUpdates: false });
+    expect(guildSettings.all(G1)).toEqual({ rabbleUpdates: false });
+    expect(await undoLast()).toEqual({ updatesChannelId: STAFF });
+    // From never having chosen: undoing the pick isn't saying no.
+    await guildSettings.clear(G1, Setting.UPDATES_CHANNEL);
+    await save({ updatesChannelId: STAFF });
+    expect(await undoLast()).toEqual({});
+  });
+
+  it("shows where they go on the Overview until someone answers, and never again after", () => {
+    const page = dashboardSource();
+    const offer = page.slice(page.indexOf("function updatesOffer("), page.indexOf("function setupCard("));
+    expect(offer).toContain("if (data.devView || !updatesUndecided(data) || channels.length === 0)");
+    // Where they already start by themselves, it says so instead of offering them.
+    expect(offer).toContain('automatic ? t("updatesOnTitle", { channel: warnChannelName(data, automatic) }) : t("updatesInviteTitle")');
+    // "Turn off" and "No thanks" are the same answer.
+    expect(offer.match(/rabbleUpdates: false/g)).toHaveLength(1);
+    expect(page).toContain("manage && !justAdded ? updatesOffer(data) : null");
+  });
+
+  it("posts in servers that picked a channel and still have the bot", async () => {
     dashboard = await proDashboard({ developerIds: [USER] });
     const { send, login, db, guildSettings } = dashboard;
     const cookies = await login();
     const store = new NewsStore(db);
-    expect((await send(cookies, "GET", "/api/dev/news")).json()).toMatchObject({ servers: 0, channelsNextAllowedAt: 0 });
+    expect((await send(cookies, "GET", "/api/dev/news")).json()).toMatchObject({ servers: { picked: 0, automatic: 0 }, channelsNextAllowedAt: 0 });
     expect((await send(cookies, "POST", "/api/dev/news", post)).json()).toMatchObject({ error: "no-servers", key: "api_newsNoServers" });
     expect(store.list()).toEqual([]);
 
     await guildSettings.set(G1, Setting.UPDATES_CHANNEL, STAFF);
     // This one removed the bot; its settings are kept for a while.
     await guildSettings.set(G3, Setting.UPDATES_CHANNEL, STAFF);
-    expect((await send(cookies, "GET", "/api/dev/news")).json().servers).toBe(1);
+    expect((await send(cookies, "GET", "/api/dev/news")).json().servers).toEqual({ picked: 1, automatic: 0 });
 
     // Only when asked for: a request that doesn't say so never reaches a server.
     const siteOnly = (await send(cookies, "POST", "/api/dev/news", { title: "Site", body: "B", dm: false })).json();
@@ -395,6 +512,55 @@ describe("staff channels on the dashboard", () => {
     const cookies = await login();
     await guildSettings.set(G1, Setting.UPDATES_CHANNEL, STAFF);
     discord.botGuildIds.mockRejectedValue(new Error("Discord is down"));
-    expect((await send(cookies, "GET", "/api/dev/news")).json().servers).toBe(1);
+    expect((await send(cookies, "GET", "/api/dev/news")).json().servers).toEqual({ picked: 1, automatic: 0 });
+  });
+
+  describe("and the servers that haven't chosen", () => {
+    const G4 = "900000000000000004";
+    let cookies;
+    let store;
+    const send = (method, url, body) => dashboard.send(cookies, method, url, body);
+    const servers = async () => (await send("GET", "/api/dev/news")).json().servers;
+
+    beforeEach(async () => {
+      dashboard = await proDashboard({ developerIds: [USER] });
+      cookies = await dashboard.login();
+      store = new NewsStore(dashboard.db);
+      await dashboard.guildSettings.set(G1, Setting.UPDATES_CHANNEL, STAFF);
+      // What the bot reported: G2 is one of them, G4 removed the bot since.
+      new BotHealthStore(dashboard.db).writeHealth({ guildIds: [G2, G4] }, Date.now(), UPDATES_REPORT);
+    });
+
+    it("are counted apart", async () => {
+      expect(await servers()).toEqual({ picked: 1, automatic: 1 });
+      expect((await send("GET", "/api/dev/overview")).json().news.servers).toBe(2);
+    });
+
+    it("get a post only when the developer asks for it", async () => {
+      const without = (await send("POST", "/api/dev/news", post)).json();
+      expect(store.waitingGuilds(without.post.id)).toEqual([G1]);
+      store.cancel(without.post.id);
+      const withThem = (await send("POST", "/api/dev/news", { ...post, automatic: true })).json();
+      expect(store.waitingGuilds(withThem.post.id)).toEqual([G1, G2]);
+      store.cancel(withThem.post.id);
+      // On its own it's no place for a post.
+      expect((await send("POST", "/api/dev/news", { ...post, channels: false, automatic: true })).json().error).toBe("nowhere");
+    });
+
+    it("are left out as soon as they choose", async () => {
+      await turnUpdatesOff(dashboard.guildSettings, G2);
+      expect(await servers()).toEqual({ picked: 1, automatic: 0 });
+      // One that picks a channel is counted once.
+      await dashboard.guildSettings.clear(G2, Setting.UPDATES);
+      await dashboard.guildSettings.set(G2, Setting.UPDATES_CHANNEL, STAFF);
+      expect(await servers()).toEqual({ picked: 2, automatic: 0 });
+    });
+
+    it("are ticked on the page, with their number in the question before it goes out", () => {
+      const page = dashboardSource();
+      expect(page).toContain("automatic.checked = servers.automatic > 0;");
+      expect(page).toContain("channels: channels.checked, automatic: automatic.checked }");
+      expect(page).toContain('t("devNewsConfirmAutomatic", { count: formatNumber(servers.automatic) })');
+    });
   });
 });

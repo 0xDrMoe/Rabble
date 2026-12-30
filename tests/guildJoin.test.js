@@ -1,7 +1,10 @@
 import { ChannelType } from "discord.js";
 import { describe, expect, it, vi } from "vitest";
 import { COUNTRY_COMMANDS, createGuildJoinHandler, pickIntroChannel, RECENT_JOIN_MS } from "../src/guilds/guildJoin.js";
+import { translate } from "../src/i18n/i18n.js";
+import { turnUpdatesOff } from "../src/news/updatesChoice.js";
 import { GuildSettings, Setting } from "../src/settings/guildSettings.js";
+import { communityGuild, hidden, letIn, staffChannel, UPDATES } from "./helpers/communityServer.js";
 
 const GUILD_ID = "100000000000000010";
 const NOW = 1_800_000_000_000;
@@ -84,6 +87,36 @@ describe("guildJoined", () => {
 
     expect(channel.send).not.toHaveBeenCalled();
     expect(guildSettings.all(GUILD_ID)).toEqual({});
+  });
+});
+
+describe("Rabble updates in the setup message", () => {
+  const line = translate("en", "joinUpdatesOn").replaceAll("`", "");
+  // What it says in a server Rabble was just added to.
+  async function intro(channels, guildSettings = new GuildSettings()) {
+    const { join } = handler(guildSettings);
+    const guild = communityGuild(channels);
+    const system = fakeChannel("1");
+    vi.spyOn(guild, "systemChannel", "get").mockReturnValue(system);
+    guild.joinedTimestamp = NOW - 1000;
+    await join.guildJoined(guild);
+    return system.send.mock.calls[0][0].embeds[0].data.description.replaceAll("`", "");
+  }
+
+  it("says when they start by themselves, and how to turn them off", async () => {
+    const text = await intro([staffChannel(UPDATES, letIn)]);
+    expect(text).toContain(line);
+    expect(text).toContain("/settings clear");
+    // It can be a channel everyone reads, so it doesn't name the moderators' one.
+    expect(text).not.toContain(UPDATES);
+  });
+
+  it("says nothing where they don't", async () => {
+    expect(await intro([hidden(UPDATES)])).not.toContain(line);
+    // Back in a server that turned them off before.
+    const guildSettings = new GuildSettings();
+    await turnUpdatesOff(guildSettings, "900000000000000001");
+    expect(await intro([staffChannel(UPDATES, letIn)], guildSettings)).not.toContain(line);
   });
 });
 

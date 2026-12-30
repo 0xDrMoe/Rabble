@@ -17,6 +17,26 @@
 
 export const CHANGELOG = [
   {
+    version: "3.98.0",
+    date: "2026-12-30",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "Every Rabble update in a staff channel now has a button that turns them off for the server.",
+          "The Overview and Logging pages show where Rabble updates go, and let you move them or turn them off.",
+        ],
+      },
+      {
+        title: "Changed",
+        items: [
+          "On Community servers that haven't chosen a channel, Rabble updates now start by themselves where Discord already posts for your moderators, if Rabble can post there and members can't see it. Servers that turned them off get none.",
+          "The Terms of Service and the Privacy Policy now mention this.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.97.0",
     date: "2026-12-30",
     changes: [

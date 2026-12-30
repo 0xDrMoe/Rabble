@@ -14,11 +14,17 @@
 export const PERSONAL_SCOPE = "0";
 
 let serves = () => true;
+let ownBot = false;
 
-// `test(guildId)` → whether this process looks after that server.
-export function useGuildScope(test) {
+// `test(guildId)` → whether this process looks after that server. `custom`:
+// it runs a server's own bot, not Rabble itself.
+export function useGuildScope(test, { custom = false } = {}) {
   serves = typeof test === "function" ? test : () => true;
+  ownBot = custom;
 }
+
+// Whether this process is a server's own bot, posting under the server's own name.
+export const isCustomBot = () => ownBot;
 
 export function servesGuild(guildId) {
   if (!guildId) {

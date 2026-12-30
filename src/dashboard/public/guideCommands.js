@@ -1117,11 +1117,11 @@ export const COMMAND_PARTS = [
           {
             usage: "/settings updates-channel [channel]",
             what: "Where news about Rabble is posted for your staff: new features and important changes, at most one post a day, without pinging anyone.",
-            options: [["channel", "A staff-only channel. Left out, a Community server gets them where Discord already posts for its moderators, if regular members can't see that channel. Nothing is posted until a channel is set, and `/settings clear` turns it off."]],
+            options: [["channel", "A staff-only channel. Left out, a Community server gets them where Discord already posts for its moderators, if regular members can't see that channel. They also start there by themselves when Rabble can already post in it. `/settings clear` turns them off, and picking a channel turns them on again."]],
           },
           {
             usage: "/settings clear setting",
-            what: "Resets one setting, as if it was never set.",
+            what: "Resets one setting, as if it was never set. For the Rabble updates channel, that turns the updates off.",
             options: [["setting", "The staff role, country channel, logs channel, mod-log channel, server-log channel, Rabble updates channel, mod role, switched-off log events, ignored log channels, ignored log roles, log options, automod (every automod setting at once), or the automatic punishments for warnings."]],
           },
           {
@@ -1457,7 +1457,7 @@ export const COMMAND_PARTS = [
           { usage: "/test birthday", what: "Posts the birthday message for you in the birthday channel. No role is given.", options: [] },
           { usage: "/test starboard", what: "Posts a starboard post of a made-up message by you, with as many stars as it takes.", options: [] },
           { usage: "/test logs", what: "Posts one entry in every log channel, listing which kinds of log go there, and lists the ones that go nowhere yet.", options: [] },
-          { usage: "/test updates", what: "Posts a sample Rabble update in the channel picked for them with `/settings updates-channel` or on the **Logging** page.", options: [] },
+          { usage: "/test updates", what: "Posts a sample Rabble update in the channel they go to, with the same buttons as a real one.", options: [] },
           { usage: "/test bump", what: "Posts the DISBOARD bump reminder in its channel (or here, if it goes where /bump was used) and pings its roles.", options: [] },
           { usage: "/test milestone", what: "Posts the next member milestone in its channel, with you as the member who reached it.", options: [] },
           { usage: "/test boost", what: "Posts the boost thank-you in its channel, with you as the member who boosted. You are pinged, as the real member would be.", options: [] },

@@ -1941,8 +1941,8 @@ export async function showDevAi() {
 // /dev/news: write Rabble news once and choose where it goes: on the site (the
 // public /news page and the news card on the dashboard, for everyone), by DM
 // (only to people who turned Rabble news on for their own account) and in
-// staff channels (only in servers that picked one). The bot sends the last
-// two, each at most once a day. The server checks everything again
+// servers' staff channels (never where updates were turned off). The bot sends
+// the last two, each at most once a day. The server checks everything again
 // (src/dashboard/routes/news.js).
 
 const NEWS_TONES = { queued: "badge-amber", sending: "badge-cyan", sent: "badge-green", cancelled: "" };
@@ -2009,26 +2009,33 @@ function devNewsForm(current, apply, facts) {
   const title = h("input", { type: "text", maxLength: max.title, placeholder: t("devNewsTitlePlaceholder") });
   const words = h("textarea", { rows: 6, maxLength: max.body, placeholder: t("devNewsBodyPlaceholder") });
   const link = h("input", { type: "url", maxLength: max.link, placeholder: "https://rabble.bot/changelog" });
-  // Where it goes: the site for everyone, a DM for the people who asked, the
-  // staff channel of the servers that picked one. Ticked when it can go there now.
+  // Where it goes: the site for everyone, a DM for the people who asked, and
+  // servers' staff channels, with or without the servers that haven't chosen
+  // one. Ticked when it can go there now.
   const site = h("input", { type: "checkbox" });
   const dm = h("input", { type: "checkbox" });
   const channels = h("input", { type: "checkbox" });
+  const automatic = h("input", { type: "checkbox" });
+  const serverCount = () => current().servers.picked + (automatic.checked ? current().servers.automatic : 0);
+  const syncServers = () => (automatic.disabled = !channels.checked || current().servers.automatic === 0);
   const tickPlaces = () => {
     const { subscribers, nextAllowedAt, servers, channelsNextAllowedAt } = current();
     site.checked = true;
     dm.checked = subscribers > 0 && !nextAllowedAt;
     dm.disabled = subscribers === 0;
-    channels.checked = servers > 0 && !channelsNextAllowedAt;
-    channels.disabled = servers === 0;
+    automatic.checked = servers.automatic > 0;
+    channels.checked = serverCount() > 0 && !channelsNextAllowedAt;
+    channels.disabled = serverCount() === 0;
+    syncServers();
   };
+  channels.addEventListener("change", syncServers);
   tickPlaces();
   const test = h("button", { type: "button", class: "ghost" }, icon("eye", "icon small"), t("devNewsTest"));
   const send = h("button", { type: "button", class: "primary" }, icon("send", "icon small"), t("devNewsPublish"));
   const queue = async (button, isTest) => {
     setBusy(button, true);
     try {
-      const where = { site: site.checked, dm: dm.checked, channels: channels.checked };
+      const where = { site: site.checked, dm: dm.checked, channels: channels.checked, automatic: automatic.checked };
       apply(await api("/api/dev/news", { method: "POST", body: { title: title.value, body: words.value, link: link.value || undefined, test: isTest, ...where } }));
       toast(t(isTest ? "devNewsTestQueued" : where.dm || where.channels ? "devNewsQueued" : "devNewsPublished"));
       if (!isTest) {
@@ -2049,11 +2056,13 @@ function devNewsForm(current, apply, facts) {
     // The site can be undone with one button.
     const question = dm.checked && channels.checked ? "devNewsConfirmBoth" : channels.checked ? "devNewsConfirmChannels" : dm.checked ? "devNewsConfirm" : null;
     const { subscribers, servers } = current();
-    if (!question || confirm(t(question, { count: formatNumber(subscribers), servers: formatNumber(servers) }))) {
+    const unasked = channels.checked && automatic.checked && servers.automatic > 0 ? t("devNewsConfirmAutomatic", { count: formatNumber(servers.automatic) }) : null;
+    const text = () => [t(question, { count: formatNumber(subscribers), servers: formatNumber(serverCount()) }), unasked].filter(Boolean).join("\n\n");
+    if (!question || confirm(text())) {
       queue(send, false);
     }
   });
-  const choice = (input, label, help) => h("label", { class: "dev-news-where" }, input, h("span", {}, h("strong", {}, label), h("span", { class: "help" }, help)));
+  const choice = (input, label, help, { nested = false } = {}) => h("label", { class: `dev-news-where${nested ? " nested" : ""}` }, input, h("span", {}, h("strong", {}, label), h("span", { class: "help" }, help)));
   return h(
     "section",
     { class: "card dev-news-new" },
@@ -2071,7 +2080,8 @@ function devNewsForm(current, apply, facts) {
       h("legend", {}, t("devNewsWhere")),
       choice(site, t("devNewsWhereSite"), t("devNewsWhereSiteHelp")),
       choice(dm, t("devNewsWhereDm", { count: formatNumber(current().subscribers) }), null),
-      choice(channels, t("devNewsWhereChannels"), t("devNewsWhereChannelsHelp", { count: formatNumber(current().servers) })),
+      choice(channels, t("devNewsWhereChannels"), t("devNewsWhereChannelsHelp", { count: formatNumber(current().servers.picked) })),
+      choice(automatic, t("devNewsWhereAutomatic", { count: formatNumber(current().servers.automatic) }), t("devNewsWhereAutomaticHelp"), { nested: true }),
       facts,
     ),
     h("div", { class: "toolbar" }, send, test),
@@ -4005,7 +4015,7 @@ export async function showLogging(guildId) {
   }
   const postable = postableChannels(data);
   const channelPicker = (key, emptyLabel = t("notSet")) => picker({ id: key, options: postable, value: data.settings[key], emptyLabel });
-  const updatesPicker = channelPicker("updatesChannelId", t("updatesOff"));
+  const updates = updatesPicker(data);
   const routes = logRoutesCard(data, data.settings);
 
   const disabled = new Set(data.settings.disabledLogEvents ?? []);
@@ -4134,8 +4144,8 @@ export async function showLogging(guildId) {
         "bell",
         "pink",
         h("p", { class: "help" }, t("updatesHelp")),
-        field("updatesChannel", "weeklyReportChannelHelp", updatesPicker),
-        updatesSuggestionNote(data, updatesPicker),
+        field("updatesChannel", "weeklyReportChannelHelp", updates.select),
+        updatesSuggestionNote(data, updates.select, { onChecked: updates.label }),
         testRow(guildId, data, "updates", "testUpdatesHelp"),
       ),
       card(t("logQuickTitle"), "zap", "purple", h("p", { class: "help" }, t("logQuickHelp")), h("div", { class: "switch-grid" }, quickGroups.map((group) => group.element))),
@@ -4203,7 +4213,8 @@ export async function showLogging(guildId) {
       modLogChannelId: selectValue("modLogChannelId"),
       serverLogChannelId: selectValue("serverLogChannelId"),
       weeklyReportChannelId: selectValue("weeklyReportChannelId"),
-      updatesChannelId: selectValue("updatesChannelId"),
+      updatesChannelId: () => (DISCORD_ID_PATTERN.test(updates.select.value) ? updates.select.value : null),
+      rabbleUpdates: () => ({ "": true, [NO_UPDATES]: false })[updates.select.value] ?? null,
       disabledLogEvents: (form) => {
         const off = [...form.querySelectorAll('input[name="logEvent"]')].filter((box) => !box.checked).map((box) => box.value);
         return off.length > 0 ? off : null;
@@ -11807,14 +11818,41 @@ function featuresCard(data) {
   );
 }
 
-// The channel Rabble suggests for its updates (news/updatesSuggestion.js) when
-// it can post there already, or null.
+// Rabble updates in a staff channel (news/updatesChoice.js). Until the server
+// chooses, they are posted where Discord posts for its moderators, if Rabble
+// can post there (news/updatesSuggestion.js).
+const updatesUndecided = ({ settings }) => !settings.updatesChannelId && settings.rabbleUpdates !== false;
+// That channel, when Rabble can post in it already, or null.
 const suggestedUpdates = (data) => (data.updatesSuggestion?.missing.length === 0 ? data.updatesSuggestion.channelId : null);
+// The same, if updates go there by themselves in a server that hasn't chosen.
+const automaticUpdates = (data) => (data.updatesSuggestion?.automatic ? suggestedUpdates(data) : null);
+// "Don't post them" in a picker for the updates channel. An empty choice there
+// means the server hasn't chosen.
+const NO_UPDATES = "off";
+
+// The Logging page's picker. While the server hasn't chosen, it starts on what
+// happens by itself; `label` words that again after the channel changed.
+function updatesPicker(data) {
+  const saved = data.settings.updatesChannelId;
+  const select = picker({ id: "updatesChannelId", options: postableChannels(data), value: saved, emptyLabel: "" });
+  const undecided = select.options[0];
+  undecided.after(h("option", { value: NO_UPDATES, selected: !saved && !updatesUndecided(data) }, t("updatesOff")));
+  if (!updatesUndecided(data)) {
+    undecided.remove();
+  }
+  const label = () => {
+    const automatic = automaticUpdates(data);
+    undecided.textContent = automatic ? t("updatesAutomatic", { channel: warnChannelName(data, automatic) }) : t("updatesUndecided");
+  };
+  label();
+  return { select, label };
+}
 
 // Under a picker for the updates channel: why the suggested one is it, with a
 // button for it where nothing is picked (a settings page can't show it picked
-// before it's saved). When Rabble can't post in that channel yet, how to let it in.
-function updatesSuggestionNote(data, select) {
+// before it's saved). When Rabble can't post in that channel yet, how to let it
+// in. `onChecked` runs after "Check again" read the server again.
+function updatesSuggestionNote(data, select, { onChecked = () => {} } = {}) {
   if (!data.updatesSuggestion) {
     return null;
   }
@@ -11827,17 +11865,20 @@ function updatesSuggestionNote(data, select) {
   const letIn = h("details", {}, h("summary", {}, t("updatesLetInTitle")), how, h("div", { class: "updates-note-actions" }, inDiscord, recheck));
   const note = h("div", { class: "updates-note" }, reason, use, letIn);
   const needed = () => ({ permissions: listOf((data.updatesSuggestion?.missing ?? []).map(warnPermissionName)) });
+  // Whether updates go to the suggested channel by themselves, and no other is picked.
+  const startedThere = () => (select.value === "" ? Boolean(automaticUpdates(data)) : updatesUndecided(data) && select.value === automaticUpdates(data));
   const draw = () => {
-    const channelId = data.updatesSuggestion?.channelId;
+    const suggestion = data.updatesSuggestion;
     const usable = suggestedUpdates(data);
     const channel = usable ? warnChannelName(data, usable) : "";
-    reason.textContent = t("updatesSuggested", { channel });
+    const picked = select.value !== "" && select.value !== NO_UPDATES;
+    reason.textContent = t(startedThere() ? "updatesAutomaticHelp" : "updatesSuggested", { channel });
     use.textContent = t("updatesSuggestedUse", { channel });
-    how.textContent = t("updatesLetInHow", needed());
-    inDiscord.href = `https://discord.com/channels/${guildId}/${channelId}`;
-    use.hidden = !usable || select.value !== "";
-    reason.hidden = use.hidden && (!usable || select.value !== usable);
-    letIn.hidden = !channelId || Boolean(usable);
+    how.textContent = [t("updatesLetInHow", needed()), suggestion?.automatic && updatesUndecided(data) ? t("updatesLetInStarts") : null].filter(Boolean).join(" ");
+    inDiscord.href = `https://discord.com/channels/${guildId}/${suggestion?.channelId}`;
+    use.hidden = !usable || picked || startedThere();
+    reason.hidden = !usable || (picked && select.value !== usable);
+    letIn.hidden = !suggestion || Boolean(usable);
     note.hidden = reason.hidden && letIn.hidden;
   };
   const choose = () => {
@@ -11850,12 +11891,12 @@ function updatesSuggestionNote(data, select) {
     try {
       const { suggestion, channels } = await api(`/api/guilds/${guildId}/updates-suggestion`);
       Object.assign(data, { updatesSuggestion: suggestion, channels });
-      // The same picker with the channels there are now, on the same choice.
-      const { value } = select;
-      select.replaceChildren(...picker({ id: select.id, options: postableChannels(data), value, emptyLabel: select.options[0].textContent }).childNodes);
-      select.value = value;
+      refillChannels(select, data);
+      onChecked();
       draw();
-      if (suggestedUpdates(data)) {
+      if (startedThere()) {
+        select.focus();
+      } else if (suggestedUpdates(data)) {
         choose();
       } else if (suggestion) {
         toast(t("updatesLetInNotYet", needed()), "error");
@@ -11871,25 +11912,37 @@ function updatesSuggestionNote(data, select) {
   return note;
 }
 
-// The Overview's offer of a staff channel for Rabble updates (news/channelNews.js),
-// for a server that hasn't picked one. Nothing is posted there until someone
-// turns it on. "No thanks" is saved for the whole server with the skipped setup
-// steps, so nobody there is asked again; so is turning the updates off later.
-const UPDATES_OFFER = "updates";
-const declinedUpdates = (data) => (data.settings.setupSkipped ?? []).includes(UPDATES_OFFER);
+// The channels there are now in a channel picker that's already on the page.
+// Its other choices ("Not set") and what's picked stay as they are.
+function refillChannels(select, data) {
+  const { value } = select;
+  const isChannel = (id) => DISCORD_ID_PATTERN.test(id);
+  const others = [...select.options].filter((option) => !isChannel(option.value));
+  const [, ...channels] = picker({ id: select.id, options: postableChannels(data), value: isChannel(value) ? value : null, emptyLabel: "" }).childNodes;
+  select.replaceChildren(...others, ...channels);
+  select.value = value;
+}
+
+// The Overview's card about Rabble updates (news/channelNews.js), until someone
+// here answers it: where they go by themselves, or else an offer to turn them
+// on. Off is saved for the whole server, so nobody there is asked again.
 function updatesOffer(data) {
   const { guild, settings } = data;
   const channels = postableChannels(data);
-  if (data.devView || settings.updatesChannelId || declinedUpdates(data) || channels.length === 0) {
+  if (data.devView || !updatesUndecided(data) || channels.length === 0) {
     return null;
   }
+  const automatic = automaticUpdates(data);
   // Start from the suggested channel, or else one that is already for staff.
   const forStaff = [suggestedUpdates(data), settings.weeklyReportChannelId, settings.logsChannelId, settings.modLogChannelId].find((id) => channels.some((channel) => channel.id === id));
   const channel = picker({ id: "updatesOfferChannel", options: channels, value: forStaff ?? null, emptyLabel: t("embedPickChannel") });
   channel.setAttribute("aria-label", t("updatesChannel"));
-  const turnOn = h("button", { type: "button", class: "primary small" }, t("updatesInviteOn"));
-  const noThanks = h("button", { type: "button", class: "ghost small" }, t("updatesInviteNo"));
-  const sync = () => (turnOn.disabled = !channel.value);
+  const turnOn = h("button", { type: "button", class: "primary small" });
+  const turnOff = h("button", { type: "button", class: "ghost small" }, t(automatic ? "updatesOnStop" : "updatesInviteNo"));
+  const sync = () => {
+    turnOn.disabled = !channel.value;
+    turnOn.textContent = t(!automatic ? "updatesInviteOn" : channel.value === automatic ? "updatesOnKeep" : "updatesOnMove");
+  };
   channel.addEventListener("change", sync);
   sync();
   const answer = async (button, body, message) => {
@@ -11906,14 +11959,26 @@ function updatesOffer(data) {
     }
   };
   turnOn.addEventListener("click", () => answer(turnOn, { updatesChannelId: channel.value }, t("updatesInviteDone", { channel: warnChannelName(data, channel.value) })));
-  noThanks.addEventListener("click", () => answer(noThanks, { setupSkipped: [...(data.settings.setupSkipped ?? []), UPDATES_OFFER] }, t("updatesInviteDismissed")));
-  return h(
-    "section",
-    { class: "card news-card updates-offer tone-pink", "aria-label": t("updatesTitle") },
-    iconChip("bell", "pink"),
-    h("div", { class: "news-card-text" }, h("span", { class: "eyebrow" }, t("updatesTitle")), h("strong", {}, t("updatesInviteTitle")), h("p", { class: "muted" }, t("updatesInviteText")), updatesSuggestionNote(data, channel)),
-    h("div", { class: "news-card-actions" }, channel, turnOn, noThanks),
+  turnOff.addEventListener("click", () => answer(turnOff, { rabbleUpdates: false }, t("updatesInviteDismissed")));
+  // Once Rabble is let in, updates have started, so the card says that instead.
+  const onChecked = () => {
+    if (automaticUpdates(data)) {
+      const started = updatesOffer(data);
+      card.replaceWith(started);
+      started.querySelector("select").focus();
+    }
+  };
+  const title = automatic ? t("updatesOnTitle", { channel: warnChannelName(data, automatic) }) : t("updatesInviteTitle");
+  const text = h(
+    "div",
+    { class: "news-card-text" },
+    h("span", { class: "eyebrow" }, t("updatesTitle")),
+    h("strong", {}, title),
+    h("p", { class: "muted" }, t(automatic ? "updatesOnText" : "updatesInviteText")),
+    automatic ? null : updatesSuggestionNote(data, channel, { onChecked }),
   );
+  const card = h("section", { class: "card news-card updates-offer tone-pink", "aria-label": t("updatesTitle") }, iconChip("bell", "pink"), text, h("div", { class: "news-card-actions" }, channel, turnOn, turnOff));
+  return card;
 }
 
 // What's set up and what isn't, with links to fix it. Steps a server doesn't
@@ -11954,8 +12019,7 @@ function setupCard(data, { open = false } = {}) {
       setBusy(button, false);
     }
   };
-  // Skips that aren't steps on this card (the offer of Rabble updates) stay as they are.
-  const currentSkips = [...(settings.setupSkipped ?? []).filter((id) => !steps.some((step) => step.id === id)), ...steps.filter((step) => step.skipped).map((step) => step.id)];
+  const currentSkips = steps.filter((step) => step.skipped).map((step) => step.id);
   const skip = (ids) => (event) => saveSkipped([...currentSkips, ...ids], event.currentTarget);
   const unskip = (id) => (event) => saveSkipped(currentSkips.filter((skippedId) => skippedId !== id), event.currentTarget);
 
@@ -12039,16 +12103,22 @@ function openQuickSetup(data, onSaved) {
   automod.checked = !automodOn;
   automod.disabled = automodOn;
   const welcome = channelSelect("quickWelcome", settings.welcomeChannelId, [option("", t("quickLeave"), !settings.welcomeChannelId)]);
-  // News about Rabble goes nowhere unless a channel is picked here. Starts from
-  // the suggested one, unless this server turned the updates down before. The
-  // logs channel is only on offer when there is one, picked above or before.
+  // News about Rabble starts from what the server chose, or else the suggested
+  // channel. With neither, or a channel that isn't in the list, it can be left
+  // as it is. The logs channel is only on offer when there is one, picked above
+  // or before.
   const withLogs = option(LOGS_CHANNEL, t("quickUpdatesLogs"), false);
-  const updatesStart = settings.updatesChannelId ?? (declinedUpdates(data) ? null : suggestedUpdates(data));
-  const updates = channelSelect("quickUpdates", updatesStart, [option("", t("quickLeave"), !updatesStart), withLogs]);
+  const updatesNow = updatesUndecided(data) ? suggestedUpdates(data) : (settings.updatesChannelId ?? NO_UPDATES);
+  const updatesStart = updatesNow === NO_UPDATES || channels.some((channel) => channel.id === updatesNow) ? updatesNow : "";
+  const updates = channelSelect("quickUpdates", updatesStart, [
+    updatesStart === "" ? option("", t("quickLeave"), true) : null,
+    option(NO_UPDATES, t("updatesOff"), updatesStart === NO_UPDATES),
+    withLogs,
+  ]);
   const syncUpdates = () => {
     withLogs.disabled = !logs.value && !settings.logsChannelId;
     if (withLogs.disabled && updates.value === LOGS_CHANNEL) {
-      updates.value = "";
+      updates.value = updatesStart;
     }
   };
   logs.addEventListener("change", syncUpdates);
@@ -12095,7 +12165,11 @@ function openQuickSetup(data, onSaved) {
               changes.welcomeChannelId = welcome.value;
             }
             const updatesId = updates.value === LOGS_CHANNEL ? logsId || settings.logsChannelId : updates.value;
-            if (updatesId && updatesId !== settings.updatesChannelId) {
+            if (updatesId === NO_UPDATES) {
+              if (settings.rabbleUpdates !== false) {
+                changes.rabbleUpdates = false;
+              }
+            } else if (updatesId && updatesId !== settings.updatesChannelId) {
               changes.updatesChannelId = updatesId;
             }
             if (Object.keys(changes).length > 0) {

@@ -7,6 +7,7 @@ import { answerText, cleanAnswers, createInterview, personKey, Question, questio
 import { formValues, questionForm } from "../src/audit/questionForm.js";
 import { applyRepair, describeOperation, isSafe } from "../src/audit/repairs.js";
 import { auditHtml, esc } from "../src/audit/htmlReport.js";
+import { referenceMarkdown } from "../src/audit/inventory.js";
 import { channelMatrix, nodeMatrix, roleMatrix } from "../src/audit/nodeMatrix.js";
 import { ALL_BITS, effectiveIn, inertBits, labelsIn, PERMISSION_NODES } from "../src/audit/permissionNodes.js";
 import { auditColor, auditMarkdown, auditPages, auditSections, findingBody, packFolds, packLines, PAGE_PARTS, reportFileName } from "../src/audit/report.js";
@@ -21,10 +22,12 @@ import { commandCatalog, commandVerdict } from "../src/permissions/commandRules.
 import { createDeveloperCheck } from "../src/dashboard/developer.js";
 import { card, cardSize, MAX_CARD_PARTS, MAX_CARD_TEXT, plainLayout, resetCardFallback } from "../src/messages/cards.js";
 import { resetFormFallback } from "../src/messages/forms.js";
+import { turnUpdatesOff } from "../src/news/updatesChoice.js";
 import { GuildSettings, Setting } from "../src/settings/guildSettings.js";
 import { usePlanStore } from "../src/plans/plans.js";
 import { closeDatabase, openDatabase } from "../src/storage/database.js";
 import { buttonsOf, colorOf, fold, foldsOf, rowsBelow, textOf } from "./helpers/cards.js";
+import { communityGuild, GENERAL, letIn, staffChannel, UPDATES } from "./helpers/communityServer.js";
 
 const GUILD = "100000000000000001";
 const OWNER = "200000000000000001";
@@ -1295,6 +1298,21 @@ describe("collectSnapshot", () => {
     expect(auditServer(snapshot).score).toBeLessThanOrEqual(100);
   });
 
+  it("says where Rabble updates go, picked or not", async () => {
+    const guildSettings = new GuildSettings();
+    const guild = communityGuild([staffChannel(UPDATES, letIn), staffChannel(GENERAL, letIn)]);
+    vi.spyOn(guild, "fetchAuditLogs").mockRejectedValue(new Error("Missing Access"));
+    const row = async () => {
+      const snapshot = await collectSnapshot(guild, { guildSettings, memberLoader: { loadAll: async () => false } });
+      return referenceMarkdown(snapshot).find((line) => line.startsWith("| Rabble updates channel"));
+    };
+    expect(await row()).toBe("| Rabble updates channel | #channel-1 (automatic) |");
+    await guildSettings.set(guild.id, Setting.UPDATES_CHANNEL, GENERAL);
+    expect(await row()).toBe("| Rabble updates channel | #channel-3 |");
+    await turnUpdatesOff(guildSettings, guild.id);
+    expect(await row()).toBe("| Rabble updates channel | off |");
+  });
+
   it("leaves out what Discord refuses and what needs the member list", async () => {
     const { guild, memberLoader } = fakeGuild({ refuse: true, loaded: false });
     const snapshot = await collectSnapshot(guild, { guildSettings: new GuildSettings(), memberLoader });
@@ -1397,6 +1415,7 @@ describe("audit report", () => {
     expect(markdown).toContain("| main | owner | - | - | never | 40 |");
     expect(markdown).toContain("| Deploys | #general | owner | made by a person |");
     expect(markdown).toContain("| Logs channel | #bot-logs |");
+    expect(markdown).toContain("| Rabble updates channel | not set |");
     expect(markdown).toContain("`everyone-critical` · 20 points");
     // Without a snapshot the file is the findings alone.
     expect(auditMarkdown(auditServer(snapshot), home)).not.toContain("# Inventory");

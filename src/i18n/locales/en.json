@@ -134,9 +134,11 @@
   "settingsUpdatesChannelName": "Rabble updates channel",
   "settingsUpdatesChannelSet": "News about Rabble will now be posted in {channel}: new features and important changes, at most one post a day. Nobody gets pinged. Turn it off any time with `/settings clear`.",
   "settingsUpdatesChannelPick": "Pick a channel with the `channel` option. Without it I use the channel where Discord posts for your moderators, and this server has none that only staff can see.",
-  "settingsUpdatesChannelCleared": "Rabble updates are off. They won't be posted in this server any more.",
+  "settingsUpdatesChannelCleared": "Rabble updates are off. They won't be posted in this server any more. To turn them on again, pick a channel with `/settings updates-channel`.",
   "settingsShowUpdatesChannel": "Rabble updates channel: {channel}",
+  "settingsShowAutomaticUpdates": "Rabble updates channel: {channel}, because Discord posts for your moderators there. `/settings clear` turns them off.",
   "settingsShowNoUpdatesChannel": "Rabble updates channel: not set",
+  "settingsShowUpdatesOff": "Rabble updates: off",
   "banCommandDescription": "Ban someone from the server, for good or for a while.",
   "banUserOptionDescription": "The person to ban (a member, or paste a user ID).",
   "banDurationOptionDescription": "How long, like 1d or 2w. Leave empty to ban for good.",
@@ -1639,6 +1641,7 @@
   "dashboardThisServer": "this server",
   "dashboardNotSetUp": "The dashboard isn't set up for this bot yet.",
   "joinGuide": "**Prefer Discord?** Run `/guide` for a tour of every feature, or `/settings` for the basics.",
+  "joinUpdatesOn": "**One thing is already on:** news about Rabble goes where Discord posts for your moderators, at most once a day. Nobody gets pinged. `/settings clear` turns it off.",
   "joinCountriesOff": "Country roles (`/country`) are off. Turn them on from the dashboard's Permissions page if you want them.",
 
   "serverInfoCommandDescription": "Show information about this server",
@@ -2436,7 +2439,7 @@
 
   "testMilestoneDescription": "Post the next member milestone, with you as the member.",
   "testRaidDescription": "Post a sample raid alert where raid alerts go.",
-  "testUpdatesDescription": "Post a sample Rabble update in the channel you picked for them.",
+  "testUpdatesDescription": "Post a sample Rabble update in the channel they go to.",
   "testReason_milestonesOff": "Member milestones are off. Switch them on with `/welcome milestones` first.",
 
   "colorCommandDescription": "Pick a color for your name, or manage the server's color roles.",
@@ -3279,7 +3282,9 @@
   "newsOpen": "Read more",
   "updatesAuthor": "Rabble updates",
   "updatesFooter": "Posted here because this server chose this channel for Rabble updates. /settings clear turns them off.",
-  "updatesManage": "Change or turn off",
+  "updatesFooterAutomatic": "Posted here because this server hasn't chosen a channel for Rabble updates, and Discord posts for its moderators in this one. Turn them off below or with /settings clear.",
+  "updatesManage": "Change channel",
+  "updatesTurnOff": "Turn off",
   "updatesSampleTitle": "This is what a Rabble update looks like",
   "updatesSampleBody": "New features and important changes are posted here, at most once a day. Nobody gets pinged."
 }

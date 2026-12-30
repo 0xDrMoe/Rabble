@@ -7,6 +7,7 @@
 
 import { AuditLogEvent, PermissionFlagsBits, SnowflakeUtil, UserFlags } from "discord.js";
 import { featuresOn } from "../dashboard/developer.js";
+import { updatesTarget } from "../news/updatesSuggestion.js";
 import { serverProblems } from "../permissions/botAccess.js";
 
 const ID = /\d{17,20}/g;
@@ -257,6 +258,8 @@ export async function collectSnapshot(guild, { guildSettings, memberLoader }) {
       })),
     rabble: {
       settings,
+      // Where Rabble updates go, picked or started by themselves (news/updatesSuggestion.js).
+      updates: optionalSync(() => updatesTarget(guild, guildSettings)),
       // The features this server has switched on (the Developer page's list).
       featuresOn: optionalSync(() => featuresOn(settings)) ?? [],
       problems: optionalSync(() => serverProblems(guild, guildSettings)),

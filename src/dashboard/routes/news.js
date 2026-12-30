@@ -3,20 +3,23 @@
 //   GET    /api/me/news          { on }: whether the person logged in asked for news by DM
 //   PUT    /api/me/news          { on: true|false } sets it; answers like GET
 //   GET    /api/public/news      the posts on the site, newest first (no login)
-//   GET    /api/dev/news         how many people asked, how many servers picked a staff
-//                                channel, the latest posts, the limits
-//   POST   /api/dev/news         { title, body, link?, site?, dm?, channels?, test? } saves
-//                                a post. `site` shows it on the site for everyone, `dm`
-//                                sends it by DM (both default to on), `channels` posts it
-//                                in servers' staff channels (only when true); `test` sends
-//                                it to the developer alone.
+//   GET    /api/dev/news         how many people asked, how many servers it can be posted
+//                                in, the latest posts, the limits
+//   POST   /api/dev/news         { title, body, link?, site?, dm?, channels?, automatic?,
+//                                test? } saves a post. `site` shows it on the site for
+//                                everyone, `dm` sends it by DM (both default to on),
+//                                `channels` posts it in servers' staff channels and
+//                                `automatic` also in the ones that haven't chosen a
+//                                channel (each only when true); `test` sends it to the
+//                                developer alone.
 //   PATCH  /api/dev/news/:id     { site: true|false } puts a post on the site or takes it off
 //   DELETE /api/dev/news/:id     stops a post that is waiting or part-way sent
 //
 // A DM only ever goes to people who turned news on themselves, and a staff
-// channel post only to servers that picked a channel for it. Each goes out at
-// most once per NEWS_GAP_MS. The bot sends them (news/newsSender.js and
-// news/channelNews.js), usually within a minute of being queued here.
+// channel post never to a server that turned updates off
+// (news/updatesServers.js). Each goes out at most once per NEWS_GAP_MS. The bot
+// sends them (news/newsSender.js and news/channelNews.js), usually within a
+// minute of being queued here.
 //
 // The /api/dev routes are for the bot's developers only; everyone else gets
 // the same 404 as the rest of the Developer section.
@@ -24,7 +27,7 @@
 // Registered by buildDashboard (../app.js).
 
 import { MAX_NEWS_BODY, MAX_NEWS_LINK, MAX_NEWS_TITLE, NEWS_GAP_MS, NEWS_HISTORY, NEWS_ON_SITE, newsLink, publicPost } from "../../news/newsStore.js";
-import { updatesGuildIds } from "../../news/updatesServers.js";
+import { updatesAudience } from "../../news/updatesServers.js";
 import { apiMessage } from "../apiMessages.js";
 import { DevAction } from "../developer.js";
 
@@ -33,9 +36,10 @@ const refuse = (reply, error, name, values) => reply.code(400).send({ error, ...
 // The public list is read at most this often, however many pages ask.
 const PUBLIC_MS = 15_000;
 
-// Options: news (NewsStore), prefs (AccountPrefStore), guildSettings, discord,
-// developers, devActions, logger, and requireSession from buildDashboard.
-export function registerNewsRoutes(app, { news, prefs, guildSettings, discord, developers, devActions, requireSession, logger, now = () => Date.now() }) {
+// Options: news (NewsStore), prefs (AccountPrefStore), guildSettings, botHealth
+// (BotHealthStore), discord, developers, devActions, logger, and requireSession
+// from buildDashboard.
+export function registerNewsRoutes(app, { news, prefs, guildSettings, botHealth, discord, developers, devActions, requireSession, logger, now = () => Date.now() }) {
   let cached;
   const changed = () => {
     cached = undefined;
@@ -84,18 +88,21 @@ export function registerNewsRoutes(app, { news, prefs, guildSettings, discord, d
     return session;
   }
 
-  const pickedGuilds = () => updatesGuildIds({ guildSettings, discord, logger });
-  const overview = async () => ({
-    subscribers: prefs.newsCount(),
-    // How many servers a staff channel post reaches.
-    servers: (await pickedGuilds()).length,
-    posts: news.list(NEWS_HISTORY),
-    // When real news may next go out by DM and in staff channels (ms), or 0 when it may now.
-    nextAllowedAt: news.nextAllowedAt(),
-    channelsNextAllowedAt: news.channelsNextAllowedAt(),
-    gapHours: NEWS_GAP_MS / (60 * 60 * 1000),
-    max: { title: MAX_NEWS_TITLE, body: MAX_NEWS_BODY, link: MAX_NEWS_LINK },
-  });
+  const audience = () => updatesAudience({ guildSettings, health: botHealth, discord, logger });
+  async function overview() {
+    const { picked, automatic } = await audience();
+    return {
+      subscribers: prefs.newsCount(),
+      // How many servers a staff channel post is for.
+      servers: { picked: picked.length, automatic: automatic.length },
+      posts: news.list(NEWS_HISTORY),
+      // When real news may next go out by DM and in staff channels (ms), or 0 when it may now.
+      nextAllowedAt: news.nextAllowedAt(),
+      channelsNextAllowedAt: news.channelsNextAllowedAt(),
+      gapHours: NEWS_GAP_MS / (60 * 60 * 1000),
+      max: { title: MAX_NEWS_TITLE, body: MAX_NEWS_BODY, link: MAX_NEWS_LINK },
+    };
+  }
 
   app.get("/api/dev/news", limit, async (request, reply) => {
     if (!(await requireDeveloper(request, reply))) {
@@ -126,12 +133,14 @@ export function registerNewsRoutes(app, { news, prefs, guildSettings, discord, d
     const site = !test && body.site !== false;
     const dm = test || body.dm !== false;
     const channels = !test && body.channels === true;
+    const automatic = channels && body.automatic === true;
     if (!site && !dm && !channels) {
       return refuse(reply, "nowhere", "newsNowhere");
     }
     // Read before the checks: nothing waits between them and saving the post,
     // so two presses at once can't both get through.
-    const guildIds = channels ? await pickedGuilds() : [];
+    const servers = channels ? await audience() : { picked: [], automatic: [] };
+    const guildIds = [...servers.picked, ...(automatic ? servers.automatic : [])];
     if (dm) {
       // One at a time: a second post would wait behind the first without saying so.
       if (news.next()) {
