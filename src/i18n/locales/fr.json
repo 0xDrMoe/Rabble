@@ -129,6 +129,13 @@
   "settingsServerLogChannelCleared": "Le salon des logs du serveur a été retiré. Les événements du serveur ne sont plus enregistrés.",
   "settingsShowServerLogChannel": "Salon des logs du serveur : {channel}",
   "settingsShowNoServerLogChannel": "Salon des logs du serveur : non défini",
+  "settingsUpdatesChannelDescription": "Publie les nouvelles de Rabble (nouveautés, changements) dans un salon pour ton staff.",
+  "settingsUpdatesChannelOptionDescription": "Le salon des nouvelles de Rabble. Choisis-en un que seul ton staff voit.",
+  "settingsUpdatesChannelName": "Salon des nouvelles de Rabble",
+  "settingsUpdatesChannelSet": "Les nouvelles de Rabble seront désormais publiées dans {channel} : nouveautés et changements importants, au plus une publication par jour. Personne n'est mentionné. Pour les arrêter à tout moment : `/settings clear`.",
+  "settingsUpdatesChannelCleared": "Les nouvelles de Rabble sont désactivées. Elles ne seront plus publiées sur ce serveur.",
+  "settingsShowUpdatesChannel": "Salon des nouvelles de Rabble : {channel}",
+  "settingsShowNoUpdatesChannel": "Salon des nouvelles de Rabble : non défini",
   "banCommandDescription": "Bannir quelqu'un du serveur, définitivement ou pour un temps.",
   "banUserOptionDescription": "La personne à bannir (un membre, ou colle un ID d'utilisateur).",
   "banDurationOptionDescription": "Combien de temps, comme 1d ou 2w. Laisse vide pour un ban définitif.",
@@ -2428,6 +2435,7 @@
 
   "testMilestoneDescription": "Publier le prochain palier de membres, avec toi comme membre.",
   "testRaidDescription": "Publier un exemple d'alerte de raid là où vont les alertes de raid.",
+  "testUpdatesDescription": "Publier un exemple de nouvelle de Rabble dans le salon choisi pour elles.",
   "testReason_milestonesOff": "Les paliers de membres sont désactivés. Active-les d'abord avec `/welcome milestones`.",
 
   "colorCommandDescription": "Choisis une couleur pour ton pseudo ou gère les rôles de couleur du serveur.",
@@ -3267,5 +3275,10 @@
   "newsNowOn": "🔔 Les nouvelles de Rabble sont activées. De temps en temps, je vous écrirai en MP au sujet des nouveautés et des changements importants. Vous pouvez les désactiver à tout moment : avec le bouton sous un MP de nouvelles ou dans le menu du compte du tableau de bord.",
   "newsNowOff": "🔕 Les nouvelles de Rabble sont désactivées. Je ne vous enverrai plus de nouvelles en MP.",
   "newsFooter": "Vous recevez ceci parce que vous avez activé les nouvelles de Rabble.",
-  "newsOpen": "En savoir plus"
+  "newsOpen": "En savoir plus",
+  "updatesAuthor": "Nouvelles de Rabble",
+  "updatesFooter": "Publié ici parce que ce serveur a choisi ce salon pour les nouvelles de Rabble. /settings clear les désactive.",
+  "updatesManage": "Changer ou désactiver",
+  "updatesSampleTitle": "Voici à quoi ressemble une nouvelle de Rabble",
+  "updatesSampleBody": "Les nouveautés et les changements importants sont publiés ici, au plus une fois par jour. Personne n'est mentionné."
 }

@@ -84,6 +84,8 @@ export function featureNeeds(settings = {}) {
     }
     // The weekly server report is an ordinary post in its channel.
     add("logging", POST, settings[Setting.WEEKLY_REPORT_CHANNEL] ?? null);
+    // So is news about Rabble (news/channelNews.js).
+    add("logging", POST, settings[Setting.UPDATES_CHANNEL] ?? null);
   });
 
   // Welcome page: welcome and leave messages, milestones, invite tracking.

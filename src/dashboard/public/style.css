@@ -15976,12 +15976,15 @@ dialog.quick-setup {
 
 .dev-news-list .grow {
   display: flex;
+  flex: 1 1 260px;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 10px;
 }
 
+/* How many got it: a line of its own for each place, under the title and badges. */
 .dev-news-count {
+  flex-basis: 100%;
   font-size: 0.9rem;
 }
 
@@ -16332,8 +16335,12 @@ dialog.quick-setup {
 
 .dev-news-where input {
   flex: none;
-  width: auto;
-  margin-top: 3px;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin-top: 2px;
+  padding: 0;
+  accent-color: var(--accent);
 }
 
 .dev-news-where > span {
@@ -16343,6 +16350,10 @@ dialog.quick-setup {
 
 .dev-news-where .help {
   margin: 0;
+}
+
+.dev-news-list {
+  gap: 14px;
 }
 
 .dev-news-list li {

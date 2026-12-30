@@ -129,6 +129,13 @@
   "settingsServerLogChannelCleared": "O canal de log do servidor foi removido. Os eventos do servidor não são mais registrados.",
   "settingsShowServerLogChannel": "Canal de log do servidor: {channel}",
   "settingsShowNoServerLogChannel": "Canal de log do servidor: não definido",
+  "settingsUpdatesChannelDescription": "Publica as novidades do Rabble (novos recursos, mudanças) em um canal para a sua equipe.",
+  "settingsUpdatesChannelOptionDescription": "O canal das novidades do Rabble. Escolha um que só a sua equipe veja.",
+  "settingsUpdatesChannelName": "Canal de novidades do Rabble",
+  "settingsUpdatesChannelSet": "As novidades do Rabble agora serão publicadas em {channel}: novos recursos e mudanças importantes, no máximo uma publicação por dia. Ninguém é mencionado. Desative quando quiser com `/settings clear`.",
+  "settingsUpdatesChannelCleared": "As novidades do Rabble estão desativadas. Elas não serão mais publicadas neste servidor.",
+  "settingsShowUpdatesChannel": "Canal de novidades do Rabble: {channel}",
+  "settingsShowNoUpdatesChannel": "Canal de novidades do Rabble: não definido",
   "banCommandDescription": "Bane alguém do servidor, para sempre ou por um tempo.",
   "banUserOptionDescription": "A pessoa a banir (um membro, ou cole um ID de usuário).",
   "banDurationOptionDescription": "Por quanto tempo, como 1d ou 2w. Deixe vazio para banir para sempre.",
@@ -2428,6 +2435,7 @@
 
   "testMilestoneDescription": "Publicar o próximo marco de membros, com você como membro.",
   "testRaidDescription": "Publicar um alerta de raid de exemplo onde vão os alertas de raid.",
+  "testUpdatesDescription": "Publicar uma novidade de exemplo do Rabble no canal escolhido para elas.",
   "testReason_milestonesOff": "Os marcos de membros estão desligados. Ligue primeiro com `/welcome milestones`.",
 
   "colorCommandDescription": "Escolha uma cor para o seu nome ou gerencie os cargos de cor do servidor.",
@@ -3267,5 +3275,10 @@
   "newsNowOn": "🔔 As novidades do Rabble estão ativadas. De vez em quando vou enviar uma DM sobre novos recursos e mudanças importantes. Você pode desativar quando quiser: com o botão abaixo de uma DM de novidades ou no menu da conta no painel.",
   "newsNowOff": "🔕 As novidades do Rabble estão desativadas. Não vou mais enviar novidades por DM.",
   "newsFooter": "Você recebe isto porque ativou as novidades do Rabble.",
-  "newsOpen": "Ler mais"
+  "newsOpen": "Ler mais",
+  "updatesAuthor": "Novidades do Rabble",
+  "updatesFooter": "Publicado aqui porque este servidor escolheu este canal para as novidades do Rabble. /settings clear as desativa.",
+  "updatesManage": "Mudar ou desativar",
+  "updatesSampleTitle": "É assim que uma novidade do Rabble aparece",
+  "updatesSampleBody": "Novos recursos e mudanças importantes são publicados aqui, no máximo uma vez por dia. Ninguém é mencionado."
 }

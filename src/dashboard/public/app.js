@@ -1941,6 +1941,7 @@ async function showNews() {
   body.replaceChildren(
     ...(posts.length === 0 ? [h("p", { class: "muted empty" }, t("newsEmpty"))] : posts.map((post, index) => newsPost(post, { newest: index === 0 }))),
     h("p", { class: "muted news-dm-hint" }, icon("bell", "icon small"), t(state.me ? "newsDmHint" : "newsDmHintLogin")),
+    h("p", { class: "muted news-dm-hint" }, icon("hash", "icon small"), t("newsChannelHint")),
   );
 }
 

@@ -129,6 +129,13 @@
   "settingsServerLogChannelCleared": "Se quitó el canal de registro del servidor. Los eventos del servidor ya no se registran.",
   "settingsShowServerLogChannel": "Canal de registro del servidor: {channel}",
   "settingsShowNoServerLogChannel": "Canal de registro del servidor: sin configurar",
+  "settingsUpdatesChannelDescription": "Publica las novedades de Rabble (funciones nuevas, cambios) en un canal para tu staff.",
+  "settingsUpdatesChannelOptionDescription": "El canal para las novedades de Rabble. Elige uno que solo vea tu staff.",
+  "settingsUpdatesChannelName": "Canal de novedades de Rabble",
+  "settingsUpdatesChannelSet": "Las novedades de Rabble se publicarán ahora en {channel}: funciones nuevas y cambios importantes, como mucho una publicación al día. No se menciona a nadie. Desactívalas cuando quieras con `/settings clear`.",
+  "settingsUpdatesChannelCleared": "Las novedades de Rabble están desactivadas. Ya no se publicarán en este servidor.",
+  "settingsShowUpdatesChannel": "Canal de novedades de Rabble: {channel}",
+  "settingsShowNoUpdatesChannel": "Canal de novedades de Rabble: sin configurar",
   "banCommandDescription": "Banea a alguien del servidor, para siempre o por un tiempo.",
   "banUserOptionDescription": "La persona a banear (un miembro, o pega un ID de usuario).",
   "banDurationOptionDescription": "Cuánto tiempo, como 1d o 2w. Déjalo vacío para banear para siempre.",
@@ -2428,6 +2435,7 @@
 
   "testMilestoneDescription": "Publicar el próximo hito de miembros, contigo como miembro.",
   "testRaidDescription": "Publicar una alerta de raid de ejemplo donde van las alertas de raid.",
+  "testUpdatesDescription": "Publicar una novedad de Rabble de ejemplo en el canal elegido para ellas.",
   "testReason_milestonesOff": "Los hitos de miembros están desactivados. Actívalos primero con `/welcome milestones`.",
 
   "colorCommandDescription": "Elige un color para tu nombre o gestiona los roles de color del servidor.",
@@ -3267,5 +3275,10 @@
   "newsNowOn": "🔔 Las novedades de Rabble están activadas. De vez en cuando te escribiré por MD sobre funciones nuevas y cambios importantes. Puedes desactivarlas cuando quieras: con el botón bajo un MD de novedades o en el menú de la cuenta del panel.",
   "newsNowOff": "🔕 Las novedades de Rabble están desactivadas. Ya no te enviaré novedades por MD.",
   "newsFooter": "Recibes esto porque activaste las novedades de Rabble.",
-  "newsOpen": "Leer más"
+  "newsOpen": "Leer más",
+  "updatesAuthor": "Novedades de Rabble",
+  "updatesFooter": "Se publica aquí porque este servidor eligió este canal para las novedades de Rabble. /settings clear las desactiva.",
+  "updatesManage": "Cambiar o desactivar",
+  "updatesSampleTitle": "Así se ve una novedad de Rabble",
+  "updatesSampleBody": "Aquí se publican funciones nuevas y cambios importantes, como mucho una vez al día. No se menciona a nadie."
 }

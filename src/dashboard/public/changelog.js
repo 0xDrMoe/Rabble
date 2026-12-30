@@ -17,6 +17,22 @@
 
 export const CHANGELOG = [
   {
+    version: "3.96.0",
+    date: "2026-12-30",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "Rabble updates for your staff: pick a channel and hear about new features and important changes there. At most one post a day, nobody gets pinged, and nothing is posted until you pick a channel.",
+          "Pick the channel in Quick setup, on the Overview or Logging page, or with /settings updates-channel, and turn it off any time.",
+          "/test updates posts a sample.",
+        ],
+      },
+      { title: "Changed", items: ["The Privacy Policy now mentions the channel for Rabble updates."] },
+      { title: "Fixed", items: ["Fixed an issue with Quick setup not showing what was already picked."] },
+    ],
+  },
+  {
     version: "3.95.2",
     date: "2026-12-30",
     changes: [

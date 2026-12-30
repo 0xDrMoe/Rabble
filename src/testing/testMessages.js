@@ -37,6 +37,7 @@ import { translate } from "../i18n/i18n.js";
 import { mentionsFor } from "../scheduled/scheduler.js";
 import { Announce, normalizeLeveling } from "../leveling/config.js";
 import { fillLevelMessage } from "../leveling/leveling.js";
+import { channelNewsMessage } from "../news/newsMessages.js";
 import { LOG_ROUTES, LogRoute, ROUTE_DEFAULTS, ROUTE_PARENTS, routedChannelId } from "../logs/logRoutes.js";
 import { SERVER_LOG_SETTINGS } from "../logs/serverLog.js";
 import { MOD_LOG_SETTINGS } from "../moderation/modLog.js";
@@ -62,6 +63,7 @@ export const TestKind = Object.freeze({
   MILESTONE: "milestone",
   RAID: "raid",
   BOOST: "boost",
+  UPDATES: "updates",
 });
 export const TEST_KINDS = Object.values(TestKind);
 
@@ -426,6 +428,19 @@ function raidTest({ guildSettings, guild, member, now }) {
   return [{ channelId, payload: { embeds: [embed] } }];
 }
 
+// --- Rabble updates ---------------------------------------------------------------
+
+// A sample update, in the staff channel picked for them (news/channelNews.js).
+function updatesTest({ guildSettings, guild, language, dashboardUrl }) {
+  const channelId = guildSettings.get(guild.id, Setting.UPDATES_CHANNEL);
+  if (!channelId) {
+    throw new TestUnavailable(TestReason.NO_CHANNEL);
+  }
+  const post = { title: translate(language, "updatesSampleTitle"), body: translate(language, "updatesSampleBody"), link: null };
+  const { embeds, components } = channelNewsMessage(post, { language, dashboardUrl, guildId: guild.id });
+  return [{ channelId, payload: { embeds: embeds.map((embed) => embed.toJSON()), components: components.map((row) => row.toJSON()) } }];
+}
+
 // --- All together -----------------------------------------------------------------
 
 const BUILDERS = {
@@ -442,6 +457,7 @@ const BUILDERS = {
   [TestKind.MILESTONE]: milestoneTest,
   [TestKind.RAID]: raidTest,
   [TestKind.BOOST]: boostTest,
+  [TestKind.UPDATES]: updatesTest,
 };
 
 // The messages one test sends, each with the test line on top and allowed
@@ -453,6 +469,7 @@ const BUILDERS = {
 //   member          the tester, as a GuildMember or memberLike()
 //   language        the server's language (for default texts and the test line)
 //   forcedLanguage  BOT_LANGUAGE, for the welcome defaults
+//   dashboardUrl    for the update's button to the dashboard
 //   hereChannelId   where /test was used (level-ups announced "here")
 //   feed            the feed to test (FeedStore row)
 //   scheduled       the scheduled message to test

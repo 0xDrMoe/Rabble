@@ -68,6 +68,7 @@ describe("/settings definition", () => {
       "logs-channel",
       "mod-log-channel",
       "server-log-channel",
+      "updates-channel",
       "mod-role",
       "clear",
       "show",
@@ -85,13 +86,14 @@ describe("/settings definition", () => {
     expect(logsChannelOption).toMatchObject({ name: "channel", type: ApplicationCommandOptionType.Channel, required: true });
     expect(logsChannelOption.channel_types).toEqual([ChannelType.GuildText, ChannelType.GuildAnnouncement]);
 
-    const [settingOption] = data.options[6].options;
+    const [settingOption] = data.options.find((option) => option.name === "clear").options;
     expect(settingOption.choices.map((choice) => choice.value)).toEqual([
       Setting.STAFF_ROLES,
       Setting.COUNTRY_CHANNEL,
       Setting.LOGS_CHANNEL,
       Setting.MOD_LOG_CHANNEL,
       Setting.SERVER_LOG_CHANNEL,
+      Setting.UPDATES_CHANNEL,
       Setting.MOD_ROLES,
       Setting.DISABLED_LOG_EVENTS,
       Setting.LOG_IGNORED_CHANNELS,
@@ -204,6 +206,7 @@ describe("/settings", () => {
   it.each([
     ["mod-log-channel", Setting.MOD_LOG_CHANNEL, "Moderation cases will now be posted in"],
     ["server-log-channel", Setting.SERVER_LOG_CHANNEL, "Edited and deleted messages, joins, leaves"],
+    ["updates-channel", Setting.UPDATES_CHANNEL, "News about Rabble will now be posted in"],
   ])("sets the %s", async (subcommand, setting, start) => {
     const interaction = fakeInteraction(subcommand);
     const outcome = await command.execute(interaction);
@@ -213,12 +216,22 @@ describe("/settings", () => {
     expect(outcome.status).toBe(Status.SUCCESS);
   });
 
+  it("saves the updates channel but says so when the bot can't post there", async () => {
+    const interaction = fakeInteraction("updates-channel", { canPost: false });
+    await command.execute(interaction);
+    expect(guildSettings.get(GUILD_ID, Setting.UPDATES_CHANNEL)).toBe(CHANNEL_ID);
+    const reply = interaction.reply.mock.calls[0][0].content;
+    expect(reply).toContain(`I can't post in <#${CHANNEL_ID}>.`);
+    expect(reply).toContain("**Embed Links**");
+  });
+
   it.each([
     [Setting.STAFF_ROLES, "settingsStaffRoleCleared"],
     [Setting.COUNTRY_CHANNEL, "settingsCountryChannelCleared"],
     [Setting.LOGS_CHANNEL, "settingsLogsChannelCleared"],
     [Setting.MOD_LOG_CHANNEL, "settingsModLogChannelCleared"],
     [Setting.SERVER_LOG_CHANNEL, "settingsServerLogChannelCleared"],
+    [Setting.UPDATES_CHANNEL, "settingsUpdatesChannelCleared"],
     [Setting.MOD_ROLES, "settingsModRoleCleared"],
     [Setting.DISABLED_LOG_EVENTS, "settingsLogEventsCleared"],
     [Setting.LOG_IGNORED_CHANNELS, "settingsLogIgnoreCleared"],
@@ -230,12 +243,22 @@ describe("/settings", () => {
     await guildSettings.set(GUILD_ID, Setting.LOGS_CHANNEL, CHANNEL_ID);
     await guildSettings.set(GUILD_ID, Setting.MOD_LOG_CHANNEL, CHANNEL_ID);
     await guildSettings.set(GUILD_ID, Setting.SERVER_LOG_CHANNEL, CHANNEL_ID);
+    await guildSettings.set(GUILD_ID, Setting.UPDATES_CHANNEL, CHANNEL_ID);
     const interaction = fakeInteraction("clear", { setting });
 
     await command.execute(interaction);
 
     expect(guildSettings.get(GUILD_ID, setting)).toBeUndefined();
     expect(interaction.reply).toHaveBeenCalledWith(privateReply(done(translate("en", messageKey))));
+  });
+
+  it("doesn't have the dashboard offer Rabble updates again after they were turned off", async () => {
+    await guildSettings.set(GUILD_ID, Setting.SETUP_SKIPPED, ["welcome"]);
+    await guildSettings.set(GUILD_ID, Setting.UPDATES_CHANNEL, CHANNEL_ID);
+    await command.execute(fakeInteraction("clear", { setting: Setting.LOGS_CHANNEL }));
+    expect(guildSettings.get(GUILD_ID, Setting.SETUP_SKIPPED)).toEqual(["welcome"]);
+    await command.execute(fakeInteraction("clear", { setting: Setting.UPDATES_CHANNEL }));
+    expect(guildSettings.get(GUILD_ID, Setting.SETUP_SKIPPED)).toEqual(["welcome", "updates"]);
   });
 
   it("shows the current settings", async () => {
@@ -245,7 +268,7 @@ describe("/settings", () => {
       expect.objectContaining({
         content:
           "Staff roles: not set\n/country channel: any channel\nLogs channel: not set\n" +
-          "Mod-log channel: not set (cases go to the logs channel)\nServer-log channel: not set\n" +
+          "Mod-log channel: not set (cases go to the logs channel)\nServer-log channel: not set\nRabble updates channel: not set\n" +
           "Mod roles: not set (the staff roles are used)\nServer-log events: all on\nIgnored by the server log: none\n" +
           "Roles ignored by the server log: none\n" +
           "Server-log options: ❌ Compact entries · ✅ Show IDs · ❌ Log bots too · ✅ Highlight edits · ✅ Say who did it · ✅ Show the invite used · ✅ Remember recent messages\n" +
@@ -260,6 +283,7 @@ describe("/settings", () => {
     await guildSettings.set(GUILD_ID, Setting.LOGS_CHANNEL, CHANNEL_ID);
     await guildSettings.set(GUILD_ID, Setting.MOD_LOG_CHANNEL, CHANNEL_ID);
     await guildSettings.set(GUILD_ID, Setting.SERVER_LOG_CHANNEL, CHANNEL_ID);
+    await guildSettings.set(GUILD_ID, Setting.UPDATES_CHANNEL, CHANNEL_ID);
     await guildSettings.set(GUILD_ID, Setting.MOD_ROLES, ROLE_ID);
     await guildSettings.set(GUILD_ID, Setting.DISABLED_LOG_EVENTS, [LogEvent.MEMBER_JOIN, LogEvent.MESSAGE_EDIT]);
     await guildSettings.set(GUILD_ID, Setting.LOG_IGNORED_CHANNELS, [CHANNEL_ID]);
@@ -272,7 +296,7 @@ describe("/settings", () => {
     expect(after.reply).toHaveBeenCalledWith({
       content:
         `Staff roles: <@&${ROLE_ID}>\n/country channel: <#${CHANNEL_ID}>\nLogs channel: <#${CHANNEL_ID}>\n` +
-        `Mod-log channel: <#${CHANNEL_ID}>\nServer-log channel: <#${CHANNEL_ID}>\nMod roles: <@&${ROLE_ID}>\n` +
+        `Mod-log channel: <#${CHANNEL_ID}>\nServer-log channel: <#${CHANNEL_ID}>\nRabble updates channel: <#${CHANNEL_ID}>\nMod roles: <@&${ROLE_ID}>\n` +
         `Server-log events switched off: Edited messages, Members joining\nIgnored by the server log: <#${CHANNEL_ID}>\n` +
         `Roles ignored by the server log: <@&${ROLE_ID}>\n` +
         "Server-log options: ✅ Compact entries · ✅ Show IDs · ❌ Log bots too · ✅ Highlight edits · ❌ Say who did it · ✅ Show the invite used · ✅ Remember recent messages\n" +

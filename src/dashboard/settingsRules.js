@@ -44,6 +44,7 @@ import { checkQuoteOptions, describeQuoteOptions, InvalidQuoteOptions, normalize
 import { checkTicketAi, describeTicketAi, InvalidTicketAi, normalizeTicketAi } from "../ai/options.js";
 import { checkCardLook, describeCardLook, InvalidCardLook } from "../images/cardLook.js";
 import { checkCalendars, describeCalendars, InvalidCalendars } from "../events/options.js";
+import { UPDATES_OFFER } from "../news/updatesServers.js";
 import { Setting } from "../settings/guildSettings.js";
 import { variableError } from "./public/variables.js";
 import { ceilingFor, exceedsLimit, limitFor, Plan, PLAN_LIMITS, proRaises } from "./public/planLimits.js";
@@ -81,8 +82,9 @@ const TAG_CHANNELS = [ChannelType.GuildText, ChannelType.GuildAnnouncement, Chan
 const MAX_IGNORED_CHANNELS = 100;
 const MAX_DASHBOARD_ROLES = ceilingFor("dashboardRoles");
 const MAX_IGNORED_ROLES = 25;
-// The steps on the dashboard's Setup card, in the order it shows them.
-export const SETUP_STEPS = Object.freeze(["logs", "serverLog", "modLog", "modRole", "country", "dashboard", "automod", "welcome"]);
+// The steps on the dashboard's Setup card, in the order it shows them, and the
+// Overview's offer of a Rabble updates channel.
+export const SETUP_STEPS = Object.freeze(["logs", "serverLog", "modLog", "modRole", "country", "dashboard", "automod", "welcome", UPDATES_OFFER]);
 
 // Each setting: the kind of value, and (for lists) what each item may be.
 export const SETTING_RULES = Object.freeze({
@@ -140,6 +142,7 @@ export const SETTING_RULES = Object.freeze({
   [Setting.WEEKLY_BOARD_CHANNEL]: { kind: "channel", types: POSTING_CHANNELS, label: "Weekly leaderboard channel" },
   [Setting.WEEKLY_BOARD_ROLE]: { kind: "givableRole", label: "Weekly top member role" },
   [Setting.WEEKLY_REPORT_CHANNEL]: { kind: "channel", types: POSTING_CHANNELS, label: "Weekly report channel" },
+  [Setting.UPDATES_CHANNEL]: { kind: "channel", types: POSTING_CHANNELS, label: "Rabble updates channel" },
   [Setting.JOIN_GATE]: { kind: "joinGate", label: "Raid protection" },
   // Only the server owner may change this (checked by the dashboard route).
   [Setting.ANTI_NUKE]: { kind: "antiNuke", label: "Anti-nuke", ownerOnly: true },

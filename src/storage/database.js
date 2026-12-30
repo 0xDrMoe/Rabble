@@ -1821,6 +1821,26 @@ const MIGRATIONS = [
     saved_at INTEGER NOT NULL
   );
   `,
+  // 109: news in the staff channel each server picked, next to the site and
+  // DMs (news/newsStore.js). `channels` is 1 for a post that goes there, with
+  // how many servers it was for, reached and missed. news_channel_queue holds
+  // the servers still waiting for a post; a row goes right before its server
+  // is posted to, so a restart or a second process never posts there twice.
+  (db) => {
+    addColumns(db, "news_posts", {
+      channels: "INTEGER NOT NULL DEFAULT 0",
+      channel_audience: "INTEGER NOT NULL DEFAULT 0",
+      channel_sent: "INTEGER NOT NULL DEFAULT 0",
+      channel_failed: "INTEGER NOT NULL DEFAULT 0",
+    });
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS news_channel_queue (
+        post_id  INTEGER NOT NULL,
+        guild_id TEXT    NOT NULL,
+        PRIMARY KEY (post_id, guild_id)
+      ) WITHOUT ROWID;
+    `);
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

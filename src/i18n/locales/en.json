@@ -129,6 +129,13 @@
   "settingsServerLogChannelCleared": "The server-log channel has been removed. Server events are no longer logged.",
   "settingsShowServerLogChannel": "Server-log channel: {channel}",
   "settingsShowNoServerLogChannel": "Server-log channel: not set",
+  "settingsUpdatesChannelDescription": "Post news about Rabble (new features, changes) in a channel for your staff.",
+  "settingsUpdatesChannelOptionDescription": "The channel for Rabble updates. Pick one only your staff can see.",
+  "settingsUpdatesChannelName": "Rabble updates channel",
+  "settingsUpdatesChannelSet": "News about Rabble will now be posted in {channel}: new features and important changes, at most one post a day. Nobody gets pinged. Turn it off any time with `/settings clear`.",
+  "settingsUpdatesChannelCleared": "Rabble updates are off. They won't be posted in this server any more.",
+  "settingsShowUpdatesChannel": "Rabble updates channel: {channel}",
+  "settingsShowNoUpdatesChannel": "Rabble updates channel: not set",
   "banCommandDescription": "Ban someone from the server, for good or for a while.",
   "banUserOptionDescription": "The person to ban (a member, or paste a user ID).",
   "banDurationOptionDescription": "How long, like 1d or 2w. Leave empty to ban for good.",
@@ -2428,6 +2435,7 @@
 
   "testMilestoneDescription": "Post the next member milestone, with you as the member.",
   "testRaidDescription": "Post a sample raid alert where raid alerts go.",
+  "testUpdatesDescription": "Post a sample Rabble update in the channel you picked for them.",
   "testReason_milestonesOff": "Member milestones are off. Switch them on with `/welcome milestones` first.",
 
   "colorCommandDescription": "Pick a color for your name, or manage the server's color roles.",
@@ -3267,5 +3275,10 @@
   "newsNowOn": "🔔 Rabble news is on. Now and then I'll DM you about new features and important changes. You can turn it off any time: with the button under a news DM or in the account menu on the dashboard.",
   "newsNowOff": "🔕 Rabble news is off. I won't DM you news any more.",
   "newsFooter": "You get this because you turned on Rabble news.",
-  "newsOpen": "Read more"
+  "newsOpen": "Read more",
+  "updatesAuthor": "Rabble updates",
+  "updatesFooter": "Posted here because this server chose this channel for Rabble updates. /settings clear turns them off.",
+  "updatesManage": "Change or turn off",
+  "updatesSampleTitle": "This is what a Rabble update looks like",
+  "updatesSampleBody": "New features and important changes are posted here, at most once a day. Nobody gets pinged."
 }

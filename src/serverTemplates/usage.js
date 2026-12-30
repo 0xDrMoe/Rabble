@@ -148,6 +148,7 @@ const PAGE_OF = Object.freeze({
   [Setting.LOG_IGNORED_CHANNELS]: "logging",
   [Setting.LOG_IGNORED_ROLES]: "logging",
   [Setting.WEEKLY_REPORT_CHANNEL]: "logging",
+  [Setting.UPDATES_CHANNEL]: "logging",
   [Setting.DASHBOARD_ROLES]: "access",
   [Setting.COMMAND_RULES]: "access",
   [Setting.AUTOMOD]: "automod",

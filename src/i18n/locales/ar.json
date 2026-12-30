@@ -129,6 +129,13 @@
   "settingsServerLogChannelCleared": "أُزيلت قناة سجل الخادم. لم تعد أحداث الخادم تُسجَّل.",
   "settingsShowServerLogChannel": "قناة سجل الخادم: {channel}",
   "settingsShowNoServerLogChannel": "قناة سجل الخادم: غير محددة",
+  "settingsUpdatesChannelDescription": "انشر أخبار Rabble (ميزات جديدة وتغييرات) في قناة لطاقمك.",
+  "settingsUpdatesChannelOptionDescription": "قناة أخبار Rabble. اختر قناة لا يراها إلا طاقمك.",
+  "settingsUpdatesChannelName": "قناة أخبار Rabble",
+  "settingsUpdatesChannelSet": "ستُنشر أخبار Rabble الآن في {channel}: ميزات جديدة وتغييرات مهمة، منشور واحد في اليوم على الأكثر، دون الإشارة إلى أحد. أوقفها في أي وقت بالأمر `/settings clear`.",
+  "settingsUpdatesChannelCleared": "أُوقفت أخبار Rabble. لن تُنشر في هذا الخادم بعد الآن.",
+  "settingsShowUpdatesChannel": "قناة أخبار Rabble: {channel}",
+  "settingsShowNoUpdatesChannel": "قناة أخبار Rabble: غير محددة",
   "banCommandDescription": "احظر شخصًا من الخادم، نهائيًا أو لفترة.",
   "banUserOptionDescription": "الشخص المراد حظره (عضو، أو الصق معرّف المستخدم).",
   "banDurationOptionDescription": "المدة، مثل 1d أو 2w. اتركها فارغة للحظر النهائي.",
@@ -2428,6 +2435,7 @@
 
   "testMilestoneDescription": "انشر الاحتفال التالي بعدد الأعضاء، وأنت العضو.",
   "testRaidDescription": "نشر تنبيه غارة تجريبي حيث تذهب تنبيهات الغارات.",
+  "testUpdatesDescription": "نشر خبر تجريبي من Rabble في القناة التي اخترتها للأخبار.",
   "testReason_milestonesOff": "الاحتفال بأعداد الأعضاء متوقف. شغّله أولًا بـ `/welcome milestones`.",
 
   "colorCommandDescription": "اختر لونًا لاسمك أو أدر رتب الألوان في الخادم.",
@@ -3267,5 +3275,10 @@
   "newsNowOn": "🔔 أخبار Rabble مفعّلة. سأراسلك في الخاص من حين لآخر عن الميزات الجديدة والتغييرات المهمة. يمكنك إيقافها في أي وقت: بالزر أسفل رسالة الأخبار، أو من قائمة الحساب في لوحة التحكم.",
   "newsNowOff": "🔕 أخبار Rabble متوقفة. لن أرسل لك أخبارًا في الخاص بعد الآن.",
   "newsFooter": "تصلك هذه الرسالة لأنك فعّلت أخبار Rabble.",
-  "newsOpen": "اقرأ المزيد"
+  "newsOpen": "اقرأ المزيد",
+  "updatesAuthor": "أخبار Rabble",
+  "updatesFooter": "نُشر هنا لأن هذا الخادم اختار هذه القناة لأخبار Rabble. الأمر /settings clear يوقفها.",
+  "updatesManage": "تغيير أو إيقاف",
+  "updatesSampleTitle": "هكذا يبدو خبر من Rabble",
+  "updatesSampleBody": "تُنشر هنا الميزات الجديدة والتغييرات المهمة، مرة واحدة في اليوم على الأكثر، دون الإشارة إلى أحد."
 }

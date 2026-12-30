@@ -63,10 +63,15 @@ describe("Quick setup on the page", () => {
   it("saves only what was answered, in one request", () => {
     expect(dialog.match(/method: "PUT"/g)).toHaveLength(1);
     expect(dialog).toContain("if (Object.keys(changes).length > 0)");
-    for (const setting of ["logsChannelId", "serverLogChannelId", "modRoleIds", "automod", "welcomeChannelId"]) {
+    for (const setting of ["logsChannelId", "serverLogChannelId", "modRoleIds", "automod", "welcomeChannelId", "updatesChannelId"]) {
       expect(dialog, setting).toContain(`changes.${setting} =`);
     }
     // A server that already has automod keeps its own setup.
     expect(dialog).toContain("automod.disabled = automodOn;");
+  });
+
+  it("starts with no channel for Rabble updates: a server gets them only by picking one", () => {
+    expect(dialog).toContain('channelSelect("quickUpdates", settings.updatesChannelId, [option("", t("quickLeave"), !settings.updatesChannelId), withLogs])');
+    expect(dialog).toContain('const withLogs = option(LOGS_CHANNEL, t("quickUpdatesLogs"), false);');
   });
 });

@@ -10,6 +10,7 @@
 //   /test starboard       a starboard post of a made-up message by you
 //   /test logs            one entry in every log channel, listing what goes there
 //   /test raid            a sample raid alert, where raid alerts go
+//   /test updates         a sample Rabble update, in the staff channel picked for them
 //   /test automod text:   which automod rules a message would break (nothing is posted)
 //
 // Every test message starts with a "Test sent by @you" line and pings the same
@@ -51,6 +52,7 @@ const SUBCOMMANDS = [
   ["milestone", TestKind.MILESTONE, "testMilestoneDescription"],
   ["boost", TestKind.BOOST, "testBoostDescription"],
   ["raid", TestKind.RAID, "testRaidDescription"],
+  ["updates", TestKind.UPDATES, "testUpdatesDescription"],
 ];
 const KIND_OF = Object.fromEntries(SUBCOMMANDS.map(([name, kind]) => [name, kind]));
 
@@ -98,8 +100,8 @@ function automodLines(text, check) {
   return lines;
 }
 
-// Options: guildSettings, forcedLanguage, now (tests)
-export function createTestCommand({ guildSettings, forcedLanguage, now = Date.now }) {
+// Options: guildSettings, forcedLanguage, dashboardUrl, now (tests)
+export function createTestCommand({ guildSettings, forcedLanguage, dashboardUrl, now = Date.now }) {
   const limiter = createTestLimiter({ now });
 
   async function execute(interaction) {
@@ -141,6 +143,7 @@ export function createTestCommand({ guildSettings, forcedLanguage, now = Date.no
         member: interaction.member,
         language: pickLanguage(guild.preferredLocale, forcedLanguage),
         forcedLanguage,
+        dashboardUrl,
         hereChannelId: interaction.channelId,
         now,
       });
