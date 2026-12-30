@@ -1,38 +1,18 @@
-// The channel suggested for Rabble updates: where Discord already posts for a
-// Community server's moderators (src/news/updatesSuggestion.js).
-import { ChannelFlags, ChannelType, Client, PermissionFlagsBits } from "discord.js";
+// The channel for Rabble updates in a server that hasn't picked one: where
+// Discord already posts for a Community server's moderators
+// (src/news/updatesSuggestion.js).
+import { ChannelType } from "discord.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { suggestedUpdatesChannel, suggestUpdatesChannel } from "../src/news/updatesSuggestion.js";
+import { CustomBotStore } from "../src/customBots/customBotStore.js";
+import { useGuildScope } from "../src/guilds/guildScope.js";
+import { turnUpdatesOff } from "../src/news/updatesChoice.js";
+import { automaticUpdatesChannel, suggestedUpdatesChannel, suggestUpdatesChannel, updatesTarget } from "../src/news/updatesSuggestion.js";
 import { apiPermissionReader } from "../src/permissions/apiPermissions.js";
 import { GuildSettings, Setting } from "../src/settings/guildSettings.js";
 import { closeDatabase } from "../src/storage/database.js";
+import { ALL, bits, BOT, channel, community, communityApi, communityGuild, GENERAL, HELPERS, hidden, letIn, lets, RABBLE, SAFETY, staffChannel, UPDATES } from "./helpers/communityServer.js";
 import { dashboardSource } from "./helpers/pageSource.js";
 import { G1, G2, proDashboard, USER } from "./helpers/proDashboard.js";
-
-const UPDATES = "800000000000000001";
-const SAFETY = "800000000000000002";
-const GENERAL = "800000000000000003";
-const BOT = "100000000000000001";
-const RABBLE = "700000000000000001";
-const MODS = "700000000000000002";
-const HELPERS = "700000000000000003";
-const ALL = ["ViewChannel", "SendMessages", "EmbedLinks"];
-
-const bits = (...names) => String(names.reduce((sum, name) => sum | PermissionFlagsBits[name], 0n));
-const role = (id, name, permissions, extra = {}) => ({ id, name, permissions, position: 1, managed: false, colors: {}, flags: 0, ...extra });
-const roles = [
-  role(G1, "@everyone", bits(...ALL), { position: 0 }),
-  role(RABBLE, "Rabble", bits(...ALL), { managed: true }),
-  role(MODS, "Mods", bits("KickMembers")),
-  role(HELPERS, "Helpers", "0"),
-];
-const lets = (id, ...names) => ({ id, type: 0, allow: bits(...names), deny: "0" });
-const channel = (id, ...overwrites) => ({ id, name: `channel-${id.at(-1)}`, type: ChannelType.GuildText, position: 0, permission_overwrites: overwrites });
-const closed = { id: G1, type: 0, allow: "0", deny: bits("ViewChannel") };
-// Closed to members, open to the moderators, and to Rabble when it was let in.
-const staffChannel = (id, ...overwrites) => channel(id, closed, lets(MODS, "ViewChannel"), ...overwrites);
-const letIn = lets(RABBLE, "ViewChannel");
-const community = (extra = {}) => ({ features: ["COMMUNITY"], public_updates_channel_id: UPDATES, safety_alerts_channel_id: SAFETY, roles, ...extra });
 
 describe("the suggested channel for Rabble updates", () => {
   const me = { roles: [RABBLE], user: { id: BOT } };
@@ -89,26 +69,78 @@ describe("the suggested channel for Rabble updates", () => {
 });
 
 describe("the suggested channel in the bot", () => {
-  // A real discord.js server, from what Discord's gateway sends.
-  function server(channels, extra = {}) {
-    const client = new Client({ intents: [] });
-    client.user = { id: BOT };
-    return client.guilds._add({ id: G1, name: "Server", ...community(extra), channels, members: [{ user: { id: BOT, username: "Rabble", discriminator: "0" }, roles: [RABBLE], flags: 0 }] });
-  }
-  const hidden = (id) => ({ ...channel(id, closed), name: "___hidden___", flags: ChannelFlags.ChannelObfuscated });
   const suggested = (guild) => suggestedUpdatesChannel(guild, new GuildSettings())?.id;
 
   it("is picked the same way", () => {
-    expect(suggested(server([staffChannel(UPDATES, letIn), staffChannel(SAFETY, letIn)]))).toBe(UPDATES);
-    expect(suggested(server([channel(UPDATES), staffChannel(SAFETY, letIn)]))).toBe(SAFETY);
-    expect(suggested(server([channel(UPDATES), channel(SAFETY)]))).toBeUndefined();
-    expect(suggested(server([staffChannel(UPDATES, letIn)], { features: [] }))).toBeUndefined();
-    expect(suggested(server([], { public_updates_channel_id: null, safety_alerts_channel_id: null }))).toBeUndefined();
+    expect(suggested(communityGuild([staffChannel(UPDATES, letIn), staffChannel(SAFETY, letIn)]))).toBe(UPDATES);
+    expect(suggested(communityGuild([channel(UPDATES), staffChannel(SAFETY, letIn)]))).toBe(SAFETY);
+    expect(suggested(communityGuild([channel(UPDATES), channel(SAFETY)]))).toBeUndefined();
+    expect(suggested(communityGuild([staffChannel(UPDATES, letIn)], { features: [] }))).toBeUndefined();
+    expect(suggested(communityGuild([], { public_updates_channel_id: null, safety_alerts_channel_id: null }))).toBeUndefined();
   });
 
   it("can be one that's hidden from Rabble, when there's none it can post in", () => {
-    expect(suggested(server([hidden(UPDATES), hidden(SAFETY)]))).toBe(UPDATES);
-    expect(suggested(server([hidden(UPDATES), staffChannel(SAFETY, letIn)]))).toBe(SAFETY);
+    expect(suggested(communityGuild([hidden(UPDATES), hidden(SAFETY)]))).toBe(UPDATES);
+    expect(suggested(communityGuild([hidden(UPDATES), staffChannel(SAFETY, letIn)]))).toBe(SAFETY);
+  });
+});
+
+describe("updates that start by themselves", () => {
+  afterEach(() => useGuildScope(null));
+  const automatic = (guild, guildSettings = new GuildSettings()) => automaticUpdatesChannel(guild, guildSettings)?.id;
+  const open = [staffChannel(UPDATES, letIn), channel(GENERAL)];
+
+  it("go where Discord posts for the moderators, when Rabble can already post there", () => {
+    expect(automatic(communityGuild(open))).toBe(UPDATES);
+    expect(updatesTarget(communityGuild(open), new GuildSettings())).toEqual({ channelId: UPDATES, automatic: true });
+    // An administrator sees every channel.
+    const admin = community().roles.map((role) => (role.id === RABBLE ? { ...role, permissions: bits("Administrator") } : role));
+    expect(automatic(communityGuild([staffChannel(UPDATES)], { roles: admin }))).toBe(UPDATES);
+  });
+
+  it.each([
+    ["a channel Rabble can't see", [hidden(UPDATES), hidden(SAFETY)]],
+    ["one it can see but not post in", [staffChannel(UPDATES, { ...letIn, deny: bits("SendMessages") })]],
+    ["one members can see", [channel(UPDATES), channel(SAFETY)]],
+    ["any other channel", [channel(GENERAL)]],
+  ])("never go to %s", (name, channels) => {
+    const guild = communityGuild(channels);
+    expect(automatic(guild)).toBeUndefined();
+    expect(updatesTarget(guild, new GuildSettings())).toBeNull();
+  });
+
+  it("don't start without knowing what Rabble may do there", () => {
+    const guild = communityGuild(open);
+    guild.members.cache.delete(BOT);
+    expect(automatic(guild)).toBeUndefined();
+  });
+
+  it("don't start in a server without Community", () => {
+    expect(automatic(communityGuild(open, { features: [] }))).toBeUndefined();
+  });
+
+  it("stop as soon as the server chooses", async () => {
+    const guild = communityGuild(open);
+    const guildSettings = new GuildSettings();
+    await guildSettings.set(G1, Setting.UPDATES_CHANNEL, GENERAL);
+    expect(automatic(guild, guildSettings)).toBeUndefined();
+    expect(updatesTarget(guild, guildSettings)).toEqual({ channelId: GENERAL, automatic: false });
+    await turnUpdatesOff(guildSettings, G1);
+    expect(automatic(guild, guildSettings)).toBeUndefined();
+    expect(updatesTarget(guild, guildSettings)).toBeNull();
+  });
+
+  it("never start in a server's own bot, which posts where it's told to", async () => {
+    const guild = communityGuild(open);
+    const guildSettings = new GuildSettings();
+    useGuildScope((guildId) => guildId === G1, { custom: true });
+    expect(updatesTarget(guild, guildSettings)).toBeNull();
+    await guildSettings.set(G1, Setting.UPDATES_CHANNEL, UPDATES);
+    expect(updatesTarget(guild, guildSettings)).toEqual({ channelId: UPDATES, automatic: false });
+    // Rabble itself, for every server without a bot of its own.
+    await guildSettings.clear(G1, Setting.UPDATES_CHANNEL);
+    useGuildScope(() => true);
+    expect(updatesTarget(guild, guildSettings)).toEqual({ channelId: UPDATES, automatic: true });
   });
 });
 
@@ -120,21 +152,15 @@ describe("the suggested channel on the dashboard", () => {
   });
 
   async function open(channels, { guild = {}, ...discordExtra } = {}) {
-    dashboard = await proDashboard({
-      discordExtra: {
-        guild: vi.fn(async (id) => ({ id, name: "Server", icon: null, owner_id: USER, ...community(guild) })),
-        channels: vi.fn(async () => channels),
-        botMember: vi.fn(async () => ({ roles: [RABBLE], user: { id: BOT } })),
-        ...discordExtra,
-      },
-    });
+    dashboard = await proDashboard({ discordExtra: { ...communityApi(channels, guild), ...discordExtra } });
     const cookies = await dashboard.login();
     return (path = "", guildId = G1) => dashboard.send(cookies, "GET", `/api/guilds/${guildId}${path}`);
   }
 
   it("comes with the server until a channel is picked", async () => {
     const get = await open([staffChannel(UPDATES, letIn)]);
-    expect((await get()).json().updatesSuggestion).toEqual({ channelId: UPDATES, missing: [] });
+    // `automatic`: until the server chooses, updates go there by themselves.
+    expect((await get()).json().updatesSuggestion).toEqual({ channelId: UPDATES, missing: [], automatic: true });
     // Someone who only sees the cases isn't told.
     expect((await get("", G2)).json().updatesSuggestion ?? null).toBeNull();
     await dashboard.guildSettings.set(G1, Setting.UPDATES_CHANNEL, GENERAL);
@@ -153,7 +179,17 @@ describe("the suggested channel on the dashboard", () => {
       throw new Error("Discord is having a moment");
     });
     const get = await open([channel(GENERAL)], { botMember });
-    expect((await get()).json()).toMatchObject({ updatesSuggestion: { channelId: UPDATES, missing: ALL }, channels: [{ id: GENERAL }] });
+    expect((await get()).json()).toMatchObject({ updatesSuggestion: { channelId: UPDATES, missing: ALL, automatic: false }, channels: [{ id: GENERAL }] });
+  });
+
+  it("doesn't say updates start by themselves where the server's own bot is running", async () => {
+    const get = await open([staffChannel(UPDATES, letIn)]);
+    const customBots = new CustomBotStore(dashboard.db, { key: Buffer.alloc(32, 7) });
+    customBots.save(G1, { ownerId: USER, appId: "200000000000000001", botUserId: "200000000000000001", name: "Butterfly", token: "token" });
+    customBots.heartbeat(G1, { inGuild: true });
+    expect((await get()).json().updatesSuggestion).toEqual({ channelId: UPDATES, missing: [], automatic: false });
+    customBots.stopped(G1);
+    expect((await get()).json().updatesSuggestion.automatic).toBe(true);
   });
 
   it("can be checked again right after Rabble was let in", async () => {
@@ -161,24 +197,32 @@ describe("the suggested channel on the dashboard", () => {
     // The kept member would be out of date here, like the kept channels.
     const settleGuild = vi.fn(async () => channels.push(staffChannel(UPDATES, letIn)));
     const get = await open(channels, { settleGuild, botMemberKept: vi.fn(async () => ({ roles: [] })) });
-    expect((await get()).json().updatesSuggestion).toEqual({ channelId: UPDATES, missing: ALL });
+    expect((await get()).json().updatesSuggestion).toEqual({ channelId: UPDATES, missing: ALL, automatic: true });
     const again = (await get("/updates-suggestion")).json();
     expect(settleGuild).toHaveBeenCalledWith(G1);
     expect(dashboard.discord.botMember).toHaveBeenCalledWith(G1);
-    expect(again.suggestion).toEqual({ channelId: UPDATES, missing: [] });
+    expect(again.suggestion).toEqual({ channelId: UPDATES, missing: [], automatic: true });
     expect(again.channels.map(({ id }) => id).sort()).toEqual([UPDATES, GENERAL]);
     // Only for people who can change it.
     expect((await get("/updates-suggestion", G2)).statusCode).toBe(403);
     expect((await dashboard.app.inject({ method: "GET", url: `/api/guilds/${G1}/updates-suggestion` })).statusCode).toBe(401);
   });
 
-  it("is where the pickers start only when Rabble can post there, and one click away on the Logging page", () => {
+  it("is where the pickers start when Rabble can post there, and one click away on the Logging page after a no", () => {
     const page = dashboardSource();
     expect(page).toContain("const suggestedUpdates = (data) => (data.updatesSuggestion?.missing.length === 0 ? data.updatesSuggestion.channelId : null);");
     expect(page).toContain("const forStaff = [suggestedUpdates(data), settings.weeklyReportChannelId,");
-    expect(page).toContain("settings.updatesChannelId ?? (declinedUpdates(data) ? null : suggestedUpdates(data))");
-    // The Logging page's picker shows what's saved.
-    expect(page).toContain('const updatesPicker = channelPicker("updatesChannelId", t("updatesOff"));');
-    expect(page).toContain("updatesSuggestionNote(data, updatesPicker)");
+    expect(page).toContain("updatesUndecided(data) ? suggestedUpdates(data) : (settings.updatesChannelId ?? NO_UPDATES)");
+    expect(page).toContain("updatesSuggestionNote(data, updates.select, { onChecked: updates.label })");
+  });
+
+  it("is named as where updates go only while they really go there", () => {
+    const page = dashboardSource();
+    expect(page).toContain("const updatesUndecided = ({ settings }) => !settings.updatesChannelId && settings.rabbleUpdates !== false;");
+    expect(page).toContain("const automaticUpdates = (data) => (data.updatesSuggestion?.automatic ? suggestedUpdates(data) : null);");
+    expect(page).toContain('select.value === "" ? Boolean(automaticUpdates(data)) : updatesUndecided(data) && select.value === automaticUpdates(data)');
+    // The Logging page says so in the picker itself, and saves a choice only once someone makes one.
+    expect(page).toContain('automatic ? t("updatesAutomatic", { channel: warnChannelName(data, automatic) }) : t("updatesUndecided")');
+    expect(page).toContain('rabbleUpdates: () => ({ "": true, [NO_UPDATES]: false })[updates.select.value] ?? null');
   });
 });

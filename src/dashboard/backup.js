@@ -20,6 +20,7 @@ import { Setting } from "../settings/guildSettings.js";
 import { normalizeCounters } from "../stats/statsCounters.js";
 import { checkSettingChanges, InvalidSetting, SETTING_RULES } from "./settingsRules.js";
 import { foldEscalationInto } from "../moderation/warnStepsMigration.js";
+import { withUpdatesChoice } from "../news/updatesChoice.js";
 
 export const BACKUP_FORMAT = "rabble-settings-backup";
 export const BACKUP_VERSION = 2;
@@ -400,5 +401,5 @@ export function planRestore(backup, { guildId, channels, roles, isOwner, canMana
     }
     apply[setting] = checked ?? null;
   }
-  return { apply, skipped, unchanged };
+  return { apply: withUpdatesChoice(apply, current ?? {}), skipped, unchanged };
 }

@@ -1,21 +1,23 @@
-// The channel to suggest to a server that hasn't picked one for Rabble updates
-// (channelNews.js): where Discord itself posts for the moderators of a
-// Community server. That's its community updates channel ("moderator-only" when
-// Discord made it), or else the one for safety notifications.
+// Which channel Rabble updates (channelNews.js) go to in a server that hasn't
+// picked one: where Discord itself posts for the moderators of a Community
+// server. That's its community updates channel ("moderator-only" when Discord
+// made it), or else the one for safety notifications. Never a channel regular
+// members can see.
 //
-// A channel regular members can see is never suggested, and it stays a
-// suggestion: nothing is posted there until someone on the staff picks it.
-//
-// These channels are often closed to Rabble too. Discord then leaves them out
-// of the channel list, so all that's known is that they exist; staff have to
-// let Rabble in before it can post there.
+// Where Rabble can already post there, updates start by themselves, unless the
+// server turned them off (updatesChoice.js). Everywhere else it's a suggestion.
+// These channels are often closed to Rabble: Discord then leaves them out of
+// the channel list, so all that's known is that they exist, and staff have to
+// let Rabble in first.
 
 import { ChannelType } from "discord.js";
+import { isCustomBot } from "../guilds/guildScope.js";
 import { moderatorRoleIds, staffRoleIds } from "../moderation/checks.js";
 import { membersCanSee } from "../permissions/apiPermissions.js";
 import { botPermissionReader } from "../permissions/botAccess.js";
 import { missingNames, POST } from "../permissions/featureNeeds.js";
 import { Setting } from "../settings/guildSettings.js";
+import { updatesUndecided } from "./updatesChoice.js";
 
 const POSTABLE = [ChannelType.GuildText, ChannelType.GuildAnnouncement];
 
@@ -52,10 +54,14 @@ export function suggestUpdatesChannel({ guildSettings, guildId, guild, channels,
   return suggestions.find(({ missing }) => missing.length === 0) ?? suggestions[0] ?? null;
 }
 
-// The same for a server in the bot's cache: the discord.js channel, or undefined.
-// Channels Rabble can't see are in there, closed to @everyone and without a name.
-export function suggestedUpdatesChannel(guild, guildSettings) {
-  const channels = [guild.publicUpdatesChannelId, guild.safetyAlertsChannelId].map((id) => guild.channels.cache.get(id));
+// The same for a server in the bot's cache: { channel, missing } with the
+// discord.js channel, or null. Channels Rabble can't see are in there, closed to
+// @everyone and without a name.
+function suggestionFor(guild, guildSettings) {
+  const channels = [guild.publicUpdatesChannelId, guild.safetyAlertsChannelId].map((id) => id && guild.channels.cache.get(id));
+  if (!channels.some(Boolean)) {
+    return null;
+  }
   const suggestion = suggestUpdatesChannel({
     guildSettings,
     guildId: guild.id,
@@ -72,5 +78,30 @@ export function suggestedUpdatesChannel(guild, guildSettings) {
     })),
     reader: botPermissionReader(guild),
   });
-  return channels.find((channel) => channel && channel.id === suggestion?.channelId);
+  return suggestion && { channel: channels.find((channel) => channel?.id === suggestion.channelId), missing: suggestion.missing };
+}
+
+// The channel to suggest, whether Rabble can post there yet or not.
+export const suggestedUpdatesChannel = (guild, guildSettings) => suggestionFor(guild, guildSettings)?.channel;
+
+// Where updates started by themselves: only in a server that hasn't chosen, and
+// only where Rabble is known to be able to post. A server's own bot
+// (customBots/) never starts posting about Rabble by itself.
+export function automaticUpdatesChannel(guild, guildSettings) {
+  if (isCustomBot() || !updatesUndecided(guildSettings, guild.id) || !botPermissionReader(guild)) {
+    return undefined;
+  }
+  const suggestion = suggestionFor(guild, guildSettings);
+  return suggestion?.missing.length === 0 ? suggestion.channel : undefined;
+}
+
+// Where a server's updates go now, picked or not: { channelId, automatic }, or
+// null when they aren't posted there.
+export function updatesTarget(guild, guildSettings) {
+  const picked = guildSettings.get(guild.id, Setting.UPDATES_CHANNEL);
+  if (picked) {
+    return { channelId: picked, automatic: false };
+  }
+  const channel = automaticUpdatesChannel(guild, guildSettings);
+  return channel ? { channelId: channel.id, automatic: true } : null;
 }

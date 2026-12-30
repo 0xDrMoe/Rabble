@@ -134,9 +134,11 @@
   "settingsUpdatesChannelName": "Salon des nouvelles de Rabble",
   "settingsUpdatesChannelSet": "Les nouvelles de Rabble seront désormais publiées dans {channel} : nouveautés et changements importants, au plus une publication par jour. Personne n'est mentionné. Pour les arrêter à tout moment : `/settings clear`.",
   "settingsUpdatesChannelPick": "Choisis un salon avec l'option `channel`. Sans elle, j'utilise le salon où Discord publie pour tes modérateurs, et ce serveur n'en a aucun que seul le staff voit.",
-  "settingsUpdatesChannelCleared": "Les nouvelles de Rabble sont désactivées. Elles ne seront plus publiées sur ce serveur.",
+  "settingsUpdatesChannelCleared": "Les nouvelles de Rabble sont désactivées. Elles ne seront plus publiées sur ce serveur. Pour les réactiver, il suffit de choisir un salon avec `/settings updates-channel`.",
   "settingsShowUpdatesChannel": "Salon des nouvelles de Rabble : {channel}",
+  "settingsShowAutomaticUpdates": "Salon des nouvelles de Rabble : {channel}, car Discord y publie pour les modérateurs. `/settings clear` les désactive.",
   "settingsShowNoUpdatesChannel": "Salon des nouvelles de Rabble : non défini",
+  "settingsShowUpdatesOff": "Nouvelles de Rabble : désactivées",
   "banCommandDescription": "Bannir quelqu'un du serveur, définitivement ou pour un temps.",
   "banUserOptionDescription": "La personne à bannir (un membre, ou colle un ID d'utilisateur).",
   "banDurationOptionDescription": "Combien de temps, comme 1d ou 2w. Laisse vide pour un ban définitif.",
@@ -1639,6 +1641,7 @@
   "dashboardThisServer": "ce serveur",
   "dashboardNotSetUp": "Le tableau de bord n'est pas encore configuré pour ce bot.",
   "joinGuide": "**Vous préférez Discord ?** Lancez `/guide` pour découvrir chaque fonction, ou `/settings` pour l'essentiel.",
+  "joinUpdatesOn": "**Une chose est déjà activée :** les nouvelles de Rabble arrivent là où Discord publie pour les modérateurs, au plus une fois par jour. Personne n'est mentionné. `/settings clear` les désactive.",
   "joinCountriesOff": "Les rôles de pays (`/country`) sont désactivés. Activez-les depuis la page Permissions du tableau de bord si vous les voulez.",
 
   "serverInfoCommandDescription": "Affiche des infos sur ce serveur",
@@ -2436,7 +2439,7 @@
 
   "testMilestoneDescription": "Publier le prochain palier de membres, avec toi comme membre.",
   "testRaidDescription": "Publier un exemple d'alerte de raid là où vont les alertes de raid.",
-  "testUpdatesDescription": "Publier un exemple de nouvelle de Rabble dans le salon choisi pour elles.",
+  "testUpdatesDescription": "Publier un exemple de nouvelle de Rabble dans le salon où elles arrivent.",
   "testReason_milestonesOff": "Les paliers de membres sont désactivés. Active-les d'abord avec `/welcome milestones`.",
 
   "colorCommandDescription": "Choisis une couleur pour ton pseudo ou gère les rôles de couleur du serveur.",
@@ -3279,7 +3282,9 @@
   "newsOpen": "En savoir plus",
   "updatesAuthor": "Nouvelles de Rabble",
   "updatesFooter": "Publié ici parce que ce serveur a choisi ce salon pour les nouvelles de Rabble. /settings clear les désactive.",
-  "updatesManage": "Changer ou désactiver",
+  "updatesFooterAutomatic": "Publié ici parce que ce serveur n'a pas choisi de salon pour les nouvelles de Rabble et que Discord publie dans celui-ci pour ses modérateurs. Pour les désactiver : le bouton ci-dessous ou /settings clear.",
+  "updatesManage": "Changer de salon",
+  "updatesTurnOff": "Désactiver",
   "updatesSampleTitle": "Voici à quoi ressemble une nouvelle de Rabble",
   "updatesSampleBody": "Les nouveautés et les changements importants sont publiés ici, au plus une fois par jour. Personne n'est mentionné."
 }

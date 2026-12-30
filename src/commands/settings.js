@@ -7,8 +7,8 @@
 //   /settings logs-channel channel:#bot-logs     log everything members do with the bot in #bot-logs
 //   /settings mod-log-channel channel:#mod-log   post moderation cases in #mod-log (otherwise the logs channel)
 //   /settings server-log-channel channel:#server-log   log edits, deletions, joins, leaves and role changes
-//   /settings updates-channel channel:#staff     post news about Rabble there (nothing is posted until a channel is picked);
-//                                                without a channel, where Discord posts for the moderators (news/updatesSuggestion.js)
+//   /settings updates-channel channel:#staff     post news about Rabble there; without a channel, where Discord posts for
+//                                                the moderators, which is also where it starts by itself (news/updatesSuggestion.js)
 //   /settings mod-role role:@Mods                adds a mod role (moderation commands), or removes it if it already is one; up to 5
 //   /settings automod …                          set up automod (see automodSettings.js)
 //   /settings clear setting:<any setting>
@@ -25,8 +25,9 @@ import { result, Status } from "../logs/actionLog.js";
 import { LOG_EVENTS, LOG_OPTIONS, logOptionsOf } from "../logs/logEvents.js";
 import { logEventName, logOptionName } from "../logs/logEventNames.js";
 import { describeWarnSteps, normalizeWarnThresholds } from "../moderation/warnThresholds.js";
-import { declineUpdatesOffer } from "../news/updatesServers.js";
-import { suggestedUpdatesChannel } from "../news/updatesSuggestion.js";
+import { createUpdatesButtons } from "../news/updatesButtons.js";
+import { turnUpdatesOff, updatesUndecided } from "../news/updatesChoice.js";
+import { suggestedUpdatesChannel, updatesTarget } from "../news/updatesSuggestion.js";
 import { Setting } from "../settings/guildSettings.js";
 import { addAutomodGroup, AUTOMOD_GROUP, automodLimitSuggestions, runAutomodSubcommand } from "./automodSettings.js";
 
@@ -258,7 +259,10 @@ export function createSettingsCommand({ guildSettings, forcedLanguage, dashboard
         if (!channel) {
           return reply(Status.REFUSED, "settingsUpdatesChannelPick");
         }
-        return setChannel(Setting.UPDATES_CHANNEL, "settingsUpdatesChannelSet", POST_EMBEDS, "rolePanelCannotPost", channel);
+        const outcome = await setChannel(Setting.UPDATES_CHANNEL, "settingsUpdatesChannelSet", POST_EMBEDS, "rolePanelCannotPost", channel);
+        // Picking a channel turns updates on again where they were turned off.
+        await guildSettings.clear(guildId, Setting.UPDATES);
+        return outcome;
       }
       case "mod-role": {
         // Making @everyone a mod role would let anyone ban, kick and time out.
@@ -269,9 +273,10 @@ export function createSettingsCommand({ guildSettings, forcedLanguage, dashboard
         if (!choice) {
           return reply(Status.FAILED, "unexpected");
         }
-        await guildSettings.clear(guildId, choice.value);
         if (choice.value === Setting.UPDATES_CHANNEL) {
-          await declineUpdatesOffer(guildSettings, guildId);
+          await turnUpdatesOff(guildSettings, guildId);
+        } else {
+          await guildSettings.clear(guildId, choice.value);
         }
         return reply(Status.SUCCESS, choice.clearedKey);
       }
@@ -281,7 +286,7 @@ export function createSettingsCommand({ guildSettings, forcedLanguage, dashboard
         const logsChannelId = guildSettings.get(guildId, Setting.LOGS_CHANNEL);
         const modLogChannelId = guildSettings.get(guildId, Setting.MOD_LOG_CHANNEL);
         const serverLogChannelId = guildSettings.get(guildId, Setting.SERVER_LOG_CHANNEL);
-        const updatesChannelId = guildSettings.get(guildId, Setting.UPDATES_CHANNEL);
+        const updates = updatesTarget(interaction.guild, guildSettings);
         const modRoles = teamRoleList(guildSettings.get(guildId, Setting.MOD_ROLES));
         const offEvents = LOG_EVENTS.filter((event) => guildSettings.getList(guildId, Setting.DISABLED_LOG_EVENTS).includes(event));
         const ignored = guildSettings.getList(guildId, Setting.LOG_IGNORED_CHANNELS);
@@ -298,7 +303,9 @@ export function createSettingsCommand({ guildSettings, forcedLanguage, dashboard
           serverLogChannelId
             ? text("settingsShowServerLogChannel", { channel: `<#${serverLogChannelId}>` })
             : text("settingsShowNoServerLogChannel"),
-          updatesChannelId ? text("settingsShowUpdatesChannel", { channel: `<#${updatesChannelId}>` }) : text("settingsShowNoUpdatesChannel"),
+          updates
+            ? text(updates.automatic ? "settingsShowAutomaticUpdates" : "settingsShowUpdatesChannel", { channel: `<#${updates.channelId}>` })
+            : text(updatesUndecided(guildSettings, guildId) ? "settingsShowNoUpdatesChannel" : "settingsShowUpdatesOff"),
           modRoles.length > 0 ? text("settingsShowModRole", { role: mentions(modRoles) }) : text("settingsShowNoModRole"),
           offEvents.length > 0
             ? text("settingsShowLogEvents", { events: offEvents.map((event) => logEventName(event, language)).join(", ") })
@@ -332,5 +339,12 @@ export function createSettingsCommand({ guildSettings, forcedLanguage, dashboard
     await interaction.respond(automodLimitSuggestions(interaction.options.getFocused(), language).slice(0, MAX_SUGGESTIONS));
   }
 
-  return { name: COMMAND_NAME, data: buildSettingsCommandData(), execute, autocomplete };
+  return {
+    name: COMMAND_NAME,
+    data: buildSettingsCommandData(),
+    execute,
+    autocomplete,
+    // The button under a Rabble update that turns them off.
+    components: createUpdatesButtons({ guildSettings, forcedLanguage }).components,
+  };
 }

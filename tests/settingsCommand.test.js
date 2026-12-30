@@ -22,7 +22,7 @@ function fakeInteraction(
     commandName: "settings",
     locale: "en-US",
     guildId: GUILD_ID,
-    guild: { members: { me: botMember } },
+    guild: { id: GUILD_ID, members: { me: botMember } },
     inCachedGuild: () => true,
     memberPermissions: { has: (permission) => permission === PermissionFlagsBits.ManageGuild },
     options: {
@@ -289,6 +289,24 @@ describe("/settings", () => {
       expect(guildSettings.get(GUILD_ID, Setting.UPDATES_CHANNEL)).toBe(CHANNEL_ID);
       expect(interaction.reply).toHaveBeenCalledWith(privateReply(`Rabble updates channel: <#${CHANNEL_ID}>`));
     });
+
+    it("turns updates on again where they were off", async () => {
+      await guildSettings.set(GUILD_ID, Setting.UPDATES, false);
+      await command.execute(withoutChannel());
+      expect(guildSettings.all(GUILD_ID)).toEqual({ [Setting.UPDATES_CHANNEL]: NOTICES_ID });
+    });
+
+    it("shows where updates go in a server that hasn't chosen, and when they're off", async () => {
+      const show = async (interaction) => {
+        interaction.options.getSubcommand = () => "show";
+        await command.execute(interaction);
+        return interaction.reply.mock.calls[0][0].content.split("\n").find((line) => line.startsWith("Rabble updates"));
+      };
+      expect(await show(withoutChannel())).toBe(translate("en", "settingsShowAutomaticUpdates", { channel: `<#${NOTICES_ID}>` }));
+      expect(await show(withoutChannel({ canPost: false }))).toBe("Rabble updates channel: not set");
+      await command.execute(fakeInteraction("clear", { setting: Setting.UPDATES_CHANNEL }));
+      expect(await show(withoutChannel())).toBe("Rabble updates: off");
+    });
   });
 
   it.each([
@@ -318,13 +336,11 @@ describe("/settings", () => {
     expect(interaction.reply).toHaveBeenCalledWith(privateReply(done(translate("en", messageKey))));
   });
 
-  it("doesn't have the dashboard offer Rabble updates again after they were turned off", async () => {
-    await guildSettings.set(GUILD_ID, Setting.SETUP_SKIPPED, ["welcome"]);
-    await guildSettings.set(GUILD_ID, Setting.UPDATES_CHANNEL, CHANNEL_ID);
+  it("remembers that Rabble updates were turned off, also where no channel was picked", async () => {
     await command.execute(fakeInteraction("clear", { setting: Setting.LOGS_CHANNEL }));
-    expect(guildSettings.get(GUILD_ID, Setting.SETUP_SKIPPED)).toEqual(["welcome"]);
+    expect(guildSettings.get(GUILD_ID, Setting.UPDATES)).toBeUndefined();
     await command.execute(fakeInteraction("clear", { setting: Setting.UPDATES_CHANNEL }));
-    expect(guildSettings.get(GUILD_ID, Setting.SETUP_SKIPPED)).toEqual(["welcome", "updates"]);
+    expect(guildSettings.get(GUILD_ID, Setting.UPDATES)).toBe(false);
   });
 
   it("shows the current settings", async () => {

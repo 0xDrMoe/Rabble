@@ -7,7 +7,9 @@
 // 2. The bot posts a short "how to set me up" message in the server's system
 //    channel, or the first channel it can talk in: a setup checklist with
 //    clickable commands, any invite permissions its role is missing, and
-//    buttons to the dashboard and the guide.
+//    buttons to the dashboard and the guide. Everything starts off, apart from
+//    Rabble updates where Rabble can already post for the moderators
+//    (news/updatesSuggestion.js): the message says so, and how to stop them.
 //
 // Discord also sends a "guild create" event when a server comes back after an
 // outage, so the message only goes out if the bot joined in the last few
@@ -18,6 +20,7 @@ import { ButtonBuilder, ButtonStyle, ChannelType, PermissionFlagsBits, Permissio
 import { linkCommands } from "../commands/commandMentions.js";
 import { dashboardButtonRow } from "../commands/dashboard.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
+import { automaticUpdatesChannel } from "../news/updatesSuggestion.js";
 import { Setting } from "../settings/guildSettings.js";
 import { INVITE_PERMISSIONS } from "./invite.js";
 
@@ -61,7 +64,7 @@ export function missingInvitePermissions(me) {
   return new PermissionsBitField(BigInt(INVITE_PERMISSIONS)).toArray().filter((name) => !me.permissions.has(PermissionFlagsBits[name])).map(permissionName);
 }
 
-export function introEmbed({ language, dashboardUrl, countriesOff, missing = [] }) {
+export function introEmbed({ language, dashboardUrl, countriesOff, updatesOn = false, missing = [] }) {
   const lines = [translate(language, "joinIntro")];
   if (dashboardUrl) {
     lines.push(translate(language, "joinDashboard", { url: dashboardUrl }));
@@ -70,6 +73,9 @@ export function introEmbed({ language, dashboardUrl, countriesOff, missing = [] 
     [`**${translate(language, "joinChecklist")}**`, ...SETUP_STEPS.map((key, index) => `${index + 1}. ${linkCommands(translate(language, key))}`)].join("\n"),
   );
   lines.push(linkCommands(translate(language, "joinGuide")));
+  if (updatesOn) {
+    lines.push(linkCommands(translate(language, "joinUpdatesOn")));
+  }
   if (missing.length > 0) {
     lines.push(translate(language, "joinMissingPermissions", { permissions: missing.join(", ") }));
   }
@@ -119,8 +125,9 @@ export function createGuildJoinHandler({ guildSettings, logger, dashboardUrl, fo
     const language = pickLanguage(guild.preferredLocale, forcedLanguage);
     const base = dashboardUrl ? `${dashboardUrl}/g/${guild.id}` : undefined;
     const missing = missingInvitePermissions(guild.members.me);
+    const updatesOn = Boolean(automaticUpdatesChannel(guild, guildSettings));
     await channel.send({
-      embeds: [introEmbed({ language, dashboardUrl: base, countriesOff, missing })],
+      embeds: [introEmbed({ language, dashboardUrl: base, countriesOff, updatesOn, missing })],
       components: joinButtons(language, dashboardUrl, guild.id),
       allowedMentions: { parse: [] },
     });

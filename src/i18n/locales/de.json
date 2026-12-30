@@ -134,9 +134,11 @@
   "settingsUpdatesChannelName": "Kanal für Rabble-News",
   "settingsUpdatesChannelSet": "Rabble-News werden jetzt in {channel} gepostet: neue Funktionen und wichtige Änderungen, höchstens ein Beitrag am Tag. Niemand wird gepingt. Ausschalten kannst du sie jederzeit mit `/settings clear`.",
   "settingsUpdatesChannelPick": "Wähle mit der Option `channel` einen Kanal. Ohne sie nehme ich den Kanal, in dem Discord für deine Moderatoren postet, und dieser Server hat keinen, den nur das Team sieht.",
-  "settingsUpdatesChannelCleared": "Rabble-News sind aus. Sie werden auf diesem Server nicht mehr gepostet.",
+  "settingsUpdatesChannelCleared": "Rabble-News sind aus. Sie werden auf diesem Server nicht mehr gepostet. Um sie wieder einzuschalten, wähle mit `/settings updates-channel` einen Kanal.",
   "settingsShowUpdatesChannel": "Kanal für Rabble-News: {channel}",
+  "settingsShowAutomaticUpdates": "Kanal für Rabble-News: {channel}, weil Discord dort für deine Moderatoren postet. `/settings clear` schaltet sie aus.",
   "settingsShowNoUpdatesChannel": "Kanal für Rabble-News: nicht festgelegt",
+  "settingsShowUpdatesOff": "Rabble-News: aus",
   "banCommandDescription": "Jemanden vom Server bannen, dauerhaft oder für eine Weile.",
   "banUserOptionDescription": "Die Person, die gebannt wird (ein Mitglied oder eine eingefügte Nutzer-ID).",
   "banDurationOptionDescription": "Wie lange, z. B. 1d oder 2w. Leer lassen für einen dauerhaften Bann.",
@@ -1639,6 +1641,7 @@
   "dashboardThisServer": "diesen Server",
   "dashboardNotSetUp": "Das Dashboard ist für diesen Bot noch nicht eingerichtet.",
   "joinGuide": "**Lieber in Discord?** Mit `/guide` bekommst du eine Tour durch alle Funktionen, mit `/settings` die Grundlagen.",
+  "joinUpdatesOn": "**Eines ist schon an:** Rabble-News kommen dorthin, wo Discord für deine Moderatoren postet, höchstens einmal am Tag. Niemand wird gepingt. `/settings clear` schaltet sie aus.",
   "joinCountriesOff": "Länderrollen (`/country`) sind aus. Du kannst sie auf der Berechtigungen-Seite im Dashboard einschalten.",
 
   "serverInfoCommandDescription": "Zeigt Infos über diesen Server",
@@ -2436,7 +2439,7 @@
 
   "testMilestoneDescription": "Den nächsten Mitglieder-Meilenstein posten, mit dir als Mitglied.",
   "testRaidDescription": "Eine Beispiel-Raid-Warnung dort posten, wo Raid-Warnungen landen.",
-  "testUpdatesDescription": "Einen Beispielbeitrag der Rabble-News in dem Kanal posten, den du dafür gewählt hast.",
+  "testUpdatesDescription": "Einen Beispielbeitrag der Rabble-News in dem Kanal posten, in den sie kommen.",
   "testReason_milestonesOff": "Mitglieder-Meilensteine sind aus. Schalte sie zuerst mit `/welcome milestones` ein.",
 
   "colorCommandDescription": "Wähle eine Farbe für deinen Namen oder verwalte die Farbrollen des Servers.",
@@ -3279,7 +3282,9 @@
   "newsOpen": "Mehr lesen",
   "updatesAuthor": "Rabble-News",
   "updatesFooter": "Hier gepostet, weil dieser Server diesen Kanal für Rabble-News gewählt hat. /settings clear schaltet sie aus.",
-  "updatesManage": "Ändern oder ausschalten",
+  "updatesFooterAutomatic": "Hier gepostet, weil dieser Server keinen Kanal für Rabble-News gewählt hat und Discord in diesem für seine Moderatoren postet. Ausschalten kannst du sie unten oder mit /settings clear.",
+  "updatesManage": "Kanal ändern",
+  "updatesTurnOff": "Ausschalten",
   "updatesSampleTitle": "So sehen Rabble-News aus",
   "updatesSampleBody": "Hier werden neue Funktionen und wichtige Änderungen gepostet, höchstens einmal am Tag. Niemand wird gepingt."
 }

@@ -430,14 +430,14 @@ function raidTest({ guildSettings, guild, member, now }) {
 
 // --- Rabble updates ---------------------------------------------------------------
 
-// A sample update, in the staff channel picked for them (news/channelNews.js).
-function updatesTest({ guildSettings, guild, language, dashboardUrl }) {
-  const channelId = guildSettings.get(guild.id, Setting.UPDATES_CHANNEL);
-  if (!channelId) {
+// A sample update, in the staff channel they go to (news/channelNews.js).
+function updatesTest({ updates, guild, language, dashboardUrl }) {
+  if (!updates) {
     throw new TestUnavailable(TestReason.NO_CHANNEL);
   }
+  const { channelId, automatic } = updates;
   const post = { title: translate(language, "updatesSampleTitle"), body: translate(language, "updatesSampleBody"), link: null };
-  const { embeds, components } = channelNewsMessage(post, { language, dashboardUrl, guildId: guild.id });
+  const { embeds, components } = channelNewsMessage(post, { language, dashboardUrl, guildId: guild.id, automatic });
   return [{ channelId, payload: { embeds: embeds.map((embed) => embed.toJSON()), components: components.map((row) => row.toJSON()) } }];
 }
 
@@ -471,6 +471,7 @@ const BUILDERS = {
 //   forcedLanguage  BOT_LANGUAGE, for the welcome defaults
 //   dashboardUrl    for the update's button to the dashboard
 //   hereChannelId   where /test was used (level-ups announced "here")
+//   updates         where Rabble updates go, { channelId, automatic } or null (news/updatesSuggestion.js)
 //   feed            the feed to test (FeedStore row)
 //   scheduled       the scheduled message to test
 export function buildTestMessages(kind, { now = Date.now, ...context }) {

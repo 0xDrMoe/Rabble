@@ -1,12 +1,13 @@
-// Posts Rabble news (newsStore.js) in the staff channel each server picked for
-// it (Setting.UPDATES_CHANNEL): in Quick setup, from the dashboard's Overview
-// or Logging page, or with /settings updates-channel. The Logging page and
-// /settings clear turn it off.
+// Posts Rabble news (newsStore.js) in a staff channel of each server: the one
+// it picked (Setting.UPDATES_CHANNEL), or until it chooses, the one where
+// Discord posts for its moderators, if Rabble can post there anyway
+// (updatesSuggestion.js). No other channel is used instead, and nobody there is
+// messaged. Posts ping nobody.
 //
-// A server that hasn't picked a channel gets nothing: no other channel is used
-// instead, and nobody there is messaged. The choice is read again right before
-// posting, so a channel changed or turned off a moment ago counts. Posts ping
-// nobody.
+// A server picks a channel in Quick setup, on the dashboard's Overview or
+// Logging page, or with /settings updates-channel. The button under every post
+// (updatesButtons.js), those pages and /settings clear turn updates off. The
+// choice is read again right before posting, so one made a moment ago counts.
 //
 // Every bot process runs this for the servers it looks after
 // (guilds/guildScope.js), so a server with its own custom bot gets the post
@@ -18,10 +19,10 @@ import { servesGuild } from "../guilds/guildScope.js";
 import { pickLanguage } from "../i18n/i18n.js";
 import { reportIfMissing } from "../permissions/botAccess.js";
 import { POST } from "../permissions/featureNeeds.js";
-import { Setting } from "../settings/guildSettings.js";
 import { canPost } from "../utils/rateLimits.js";
 import { channelNewsMessage } from "./newsMessages.js";
 import { NEWS_CHECK_EVERY_MS } from "./newsSender.js";
+import { updatesTarget } from "./updatesSuggestion.js";
 
 // Between two servers, so a post to many of them doesn't arrive at Discord all at once.
 export const CHANNEL_PACE_MS = 250;
@@ -41,13 +42,15 @@ export function createChannelNews({
   let running = false;
 
   // True when the post is in the server's channel, false when it couldn't be
-  // posted, null when the server turned it off since the post was written.
+  // posted, null when it has nowhere to go any more: updates were turned off
+  // since the post was written, or the moderators' channel closed to Rabble or
+  // opened to members.
   async function postIn(guild, post) {
-    const channelId = guildSettings.get(guild.id, Setting.UPDATES_CHANNEL);
-    if (!channelId) {
+    const target = updatesTarget(guild, guildSettings);
+    if (!target) {
       return null;
     }
-    const channel = guild.channels.cache.get(channelId);
+    const channel = guild.channels.cache.get(target.channelId);
     if (!channel?.isTextBased?.()) {
       return false;
     }
@@ -57,7 +60,7 @@ export function createChannelNews({
     }
     try {
       const language = pickLanguage(guild.preferredLocale, forcedLanguage);
-      await channel.send(channelNewsMessage(post, { language, dashboardUrl, guildId: guild.id }));
+      await channel.send(channelNewsMessage(post, { language, dashboardUrl, guildId: guild.id, automatic: target.automatic }));
       return true;
     } catch (error) {
       logger.warn("Couldn't post the news in a staff channel", { postId: post.id, guildId: guild.id, error });

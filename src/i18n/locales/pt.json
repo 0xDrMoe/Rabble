@@ -134,9 +134,11 @@
   "settingsUpdatesChannelName": "Canal de novidades do Rabble",
   "settingsUpdatesChannelSet": "As novidades do Rabble agora serão publicadas em {channel}: novos recursos e mudanças importantes, no máximo uma publicação por dia. Ninguém é mencionado. Desative quando quiser com `/settings clear`.",
   "settingsUpdatesChannelPick": "Escolha um canal com a opção `channel`. Sem ela, uso o canal onde o Discord publica para os seus moderadores, e este servidor não tem nenhum que só a equipe veja.",
-  "settingsUpdatesChannelCleared": "As novidades do Rabble estão desativadas. Elas não serão mais publicadas neste servidor.",
+  "settingsUpdatesChannelCleared": "As novidades do Rabble estão desativadas. Elas não serão mais publicadas neste servidor. Para ativá-las de novo, escolha um canal com `/settings updates-channel`.",
   "settingsShowUpdatesChannel": "Canal de novidades do Rabble: {channel}",
+  "settingsShowAutomaticUpdates": "Canal de novidades do Rabble: {channel}, porque o Discord publica lá para os seus moderadores. `/settings clear` as desativa.",
   "settingsShowNoUpdatesChannel": "Canal de novidades do Rabble: não definido",
+  "settingsShowUpdatesOff": "Novidades do Rabble: desativadas",
   "banCommandDescription": "Bane alguém do servidor, para sempre ou por um tempo.",
   "banUserOptionDescription": "A pessoa a banir (um membro, ou cole um ID de usuário).",
   "banDurationOptionDescription": "Por quanto tempo, como 1d ou 2w. Deixe vazio para banir para sempre.",
@@ -1639,6 +1641,7 @@
   "dashboardThisServer": "este servidor",
   "dashboardNotSetUp": "O painel ainda não está configurado para este bot.",
   "joinGuide": "**Prefere o Discord?** Use `/guide` para conhecer cada recurso, ou `/settings` para o básico.",
+  "joinUpdatesOn": "**Uma coisa já está ligada:** as novidades do Rabble saem onde o Discord publica para os seus moderadores, no máximo uma vez por dia. Ninguém é mencionado. `/settings clear` as desativa.",
   "joinCountriesOff": "Os cargos de país (`/country`) estão desligados. Ative-os na página Permissões do painel se quiser.",
 
   "serverInfoCommandDescription": "Mostra informações sobre este servidor",
@@ -2436,7 +2439,7 @@
 
   "testMilestoneDescription": "Publicar o próximo marco de membros, com você como membro.",
   "testRaidDescription": "Publicar um alerta de raid de exemplo onde vão os alertas de raid.",
-  "testUpdatesDescription": "Publicar uma novidade de exemplo do Rabble no canal escolhido para elas.",
+  "testUpdatesDescription": "Publicar uma novidade de exemplo do Rabble no canal em que elas saem.",
   "testReason_milestonesOff": "Os marcos de membros estão desligados. Ligue primeiro com `/welcome milestones`.",
 
   "colorCommandDescription": "Escolha uma cor para o seu nome ou gerencie os cargos de cor do servidor.",
@@ -3279,7 +3282,9 @@
   "newsOpen": "Ler mais",
   "updatesAuthor": "Novidades do Rabble",
   "updatesFooter": "Publicado aqui porque este servidor escolheu este canal para as novidades do Rabble. /settings clear as desativa.",
-  "updatesManage": "Mudar ou desativar",
+  "updatesFooterAutomatic": "Publicado aqui porque este servidor não escolheu um canal para as novidades do Rabble e o Discord publica neste para os moderadores. Desative abaixo ou com /settings clear.",
+  "updatesManage": "Mudar de canal",
+  "updatesTurnOff": "Desativar",
   "updatesSampleTitle": "É assim que uma novidade do Rabble aparece",
   "updatesSampleBody": "Novos recursos e mudanças importantes são publicados aqui, no máximo uma vez por dia. Ninguém é mencionado."
 }

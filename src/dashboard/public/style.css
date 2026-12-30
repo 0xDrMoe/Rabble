@@ -16333,6 +16333,11 @@ dialog.quick-setup {
   cursor: pointer;
 }
 
+/* A choice that belongs to the one above it. */
+.dev-news-where.nested {
+  margin-inline-start: 28px;
+}
+
 .dev-news-where input {
   flex: none;
   width: 18px;

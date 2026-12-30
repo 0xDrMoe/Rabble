@@ -10,7 +10,7 @@
 //   /test starboard       a starboard post of a made-up message by you
 //   /test logs            one entry in every log channel, listing what goes there
 //   /test raid            a sample raid alert, where raid alerts go
-//   /test updates         a sample Rabble update, in the staff channel picked for them
+//   /test updates         a sample Rabble update, in the staff channel they go to
 //   /test automod text:   which automod rules a message would break (nothing is posted)
 //
 // Every test message starts with a "Test sent by @you" line and pings the same
@@ -32,6 +32,7 @@ import {
   TestKind,
   TestUnavailable,
 } from "../testing/testMessages.js";
+import { updatesTarget } from "../news/updatesSuggestion.js";
 import { sendDm } from "../utils/dms.js";
 import { welcomeCardAttachment, welcomeCardBytes } from "../community/welcomeCard.js";
 import { canPost } from "../utils/rateLimits.js";
@@ -145,6 +146,7 @@ export function createTestCommand({ guildSettings, forcedLanguage, dashboardUrl,
         forcedLanguage,
         dashboardUrl,
         hereChannelId: interaction.channelId,
+        updates: updatesTarget(guild, guildSettings),
         now,
       });
     } catch (error) {

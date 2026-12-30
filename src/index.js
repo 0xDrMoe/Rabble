@@ -41,6 +41,8 @@ import { createInstallNudge } from "./guilds/installNudge.js";
 import { AccountPrefStore } from "./members/accountPrefs.js";
 import { createMessageOptOut } from "./members/messageOptOut.js";
 import { createChannelNews } from "./news/channelNews.js";
+import { turnUpdatesOff } from "./news/updatesChoice.js";
+import { automaticGuildIds, UPDATES_REPORT } from "./news/updatesServers.js";
 import { createNewsSender } from "./news/newsSender.js";
 import { NewsStore } from "./news/newsStore.js";
 import { createAntiNuke } from "./raid/antiNuke.js";
@@ -267,7 +269,7 @@ async function start() {
     registerSecret(token);
     // Selling Pro and the support server's roles are Rabble's own jobs.
     config = { ...config, token, proSkuId: undefined, supporterRole: null };
-    useGuildScope((guildId) => guildId === CUSTOM_GUILD_ID);
+    useGuildScope((guildId) => guildId === CUSTOM_GUILD_ID, { custom: true });
   } else {
     const readLive = () => {
       try {
@@ -354,8 +356,12 @@ async function start() {
   };
   // Its health report, its heartbeat and the incident of an outage, in that order (stats/heartbeat.js).
   const pulse = createHeartbeat({ botStats, botHealth, incidents, problems, startedAt: Date.now(), safely: countSafely });
-  const syncGuildList = (readyClient) =>
-    countSafely("server list", () => botHealth.syncGuilds([...readyClient.guilds.cache.values()].map(guildRow)));
+  const syncGuildList = (readyClient) => {
+    const guilds = [...readyClient.guilds.cache.values()];
+    countSafely("server list", () => botHealth.syncGuilds(guilds.map(guildRow)));
+    // The servers where Rabble updates started by themselves, for the news page's count.
+    countSafely("servers with automatic updates", () => botHealth.writeHealth({ guildIds: automaticGuildIds(guilds, guildSettings) }, Date.now(), UPDATES_REPORT));
+  };
   let guildListSync;
   // The Discord ping goes with it, for the landing page (`client` is set by connect() below).
   const reportCustom = () =>
@@ -697,6 +703,7 @@ async function start() {
 
   // If the /country channel is deleted, allow any channel again instead of
   // leaving the command unusable. If a log channel is deleted, stop posting there.
+  // [setting, what the log says, how to forget it when clearing isn't enough]
   const CHANNEL_SETTINGS = [
     [Setting.COUNTRY_CHANNEL, "The /country channel was deleted; /country now works in any channel"],
     [Setting.LOGS_CHANNEL, "The logs channel was deleted; set a new one with /settings logs-channel"],
@@ -707,7 +714,12 @@ async function start() {
     [Setting.LEAVE_CHANNEL, "The leave channel was deleted; set a new one with /welcome leave-channel"],
     [Setting.WEEKLY_BOARD_CHANNEL, "The weekly leaderboard channel was deleted; pick a new one on the dashboard's Leveling page"],
     [Setting.WEEKLY_REPORT_CHANNEL, "The weekly report channel was deleted; pick a new one on the dashboard's Logging page"],
-    [Setting.UPDATES_CHANNEL, "The Rabble updates channel was deleted; updates stop until a new one is set with /settings updates-channel"],
+    // Off, so they don't move to another channel by themselves.
+    [
+      Setting.UPDATES_CHANNEL,
+      "The Rabble updates channel was deleted; updates stop until a new one is set with /settings updates-channel",
+      (guildId) => turnUpdatesOff(guildSettings, guildId),
+    ],
   ];
 
   // Runs an event handler, logging instead of crashing if it fails.
@@ -837,7 +849,7 @@ async function start() {
       weeklyReport?.stop();
       weeklyReport = createWeeklyReport({ client: readyClient, guildSettings, store: weeklyReports, memberEvents, cases: store, tickets, commandUsage, logger, dashboardUrl: config.dashboardUrl, forcedLanguage: config.forcedLanguage });
       weeklyReport.start();
-      // Rabble news in the staff channel each server picked for it (news/channelNews.js).
+      // Rabble news in a staff channel of each server (news/channelNews.js).
       channelNews?.stop();
       channelNews = createChannelNews({ client: readyClient, guildSettings, store: newsStore, logger, dashboardUrl: config.dashboardUrl, forcedLanguage: config.forcedLanguage });
       channelNews.start();
@@ -1237,10 +1249,9 @@ async function start() {
           .then(() => logger.info("The starboard channel was deleted; set a new one with /starboard set", { guildId: channel.guildId }))
           .catch((error) => logger.error("Couldn't turn off the starboard after its channel was deleted", { error }));
       }
-      for (const [setting, message] of CHANNEL_SETTINGS) {
+      for (const [setting, message, forget = (guildId) => guildSettings.clear(guildId, setting)] of CHANNEL_SETTINGS) {
         if (channel.guildId && guildSettings.get(channel.guildId, setting) === channel.id) {
-          guildSettings
-            .clear(channel.guildId, setting)
+          forget(channel.guildId)
             .then(() => logger.info(message, { guildId: channel.guildId }))
             .catch((error) => logger.error("Couldn't clear a deleted channel from the settings", { setting, error }));
         }

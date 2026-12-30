@@ -134,9 +134,11 @@
   "settingsUpdatesChannelName": "قناة أخبار Rabble",
   "settingsUpdatesChannelSet": "ستُنشر أخبار Rabble الآن في {channel}: ميزات جديدة وتغييرات مهمة، منشور واحد في اليوم على الأكثر، دون الإشارة إلى أحد. أوقفها في أي وقت بالأمر `/settings clear`.",
   "settingsUpdatesChannelPick": "اختر قناة عبر الخيار `channel`. بدونه أستخدم القناة التي ينشر فيها Discord لمشرفيك، وليس في هذا الخادم قناة كهذه لا يراها إلا الطاقم.",
-  "settingsUpdatesChannelCleared": "أُوقفت أخبار Rabble. لن تُنشر في هذا الخادم بعد الآن.",
+  "settingsUpdatesChannelCleared": "أُوقفت أخبار Rabble. لن تُنشر في هذا الخادم بعد الآن. لتفعيلها مجددًا اختر قناة بالأمر `/settings updates-channel`.",
   "settingsShowUpdatesChannel": "قناة أخبار Rabble: {channel}",
+  "settingsShowAutomaticUpdates": "قناة أخبار Rabble: {channel}، لأن Discord ينشر فيها لمشرفيك. الأمر `/settings clear` يوقفها.",
   "settingsShowNoUpdatesChannel": "قناة أخبار Rabble: غير محددة",
+  "settingsShowUpdatesOff": "أخبار Rabble: متوقفة",
   "banCommandDescription": "احظر شخصًا من الخادم، نهائيًا أو لفترة.",
   "banUserOptionDescription": "الشخص المراد حظره (عضو، أو الصق معرّف المستخدم).",
   "banDurationOptionDescription": "المدة، مثل 1d أو 2w. اتركها فارغة للحظر النهائي.",
@@ -1639,6 +1641,7 @@
   "dashboardThisServer": "هذا الخادم",
   "dashboardNotSetUp": "لوحة التحكم غير مُعدّة لهذا البوت بعد.",
   "joinGuide": "**تفضّل Discord؟** استخدم `/guide` لجولة في كل الميزات، أو `/settings` للأساسيات.",
+  "joinUpdatesOn": "**شيء واحد يعمل من البداية:** تُنشر أخبار Rabble حيث ينشر Discord لمشرفيك، مرة واحدة في اليوم على الأكثر، دون الإشارة إلى أحد. الأمر `/settings clear` يوقفها.",
   "joinCountriesOff": "أدوار الدول (`/country`) متوقفة. فعّلها من صفحة الصلاحيات في لوحة التحكم إن أردتها.",
 
   "serverInfoCommandDescription": "اعرض معلومات عن هذا الخادم",
@@ -2436,7 +2439,7 @@
 
   "testMilestoneDescription": "انشر الاحتفال التالي بعدد الأعضاء، وأنت العضو.",
   "testRaidDescription": "نشر تنبيه غارة تجريبي حيث تذهب تنبيهات الغارات.",
-  "testUpdatesDescription": "نشر خبر تجريبي من Rabble في القناة التي اخترتها للأخبار.",
+  "testUpdatesDescription": "نشر خبر تجريبي من Rabble في القناة التي تُنشر فيها الأخبار.",
   "testReason_milestonesOff": "الاحتفال بأعداد الأعضاء متوقف. شغّله أولًا بـ `/welcome milestones`.",
 
   "colorCommandDescription": "اختر لونًا لاسمك أو أدر رتب الألوان في الخادم.",
@@ -3279,7 +3282,9 @@
   "newsOpen": "اقرأ المزيد",
   "updatesAuthor": "أخبار Rabble",
   "updatesFooter": "نُشر هنا لأن هذا الخادم اختار هذه القناة لأخبار Rabble. الأمر /settings clear يوقفها.",
-  "updatesManage": "تغيير أو إيقاف",
+  "updatesFooterAutomatic": "نُشر هنا لأن هذا الخادم لم يختر قناة لأخبار Rabble، وDiscord ينشر في هذه القناة لمشرفيه. أوقفها من الزر أدناه أو بالأمر /settings clear.",
+  "updatesManage": "تغيير القناة",
+  "updatesTurnOff": "إيقاف",
   "updatesSampleTitle": "هكذا يبدو خبر من Rabble",
   "updatesSampleBody": "تُنشر هنا الميزات الجديدة والتغييرات المهمة، مرة واحدة في اليوم على الأكثر، دون الإشارة إلى أحد."
 }

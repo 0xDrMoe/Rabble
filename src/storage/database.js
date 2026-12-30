@@ -1841,6 +1841,38 @@ const MIGRATIONS = [
       ) WITHOUT ROWID;
     `);
   },
+  // 110: Rabble updates start by themselves in some servers that haven't
+  // chosen (news/updatesChoice.js), so a server that turned them off has that
+  // saved as a setting of its own. Until now it was "updates" among the skipped
+  // setup steps, where it also stayed when the server picked a channel later:
+  // then the channel counts.
+  (db) => {
+    const rows = db.prepare("SELECT guild_id, value FROM guild_settings WHERE key = 'setupSkipped'").all();
+    const picked = db.prepare("SELECT 1 FROM guild_settings WHERE guild_id = ? AND key = 'updatesChannelId'");
+    const turnOff = db.prepare("INSERT OR IGNORE INTO guild_settings (guild_id, key, value) VALUES (?, 'rabbleUpdates', 'false')");
+    const save = db.prepare("UPDATE guild_settings SET value = ? WHERE guild_id = ? AND key = 'setupSkipped'");
+    const clear = db.prepare("DELETE FROM guild_settings WHERE guild_id = ? AND key = 'setupSkipped'");
+    for (const { guild_id: guildId, value } of rows) {
+      let steps;
+      try {
+        steps = JSON.parse(value);
+      } catch {
+        continue;
+      }
+      if (!Array.isArray(steps) || !steps.includes("updates")) {
+        continue;
+      }
+      if (!picked.get(guildId)) {
+        turnOff.run(guildId);
+      }
+      const others = steps.filter((step) => step !== "updates");
+      if (others.length > 0) {
+        save.run(JSON.stringify(others), guildId);
+      } else {
+        clear.run(guildId);
+      }
+    }
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
