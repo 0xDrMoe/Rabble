@@ -5855,6 +5855,8 @@ a.tk-row:hover {
   border-radius: var(--radius-sm);
   overflow-x: auto;
   scrollbar-width: none;
+  /* Its steps go by the bar's own width (see below), not the window's. */
+  container-type: inline-size;
 }
 
 .wizard-steps li {
@@ -5927,6 +5929,55 @@ a.tk-row:hover {
 
 .wizard-position {
   font-size: 0.85rem;
+}
+
+/* Where the names don't fit next to each other, only the open step keeps its
+   name. That goes by the bar's width: beside a preview an editor is narrow on
+   a wide screen too. Bars with more than five steps run out of room sooner. */
+@container (max-width: 600px) {
+  .wizard-steps li {
+    flex: 0 0 auto;
+  }
+
+  .wizard-steps li:has([aria-current="step"]) {
+    flex: 1 1 auto;
+  }
+
+  .wizard-step:not([aria-current="step"]) .wizard-step-label {
+    display: none;
+  }
+}
+
+@container (max-width: 860px) {
+  .wizard-steps:has(> li:nth-child(6)) li {
+    flex: 0 0 auto;
+  }
+
+  .wizard-steps:has(> li:nth-child(6)) li:has([aria-current="step"]) {
+    flex: 1 1 auto;
+  }
+
+  .wizard-steps:has(> li:nth-child(6)) .wizard-step:not([aria-current="step"]) .wizard-step-label {
+    display: none;
+  }
+}
+
+/* Narrower still, a long bar is numbers only: the step's name is the heading
+   right under it. */
+@container (max-width: 380px) {
+  .wizard-steps:has(> li:nth-child(6)) li,
+  .wizard-steps:has(> li:nth-child(6)) li:has([aria-current="step"]) {
+    flex: 1 1 0;
+  }
+
+  .wizard-steps:has(> li:nth-child(6)) .wizard-step {
+    justify-content: center;
+    padding-inline: 4px;
+  }
+
+  .wizard-steps:has(> li:nth-child(6)) .wizard-step .wizard-step-label {
+    display: none;
+  }
 }
 
 /* On phones only the open step keeps its name. */

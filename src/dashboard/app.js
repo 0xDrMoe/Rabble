@@ -235,6 +235,7 @@ import { LogRoute, routedChannelId } from "../logs/logRoutes.js";
 import { brandingOf, InvalidBranding, planBrandingChange } from "../branding/branding.js";
 import { defaultEmbedColor } from "../community/welcomeEmbeds.js";
 import { apiPermissionReader } from "../permissions/apiPermissions.js";
+import { topRoleOf } from "../permissions/roleRank.js";
 import { botCommandCatalog } from "../permissions/catalog.js";
 import { isModeratorRole } from "../permissions/moderatorPermissions.js";
 import { normalizeCommandRules } from "../permissions/commandRules.js";
@@ -548,12 +549,12 @@ const sameText = (a, b) =>
 //   store           CaseStore on the same database
 //   logger
 // `feedFetchOptions` replaces fetch and DNS for feeds in tests, `live` the Twitch and Kick APIs.
-export async function buildDashboard({ config, db, discord: rabbleDiscord, guildSettings, store, logger, feedFetchOptions, live: liveApis, aiClient, stripe: stripeClient, customDiscord, checkBotToken, minifyScripts = false, alertDevelopers = null, fetchLevelsFromMee6, templatePauseMs }) {
+export async function buildDashboard({ config, db, discord: rabbleDiscord, guildSettings, store, logger, feedFetchOptions, live: liveApis, aiClient, stripe: stripeClient, customDiscord, checkBotToken, minifyScripts = false, alertDevelopers = null, fetchLevelsFromMee6, templatePauseMs, templateStartWaitMs }) {
   // Servers with their own bot (Pro): the dashboard uses that bot's token for them.
   const customBots = new CustomBotStore(db, { key: config.customBotKey ?? null });
   const discord = routeDiscordByGuild(rabbleDiscord, {
     store: customBots,
-    create: customDiscord ?? ((token) => createDiscordApi({ config: { ...config, token } })),
+    create: customDiscord ?? ((token) => createDiscordApi({ config: { ...config, token }, logger })),
     logger,
   });
   const live = liveApis ?? createLiveApis(config.live);
@@ -3620,14 +3621,13 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       discord.botMember(guildId).catch(() => null),
       discord.member(guildId, session.userId).catch(() => null),
     ]);
-    const highest = (roleIds) => Math.max(0, ...guild.roles.filter((role) => roleIds?.includes(role.id)).map((role) => role.position));
     return {
       guild,
       guildId,
       roles: guild.roles,
       channelIds: new Set(channels.filter((channel) => POSTABLE.has(channel.type)).map((channel) => channel.id)),
-      botTop: highest(botMember?.roles),
-      adminTop: highest(member?.roles),
+      botTop: topRoleOf(guild.roles, botMember?.roles, guildId),
+      adminTop: topRoleOf(guild.roles, member?.roles, guildId),
       isOwner: guild.owner_id === session.userId,
     };
   }
@@ -4780,7 +4780,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
 
   // --- Server templates -------------------------------------------------------
 
-  registerServerTemplateRoutes(app, { db, discord, guildSettings, sentMessages, tickets, voiceTimes, requireGuild, logAction, applySettings, isStill, addTicketPanel, takeDownTicketPanel, addRolePanel, removeRolePanel, logger, pauseMs: templatePauseMs });
+  registerServerTemplateRoutes(app, { db, discord, guildSettings, sentMessages, tickets, voiceTimes, requireGuild, logAction, applySettings, isStill, addTicketPanel, takeDownTicketPanel, addRolePanel, removeRolePanel, logger, pauseMs: templatePauseMs, startWaitMs: templateStartWaitMs });
 
   // --- Backup ---------------------------------------------------------------
 

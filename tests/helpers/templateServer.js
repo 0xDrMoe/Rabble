@@ -9,6 +9,7 @@ import { ChannelType, PermissionFlagsBits } from "discord.js";
 import { vi } from "vitest";
 import { INVITE_PERMISSIONS } from "../../src/guilds/invite.js";
 import { apiPermissionReader } from "../../src/permissions/apiPermissions.js";
+import { outranks } from "../../src/permissions/roleRank.js";
 
 export const BOT = "100000000000000001"; // the bot's ID in helpers/proDashboard.js
 export const BOT_ROLE = "500000000000000001";
@@ -34,7 +35,9 @@ const invalid = (what) => refuse(400, 50035, `Invalid Form Body: ${what}`);
 //                    four channels Discord makes
 //   members          { userId: [roleIds] }, besides the bot
 export function templateServer({ guildId = "900000000000000001", ownerId = "300000000000000001", botPermissions = INVITE_PERMISSIONS, features = [], channels = [], roles = [], members = {}, bare = false } = {}) {
-  let lastId = 600000000000000000n;
+  // Newer than anything a test starts the server with, as on Discord: with
+  // roles sharing a position, the older one is on top.
+  let lastId = 800000000000000000n;
   const newId = () => String((lastId += 1n));
   const category = (name) => ({ id: newId(), name, type: GuildCategory, position: 0, parent_id: null, permission_overwrites: [] });
   const [texts, voices] = [category("Text Channels"), { ...category("Voice Channels"), position: 1 }];
@@ -103,8 +106,8 @@ export function templateServer({ guildId = "900000000000000001", ownerId = "3000
       if (!body.name || body.name.length > 100) {
         throw invalid("name");
       }
-      // New roles go to the bottom, right above @everyone.
-      state.guild.roles.filter((role) => role.position > 0).forEach((role) => (role.position += 1));
+      // New roles go to the bottom, right above @everyone, and nothing moves
+      // for them: they share position 1 with whatever is there, older ones on top.
       const role = { id: newId(), managed: false, position: 1, color: body.colors?.primary_color ?? 0, permissions: EVERYONE_PERMISSIONS, ...body };
       state.guild.roles.push(role);
       return copy(role);
@@ -196,7 +199,7 @@ export function templateServer({ guildId = "900000000000000001", ownerId = "3000
       if (!role) {
         throw unknown("Role");
       }
-      if (!has(botBits(), "ManageRoles") || role.position >= reader().topPosition || role.managed || roleId === guildId) {
+      if (!has(botBits(), "ManageRoles") || !outranks(reader().topRole, role) || role.managed || roleId === guildId) {
         throw noPermission();
       }
       state.guild.roles = state.guild.roles.filter((entry) => entry !== role);

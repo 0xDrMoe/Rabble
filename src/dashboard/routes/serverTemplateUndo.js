@@ -102,24 +102,26 @@ export function registerServerTemplateUndoRoutes(app, { db, discord, guildSettin
       // preview. Only what was ticked goes, so nothing goes that wasn't shown.
       const found = await look(access, template);
       if (!found) {
-        return noAnswer(reply);
+        return () => noAnswer(reply);
       }
       const { plan } = found;
       if (plan.missing.length > 0) {
-        return reply.code(409).send({ error: "missing-permissions", missing: plan.missing, ...apiMessage("templateNeeds") });
+        return () => reply.code(409).send({ error: "missing-permissions", missing: plan.missing, ...apiMessage("templateNeeds") });
       }
       const chosen = selectItems(plan, items);
       const total = chosen.size + emptiedCategories(plan, chosen).length;
       if (total === 0) {
-        return reply.code(409).send({ error: "nothing-to-undo", ...apiMessage("templateUndoNothing") });
+        return () => reply.code(409).send({ error: "nothing-to-undo", ...apiMessage("templateUndoNothing") });
       }
       const late = planItems(plan)
         .filter((item) => items.includes(item.id) && !chosen.has(item.id))
         .map(({ id, name }) => ({ id, name: name ?? null, reason: Failure.IN_USE }));
       // Whether part of it is left on purpose, in use or unticked.
       const partly = chosen.size < planItems(plan).length;
-      const run = runs.start(guildId, { undo: true, template, total, result: { removed: null, partly } }, (started) => undoTemplate(started, { ...found, access, template, chosen, late }));
-      return reply.code(202).send({ run });
+      return () => {
+        const run = runs.start(guildId, { undo: true, template, total, result: { removed: null, partly } }, (started) => undoTemplate(started, { ...found, access, template, chosen, late }));
+        return reply.code(202).send({ run });
+      };
     });
   });
 

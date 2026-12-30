@@ -2422,6 +2422,49 @@ describe("dashboard", () => {
     expect(guildSettings.get(GUILD_ID, Setting.TICKET_CATEGORIES)[0].closeRoleIds).toEqual([HELPER]);
   });
 
+  it("goes by which role is older where a server's roles all share a position", async () => {
+    // Every role made through Discord's API starts at position 1 and stays
+    // there until someone drags it, so a server a bot set up has them all at
+    // 1. Discord then counts the older role, with the smaller ID, as higher.
+    const [OLDEST, BOT_ROLE_ID, MODS, VERIFIED, NEWEST] = [1, 2, 3, 4, 5].map((n) => `71000000000000000${n}`);
+    const role = (id, name, extra = {}) => ({ id, name, color: 0, position: 1, managed: false, permissions: "0", ...extra });
+    discord.guild = vi.fn(async (id) => ({
+      id,
+      name: "Rumbleverse Revival",
+      icon: null,
+      owner_id: "300000000000000099",
+      roles: [{ ...role(id, "@everyone"), position: 0 }, role(OLDEST, "Founder"), role(BOT_ROLE_ID, "Rabble", { managed: true }), role(MODS, "Mods"), role(VERIFIED, "Verified"), role(NEWEST, "Newcomer")],
+    }));
+    discord.botMember = vi.fn(async () => ({ roles: [BOT_ROLE_ID] }));
+    let mine = [MODS];
+    discord.member = vi.fn(async () => ({ roles: mine, nick: null }));
+    let next = 0;
+    discord.postMessage = vi.fn(async () => ({ id: `83100000000000000${next++}` }));
+    const cookies = await login();
+    const ticketPanel = (closeRoleIds) => ({ channelId: LOGS_ID, staffRoleIds: [], openRoleIds: [], look: { title: "Tickets" }, categories: [], closeRoleIds });
+    const rolePanel = (roleId) => ({ channelId: TEXT_ID, title: "Pick", roles: [{ roleId }] });
+    const [ticketsUrl, rolesUrl] = ["ticket-panels", "role-panels"].map((path) => `/api/guilds/${GUILD_ID}/${path}`);
+
+    // Below Rabble's role and below the person's: fine, for both kinds of panel.
+    const made = await write(cookies, "POST", ticketsUrl, ticketPanel([VERIFIED]));
+    expect(made.statusCode).toBe(200);
+    expect((await write(cookies, "POST", rolesUrl, rolePanel(NEWEST))).statusCode).toBe(200);
+    const tickets = (closeRoleIds) => write(cookies, "PUT", `${ticketsUrl}/${made.json().panel.id}`, ticketPanel(closeRoleIds));
+    const roles = (roleId) => write(cookies, "PUT", `${rolesUrl}/1`, rolePanel(roleId));
+    // Older than Rabble's role, so above it.
+    expect((await tickets([OLDEST])).json().message).toContain("above the bot's highest role");
+    expect((await roles(OLDEST)).json().message).toContain("above the bot's highest role");
+    // The person's own highest role, and one above it.
+    mine = [NEWEST];
+    expect((await tickets([NEWEST])).json().message).toContain("above your highest role");
+    expect((await roles(VERIFIED)).json().message).toContain("above your highest role");
+
+    // The server check says the same: only what Rabble can't give is a problem.
+    await guildSettings.set(GUILD_ID, Setting.AUTOROLES, [VERIFIED, OLDEST]);
+    const stats = (await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/stats`, cookies })).json();
+    expect(stats.checkup.rolesTooHigh.map((entry) => entry.roleId)).toEqual([OLDEST]);
+  });
+
   it("names people and roles in a ticket's history", async () => {
     const MEMBER_ID = "300000000000000002";
     const tickets = new TicketStore(db);

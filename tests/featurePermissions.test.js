@@ -137,7 +137,7 @@ describe("apiPermissionReader", () => {
   it("adds up the bot's roles server-wide", () => {
     const reader = apiPermissionReader({ guildId: GUILD, guild, channels: [], me });
     expect(reader.server()).toBe(bits("ViewChannel", "SendMessages", "EmbedLinks", "ManageRoles"));
-    expect(reader.topPosition).toBe(5);
+    expect(reader.topRole.id).toBe(BOT_ROLE);
   });
 
   it("applies @everyone, role and member overwrites in Discord's order", () => {

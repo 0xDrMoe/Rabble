@@ -619,6 +619,37 @@ describe("undoing a template, when things change on the way", () => {
     go();
     await vi.waitFor(async () => expect((await page.run()).state).toBe("done"));
   });
+
+  it("gives up when Discord keeps it waiting, and deletes nothing behind the page's back", async () => {
+    const place = templateServer();
+    const roleMemberCounts = place.discord.roleMemberCounts.getMockImplementation();
+    let answerNow;
+    let slow = false;
+    const waiting = new Promise((resolve) => (answerNow = resolve));
+    const answerLate = async (...args) => {
+      if (slow) {
+        await waiting;
+      }
+      return roleMemberCounts(...args);
+    };
+    const page = await open(place, { dashboardExtra: { templateStartWaitMs: 40 }, discordExtra: { roleMemberCounts: vi.fn(answerLate) } });
+    await addTemplate(page, "gaming");
+    const added = await page.run();
+    slow = true;
+    const answer = await page.send("POST", "/gaming/undo", { items: ["channel:memes"] });
+    expect([answer.statusCode, answer.json().key]).toEqual([503, "api_templateNoAnswer"]);
+    // Discord answers after all. The person was told it didn't work, so nothing goes.
+    slow = false;
+    answerNow();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(await page.run()).toEqual(added);
+    expect(place.discord.deleteChannel).not.toHaveBeenCalled();
+    expect(place.channel("memes")).toBeDefined();
+    // Trying again works.
+    const run = await undoTemplate(page, "gaming", () => ["channel:memes"]);
+    expect(run.removed).toMatchObject({ channels: 1 });
+    expect(place.channel("memes")).toBeUndefined();
+  });
 });
 
 describe("who can undo a template, and what Rabble needs for it", () => {

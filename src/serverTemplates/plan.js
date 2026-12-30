@@ -18,6 +18,7 @@
 import { ChannelType } from "discord.js";
 import { moderatorRoleIds } from "../moderation/checks.js";
 import { apiPermissionReader, membersCanSee } from "../permissions/apiPermissions.js";
+import { compareRank } from "../permissions/roleRank.js";
 import { missingNames, POST } from "../permissions/featureNeeds.js";
 import { Setting } from "../settings/guildSettings.js";
 import { extraPanels } from "../tickets/panels.js";
@@ -167,7 +168,7 @@ export function planTemplate({ template, guildId, guild, channels, me, botId, se
     const ours = roles.find((role) => role.id === remembered.roles?.[spec.key] && !claimedRoles.has(role.id));
     const named = roles
       .filter((role) => role.id !== guildId && !role.managed && !claimedRoles.has(role.id) && names.includes(plainName(role.name)))
-      .sort((a, b) => names.indexOf(plainName(a.name)) - names.indexOf(plainName(b.name)) || byPosition(b, a))[0];
+      .sort((a, b) => names.indexOf(plainName(a.name)) - names.indexOf(plainName(b.name)) || compareRank(b, a))[0];
     const existing = inUse ?? ours ?? named;
     const owner = spec.moderator ? Feature.MODERATORS : (spec.feature ?? null);
     // Not made when its feature isn't being set up.
