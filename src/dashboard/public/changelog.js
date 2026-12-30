@@ -17,6 +17,21 @@
 
 export const CHANGELOG = [
   {
+    version: "3.99.0",
+    date: "2026-12-30",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "Tickets can give members a role when staff close them, for example after a verification. Pick it for a whole panel or per ticket type.",
+          "/tickets close has a give-role option, to close a ticket without giving the role.",
+        ],
+      },
+      { title: "Changed", items: ["A ticket's history on the dashboard shows names instead of IDs."] },
+      { title: "Fixed", items: ["Fixed an issue with closing tickets from the AI assistant's proposals."] },
+    ],
+  },
+  {
     version: "3.98.0",
     date: "2026-12-30",
     changes: [

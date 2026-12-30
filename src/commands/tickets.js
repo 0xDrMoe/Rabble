@@ -5,7 +5,9 @@
 //                                         again, else a new panel is added (up to 10 per server); the title
 //                                         and message are saved with its look, the staff role with its roles
 //   /tickets off [channel:#…]             remove a panel (open tickets stay); the channel picks which
-//   /tickets close [reason:…]             close the ticket you're in
+//   /tickets close [reason:…] [give-role:…]
+//                                         close the ticket you're in; give-role:False closes it without
+//                                         giving the member the role set for it
 //   /tickets add member:@x                bring someone into this ticket
 //   /tickets remove member:@x             take them out again
 //   /tickets list                         the open tickets
@@ -32,12 +34,13 @@
 // when the panel keeps closed tickets, locks and archives the thread, or hides
 // the channel from the member and moves it to the closed category). Panel and off need Manage Server; the rest needs ticket staff
 // (see tickets/tickets.js). Tickets are saved in data/bot.db (tickets/ticketStore.js).
-// Closing a ticket saves its transcript. Everything that happens to a ticket,
+// Closing a ticket saves its transcript, and staff closing one can give its
+// member a role (tickets/closeRoles.js). Everything that happens to a ticket,
 // here or in Discord itself (renaming, archiving, adding people by hand,
 // deleting the thread), goes in its history and the ticket log
 // (tickets/ticketLog.js).
 
-import { notice } from "../messages/notices.js";
+import { notice, postNotice } from "../messages/notices.js";
 import { replyText } from "../messages/replies.js";
 import {
   ActionRowBuilder,
@@ -122,6 +125,7 @@ import { idleStep, MAX_AUTO_CLOSE_HOURS, normalizeTicketSupport, warningHours } 
 import { findCategory, MAX_QUESTION_FILES, MAX_SHOWN_CHOICES, subjectFromAnswers } from "../tickets/categories.js";
 import { createReplyPinger } from "../tickets/replyPing.js";
 import { closeLockedOut, createClaimLock, lockedOut, MAX_SUB_REPS } from "../tickets/claimLock.js";
+import { closeRoleIds, closeRoleNote, giveCloseRoles, NotGiven, roleMentions } from "../tickets/closeRoles.js";
 import { buildTicketTranscript, fetchThreadMessages } from "../tickets/transcript.js";
 import { buildTranscriptData } from "../transcripts/snapshot.js";
 import { noTicketLog, TICKET_EVENTS, TicketEvent } from "../tickets/ticketLog.js";
@@ -203,9 +207,9 @@ export function buildTicketsCommandData() {
       ),
     )
     .addSubcommand((sub) =>
-      withDescription(sub.setName("close"), "ticketsCloseDescription").addStringOption((option) =>
-        withDescription(option.setName("reason"), "ticketsReasonOptionDescription").setMaxLength(MAX_REASON_LENGTH),
-      ),
+      withDescription(sub.setName("close"), "ticketsCloseDescription")
+        .addStringOption((option) => withDescription(option.setName("reason"), "ticketsReasonOptionDescription").setMaxLength(MAX_REASON_LENGTH))
+        .addBooleanOption((option) => withDescription(option.setName("give-role"), "ticketsCloseGiveRoleOptionDescription")),
     )
     .addSubcommand((sub) => withDescription(sub.setName("add"), "ticketsAddDescription").addUserOption(memberOption))
     .addSubcommand((sub) => withDescription(sub.setName("remove"), "ticketsRemoveDescription").addUserOption(memberOption))
@@ -415,6 +419,8 @@ function categoryOf(panel, categoryId) {
 //                answers to members
 //   memberReplyDelayMs  how long the AI waits after a member writes (tests use 0)
 //   fetchFile    downloads the files of a form's file questions (fetch by default)
+//   quarantine   who is in quarantine (moderation/quarantine.js): they get no
+//                role when their ticket closes
 //   guildSettings, logger, forcedLanguage, now, sleep
 export function createTicketsCommand({
   tickets,
@@ -429,6 +435,7 @@ export function createTicketsCommand({
   fetchFile = fetch,
   automod = null,
   moderation = null,
+  quarantine = null,
 }) {
   const ticketAi = createTicketAi({
     tickets,
@@ -529,6 +536,19 @@ export function createTicketsCommand({
     return undefined;
   }
 
+  // Gives the member the roles set for their closed ticket, or notes why not
+  // (`notGiven`). Returns what happened, or null when it has none to give.
+  const giveRoles = (guild, ticket, { reason, notGiven = null }) =>
+    giveCloseRoles({
+      guild,
+      ticket,
+      roleIds: closeRoleIds(findPanel(guildSettings, guild.id, ticket.panelId), ticket),
+      reason,
+      notGiven,
+      isQuarantined: (guildId, userId) => quarantine?.isQuarantined(guildId, userId) ?? false,
+      logger,
+    });
+
   // Closes a ticket without a command (its thread was archived or is gone),
   // saves what it can of the transcript and logs it. Closing happens before
   // the first await, so callers needn't wait. Never throws.
@@ -538,11 +558,18 @@ export function createTicketsCommand({
       return undefined;
     }
     logger.info("Ticket closed", { guildId: ticket.guildId, ticket: ticket.number, reason });
+    // Staff closing the thread in Discord counts as staff closing the ticket.
+    const byStaff = Boolean(closedBy && (await staffMemberFor(guild, { id: closedBy }, closed)));
+    const roles = await giveRoles(guild, closed, {
+      reason: `Ticket #${closed.number} closed by ${closedBy}`,
+      notGiven: byStaff ? null : closedBy === closed.userId ? NotGiven.MEMBER : NotGiven.UNKNOWN,
+    });
     const saved = thread ? await saveTranscript(thread, closed, guild) : undefined;
     await ticketLog.record(guild, closed, {
       event: TicketEvent.CLOSED,
       actorId: closedBy,
       detail: reason,
+      roleNote: closeRoleNote(roles),
       transcript: saved?.transcript,
       transcriptData: saved?.data,
       messageCount: saved?.messageCount,
@@ -671,39 +698,87 @@ export function createTicketsCommand({
     return answerer(interaction).answer(Status.REFUSED, "ticketCloseClaimedOnly", { user: `<@${ticket.claimedBy}>` });
   }
 
-  // Marks the ticket closed, says so in the ticket, saves the transcript, then
-  // deletes the thread or channel, or keeps it for staff (finishClosed).
-  // Each step carries on when the one before failed, so a closed ticket is
-  // never left open in Discord.
-  async function closeTicket(interaction, ticket, reason) {
+  // What a closed ticket says in Discord: who closed it and why, the roles its
+  // member got (`roles`, from giveRoles), and that it's about to be deleted.
+  function closedText(guild, ticket, { closedBy, reason, roles = null }) {
+    const language = serverLanguage(guild, forcedLanguage);
+    const values = { user: `<@${closedBy}>`, number: ticket.number, reason, seconds: CLOSE_DELETE_DELAY_MS / 1000 };
+    const deleting = (findPanel(guildSettings, guild.id, ticket.panelId)?.look ?? normalizeLook(null)).onClose === "delete";
+    return [
+      translate(language, reason ? "ticketClosedReason" : "ticketClosedMessage", values),
+      roles?.given.length > 0 ? translate(language, "ticketCloseRoleGiven", { member: `<@${ticket.userId}>`, roles: roleMentions(roles.given) }) : null,
+      deleting ? translate(language, "ticketDeletingSoon", values) : null,
+    ]
+      .filter(Boolean)
+      .join("\n");
+  }
+
+  // Tells the staff member who closed the ticket, privately, that its member
+  // didn't get the role and what to do about it. The ticket log says it too.
+  async function tellRoleNotGiven(interaction, ticket, roles) {
+    const failed = roles.failed.map(({ roleId }) => roleId);
+    const key = failed.length > 0 ? "ticketCloseRoleFailed" : { [NotGiven.LEFT]: "ticketCloseRoleLeft", [NotGiven.QUARANTINED]: "ticketCloseRoleQuarantined" }[roles.notGiven];
+    if (!key) {
+      return;
+    }
+    const text = answerer(interaction).text(key, { member: `<@${ticket.userId}>`, roles: roleMentions(failed.length > 0 ? failed : roles.roleIds) });
+    await interaction
+      .followUp({ content: replyText(failed.length > 0 ? Status.FAILED : Status.REFUSED, key, text), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } })
+      .catch((error) => logger.debug("Couldn't say a closed ticket's role wasn't given", { guildId: ticket.guildId, ticket: ticket.number, error }));
+  }
+
+  // Marks the ticket closed, says so in the ticket, gives its member the roles
+  // set for it when staff closed it, saves the transcript, then deletes the
+  // thread or channel, or keeps it for staff (finishClosed). Each step carries
+  // on when the one before failed, so a closed ticket is never left open in
+  // Discord.
+  //   askedBy    who sent the close request this answers: a member accepting
+  //              one from staff counts as staff closing the ticket
+  //   withRole   false when staff chose to close it without giving the role
+  async function closeTicket(interaction, ticket, reason, { askedBy = null, withRole = true } = {}) {
     const { answer } = answerer(interaction);
     const guild = interaction.guild;
-    const closed = tickets.close(ticket.id, { closedBy: interaction.user.id, reason, closedAt: now() });
+    const closedBy = interaction.user.id;
+    const closed = tickets.close(ticket.id, { closedBy, reason, closedAt: now() });
     if (!closed) {
       return answer(Status.REFUSED, "ticketAlreadyClosed");
     }
     const place = interaction.channel ?? (await guild.channels.fetch(interaction.channelId).catch(() => null));
-    const language = serverLanguage(guild, forcedLanguage);
-    const values = { user: `<@${interaction.user.id}>`, number: ticket.number, reason, seconds: CLOSE_DELETE_DELAY_MS / 1000 };
-    const deleting = (findPanel(guildSettings, guild.id, ticket.panelId)?.look ?? normalizeLook(null)).onClose === "delete";
-    const content = [translate(language, reason ? "ticketClosedReason" : "ticketClosedMessage", values), deleting ? translate(language, "ticketDeletingSoon", values) : null]
-      .filter(Boolean)
-      .join("\n");
+    const say = (roles) => ({ content: closedText(guild, closed, { closedBy, reason, roles }), allowedMentions: { parse: [] } });
     await interaction
-      .reply({ content, allowedMentions: { parse: [] } })
+      .reply(say(null))
       .catch((error) => logger.warn("Couldn't say a ticket is closed", { guildId: ticket.guildId, ticket: ticket.number, error }));
+    const auditReason = `Ticket #${ticket.number} closed by ${closedBy}`;
+    // Who from staff closed it, or asked the member to. Only the member and
+    // staff get this far, and nobody gets the role by closing their own
+    // ticket, staff included.
+    const staffId = [closedBy, askedBy].find((id) => id && id !== ticket.userId) ?? null;
+    const roles = await giveRoles(guild, closed, {
+      reason: staffId && staffId !== closedBy ? `${auditReason}, as ${staffId} asked` : auditReason,
+      notGiven: !staffId ? NotGiven.MEMBER : withRole ? null : NotGiven.DECLINED,
+    });
+    // Said once it's true: the first message went out before Discord was asked.
+    if (roles?.given.length > 0) {
+      await interaction
+        .editReply(say(roles))
+        .catch((error) => logger.debug("Couldn't say a closed ticket's role was given", { guildId: ticket.guildId, ticket: ticket.number, error }));
+    }
+    if (roles && staffId === closedBy) {
+      await tellRoleNotGiven(interaction, closed, roles);
+    }
     const saved = place ? await saveTranscript(place, closed, guild) : undefined;
     await ticketLog.record(guild, closed, {
       event: TicketEvent.CLOSED,
-      actorId: interaction.user.id,
+      actorId: closedBy,
       detail: reason,
+      roleNote: closeRoleNote(roles),
       transcript: saved?.transcript,
       transcriptData: saved?.data,
       messageCount: saved?.messageCount,
       aiSummary: await ticketAi.summarizeClosed(guild, closed, saved?.messages),
     });
     logger.info("Ticket closed", { guildId: ticket.guildId, ticket: ticket.number });
-    await finishClosed(guild, place, closed, saved, { reason: `Ticket #${ticket.number} closed by ${interaction.user.id}` });
+    await finishClosed(guild, place, closed, saved, { reason: auditReason });
     await askForRating(interaction.guild, closed);
     return result(Status.SUCCESS, "ticketClosedLog", { number: ticket.number });
   }
@@ -717,27 +792,24 @@ export function createTicketsCommand({
       return undefined;
     }
     const place = guild.channels.cache.get(ticket.threadId) ?? (await guild.channels.fetch(ticket.threadId).catch(() => null));
-    const language = serverLanguage(guild, forcedLanguage);
-    const values = { user: `<@${closedBy}>`, number: ticket.number, reason, seconds: CLOSE_DELETE_DELAY_MS / 1000 };
-    const deleting = (findPanel(guildSettings, guild.id, ticket.panelId)?.look ?? normalizeLook(null)).onClose === "delete";
-    const content = [translate(language, reason ? "ticketClosedReason" : "ticketClosedMessage", values), deleting ? translate(language, "ticketDeletingSoon", values) : null]
-      .filter(Boolean)
-      .join("\n");
+    const auditReason = `Ticket #${ticket.number} closed by ${closedBy}`;
+    const roles = await giveRoles(guild, closed, { reason: auditReason, notGiven: closedBy === ticket.userId ? NotGiven.MEMBER : null });
     if (place) {
-      await postNotice(place, content);
+      await postNotice(place, closedText(guild, closed, { closedBy, reason, roles }));
     }
     const saved = place ? await saveTranscript(place, closed, guild) : undefined;
     await ticketLog.record(guild, closed, {
       event: TicketEvent.CLOSED,
       actorId: closedBy,
       detail: reason,
+      roleNote: closeRoleNote(roles),
       transcript: saved?.transcript,
       transcriptData: saved?.data,
       messageCount: saved?.messageCount,
       aiSummary: await ticketAi.summarizeClosed(guild, closed, saved?.messages),
     });
     logger.info("Ticket closed", { guildId: ticket.guildId, ticket: ticket.number });
-    await finishClosed(guild, place, closed, saved, { reason: `Ticket #${ticket.number} closed by ${closedBy}` });
+    await finishClosed(guild, place, closed, saved, { reason: auditReason });
     await askForRating(guild, closed);
     return closed;
   }
@@ -769,13 +841,16 @@ export function createTicketsCommand({
   }
 
   // The server member behind `user` when they are staff for this ticket (not
-  // a bot, not the member who opened it), else null.
+  // a bot, not the member who opened it), else null. `user` may be an ID alone.
   async function staffMemberFor(guild, user, ticket) {
     if (user.bot || user.id === ticket.userId) {
       return null;
     }
     const member = guild.members.cache.get(user.id) ?? (await guild.members.fetch?.(user.id).catch(() => null));
-    return member && isTicketStaff({ guildId: guild.id, member, memberPermissions: member.permissions }, guildSettings, ticket) ? member : null;
+    if (!member || member.user?.bot) {
+      return null;
+    }
+    return isTicketStaff({ guildId: guild.id, member, memberPermissions: member.permissions }, guildSettings, ticket) ? member : null;
   }
 
   // Makes sure a staff member can see the ticket: added to its thread, or
@@ -968,7 +1043,7 @@ export function createTicketsCommand({
     }
     // The buttons go first, so nobody presses Close twice.
     await interaction.message?.edit({ components: [] }).catch(() => {});
-    return closeTicket(interaction, ticket, translate("en", "ticketCloseRequestReasonLog"));
+    return closeTicket(interaction, ticket, translate("en", "ticketCloseRequestReasonLog"), { askedBy });
   }
 
   // "Claim" in a ticket's first message.
@@ -1086,10 +1161,12 @@ export function createTicketsCommand({
         await thread
           .send(notice(translate(language, "ticketIdleClosed", { hours: hours })))
           .catch(() => {});
+        const roles = await giveRoles(guild, closed, { notGiven: NotGiven.AUTOMATIC });
         const saved = await saveTranscript(thread, closed, guild);
         await ticketLog.record(guild, closed, {
           event: TicketEvent.CLOSED,
           detail: reason,
+          roleNote: closeRoleNote(roles),
           transcript: saved?.transcript,
           transcriptData: saved?.data,
           messageCount: saved?.messageCount,
@@ -1276,7 +1353,7 @@ export function createTicketsCommand({
       if (refusal) {
         return refusal;
       }
-      return closeTicket(interaction, ticket, interaction.options.getString("reason")?.trim() || null);
+      return closeTicket(interaction, ticket, interaction.options.getString("reason")?.trim() || null, { withRole: interaction.options.getBoolean("give-role") !== false });
     }
     if (!isTicketStaff(interaction, guildSettings, ticket)) {
       return answer(Status.REFUSED, "ticketStaffOnly");
@@ -1369,7 +1446,7 @@ export function createTicketsCommand({
     // A title or message given here is kept in the look; left out, the saved one stays.
     const title = interaction.options.getString("title")?.trim() || null;
     const message = interaction.options.getString("message")?.trim() || null;
-    const panel = target ?? { id: newPanelId(extras), channelId: null, messageId: null, staffRoleIds: [], openRoleIds: [], look: normalizeLook(null), categories: [] };
+    const panel = target ?? { id: newPanelId(extras), channelId: null, messageId: null, staffRoleIds: [], openRoleIds: [], closeRoleIds: [], look: normalizeLook(null), categories: [] };
     const look = normalizeLook({ ...panel.look, ...(title ? { title } : {}), ...(message ? { description: message } : {}) });
     const staffRoleIds = role ? [role.id] : panel.staffRoleIds;
     let posted;

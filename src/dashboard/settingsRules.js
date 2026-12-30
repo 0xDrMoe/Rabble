@@ -362,7 +362,11 @@ function checkValue(setting, value, { guildId, channels, roles, colors = [], pla
       }
     case "ticketCategories":
       try {
-        return checkCategories(value, { isRole: (id) => roleOk(id) && !roles.find((role) => role.id === id).managed });
+        return checkCategories(value, {
+          isRole: (id) => roleOk(id) && !roles.find((role) => role.id === id).managed,
+          // A role staff closing a ticket gives: never a bot's or a staff role.
+          isGivable: (id) => roleOk(id) && !roles.find((role) => role.id === id).managed && !isModeratorRole(roles.find((role) => role.id === id)),
+        });
       } catch (error) {
         if (error instanceof InvalidCategories) {
           throw new InvalidSetting(setting, error.message);

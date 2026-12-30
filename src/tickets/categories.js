@@ -10,6 +10,9 @@
 // from before held one `staffRoleId`, which still reads as a list of one.
 // openRoleIds: only members with one of these roles may open it; empty
 // follows the panel (and an empty panel list means everyone).
+// closeRoleIds: the roles its members get when staff close their ticket
+// (tickets/closeRoles.js); an empty list gives none, and a category without
+// the list follows the panel.
 //
 // A category's intro, thread name and ping left empty (null) follow the
 // panel's (tickets/panel.js).
@@ -122,7 +125,7 @@ function readQuestion(value, problem, where) {
 
 // Reads one category, calling `problem(message)` for what's wrong. Returns
 // null when it can't be used at all (no ID or label).
-function readCategory(value, problem, { isRole = () => true } = {}) {
+function readCategory(value, problem, { isRole = () => true, isGivable = () => true } = {}) {
   if (!value || typeof value !== "object" || !ID.test(value.id ?? "")) {
     problem("Each category needs its own ID.");
     return null;
@@ -148,6 +151,7 @@ function readCategory(value, problem, { isRole = () => true } = {}) {
   const legacyStaff = value.staffRoleId === null || value.staffRoleId === undefined ? [] : [value.staffRoleId];
   const staffRoleIds = readRoleList(value.staffRoleIds ?? legacyStaff, problem, `${where}: staff roles`, isRole);
   const openRoleIds = readRoleList(value.openRoleIds ?? [], problem, `${where}: who can open it`, isRole);
+  const closeRoleIds = value.closeRoleIds === undefined || value.closeRoleIds === null ? null : readGivenRoles(value.closeRoleIds, problem, `${where}: the role given when staff close it`, isGivable);
   let style = "primary";
   if (value.style !== undefined && value.style !== null) {
     if (BUTTON_STYLES.includes(value.style)) {
@@ -197,13 +201,15 @@ function readCategory(value, problem, { isRole = () => true } = {}) {
           .filter(Boolean)
           .slice(0, MAX_CATEGORY_QUESTIONS)
       : [],
+    // Only when it has its own, so categories saved before stay as they were.
+    ...(closeRoleIds ? { closeRoleIds } : {}),
   };
 }
 
 // A list of role IDs: each a role that exists and isn't @everyone or a bot's
 // role (`isRole`), no repeats, at most MAX_TICKET_ROLES. Broken entries are
-// reported to `problem` and left out.
-export function readRoleList(value, problem, what, isRole = () => true) {
+// reported to `problem` and left out; `rule` says which roles can be picked.
+export function readRoleList(value, problem, what, isRole = () => true, rule = "pick roles that exist and aren't @everyone or a bot's role.") {
   if (!Array.isArray(value)) {
     problem(`${what}: send a list of roles.`);
     return [];
@@ -214,13 +220,18 @@ export function readRoleList(value, problem, what, isRole = () => true) {
   const roles = [];
   for (const id of value) {
     if (typeof id !== "string" || !SNOWFLAKE.test(id) || !isRole(id)) {
-      problem(`${what}: pick roles that exist and aren't @everyone or a bot's role.`);
+      problem(`${what}: ${rule}`);
     } else if (!roles.includes(id)) {
       roles.push(id);
     }
   }
   return roles.slice(0, MAX_TICKET_ROLES);
 }
+
+// The same for roles the bot gives out, which can't have moderator
+// permissions either (`isGivable`).
+export const readGivenRoles = (value, problem, what, isGivable) =>
+  readRoleList(value, problem, what, isGivable, "pick roles that exist, don't belong to a bot and have no moderator permissions.");
 
 const ignore = () => {};
 
@@ -240,9 +251,10 @@ export class InvalidCategories extends Error {
   name = "InvalidCategories";
 }
 
-// Checks dashboard input; `isRole(id)` says whether a role can be a staff role.
+// Checks dashboard input; `isRole(id)` says whether a role can be a staff role,
+// `isGivable(id)` whether the bot may give it to members (none, unless told).
 // Returns what to save (null for none).
-export function checkCategories(value, { isRole }) {
+export function checkCategories(value, { isRole, isGivable = () => false }) {
   if (!Array.isArray(value) || value.length > MAX_CATEGORIES) {
     throw new InvalidCategories(`Send at most ${MAX_CATEGORIES} categories.`);
   }
@@ -251,7 +263,7 @@ export function checkCategories(value, { isRole }) {
   };
   const ids = new Set();
   const categories = value.map((entry) => {
-    const category = readCategory(entry, fail, { isRole });
+    const category = readCategory(entry, fail, { isRole, isGivable });
     if (ids.has(category.id)) {
       fail("Each category needs its own ID.");
     }
@@ -265,13 +277,14 @@ export const findCategory = (categories, id) => (id ? categories.find((category)
 
 const mentions = (roleIds) => roleIds.map((id) => `<@&${id}>`).join(" ");
 
-// "🐞 Bug report (staff @QA; only @Testers) · 2 question(s)", for log entries.
+// "🐞 Bug report (staff @QA; only @Testers; gives @Helper) · 2 question(s)", for log entries.
 export function describeCategories(categories) {
   return normalizeCategories(categories)
     .map((category) => {
       const roles = [
         category.staffRoleIds.length > 0 ? `staff ${mentions(category.staffRoleIds)}` : null,
         category.openRoleIds.length > 0 ? `only ${mentions(category.openRoleIds)}` : null,
+        category.closeRoleIds ? `gives ${mentions(category.closeRoleIds) || "no role"}` : null,
       ].filter(Boolean);
       return `${category.emoji ? `${category.emoji} ` : ""}${category.label}${roles.length > 0 ? ` (${roles.join("; ")})` : ""} · ${category.questions.length || 1} question(s)`;
     })

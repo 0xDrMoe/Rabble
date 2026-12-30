@@ -89,7 +89,7 @@ import { createServerAuditCommands } from "./serverAudit.js";
 // `tempVoice` (voice/tempVoiceStore.js) to run /voice, `scheduledMessages`
 // (scheduled/scheduledMessageStore.js) to run /schedule, `birthdays`
 // (birthdays/birthdayStore.js) to run /birthday, `quarantine`
-// (moderation/quarantine.js) to run /quarantine, `tempRoles`
+// (moderation/quarantine.js) to run /quarantine and /tickets, `tempRoles`
 // (tempRoles/tempRoleStore.js) to run /temprole, `feeds` (feeds/feedStore.js)
 // to run /feed, `statsUpdater` (stats/statsUpdater.js) to run /stats, `afk` (afk/afk.js)
 // to run /afk, `stickyStore` (sticky/stickyStore.js) with `stickies`
@@ -232,7 +232,7 @@ export function createCommands({
     createGiveawayCommand({ giveaways, guildSettings, logger, forcedLanguage }),
     createPollCommand({ polls, guildSettings, logger, forcedLanguage }),
     createStarboardCommand({ guildSettings, forcedLanguage }),
-    createTicketsCommand({ tickets, guildSettings, logger, forcedLanguage, ticketLog, ticketAssistant, automod, moderation }),
+    createTicketsCommand({ tickets, guildSettings, logger, forcedLanguage, ticketLog, ticketAssistant, automod, moderation, quarantine }),
     createRaidCommand({ guildSettings, modLog, raidStore, lockdowns, logger, forcedLanguage }),
     createAntiNukeCommand({ guildSettings, forcedLanguage }),
     createQuarantineCommand({ guildSettings, quarantine, forcedLanguage }),

@@ -2323,7 +2323,7 @@ describe("dashboard", () => {
     expect(main.statusCode).toBe(200);
     expect(guildSettings.get(GUILD_ID, Setting.TICKETS)).toMatchObject({ channelId: LOGS_ID, messageId: "830000000000000002", staffRoleIds: [ROLE_ID], openRoleIds: [ROLE_ID], title: "Support" });
     expect(guildSettings.get(GUILD_ID, Setting.TICKET_PANEL)).toMatchObject({ title: "Support" });
-    expect(main.json().settings.tickets).toEqual({ channelId: LOGS_ID, messageId: "830000000000000002", staffRoleIds: [ROLE_ID], openRoleIds: [ROLE_ID] });
+    expect(main.json().settings.tickets).toEqual({ channelId: LOGS_ID, messageId: "830000000000000002", staffRoleIds: [ROLE_ID], openRoleIds: [ROLE_ID], closeRoleIds: [] });
     expect(discord.postMessage.mock.calls[2][1].components[0].components[0].custom_id).toBe("tk:open");
     // The main panel can wait unposted; another panel can't.
     expect((await write(cookies, "PUT", `${base}/main`, panel({ channelId: null }))).statusCode).toBe(200);
@@ -2335,6 +2335,105 @@ describe("dashboard", () => {
     expect((await write(cookies, "DELETE", `${base}/${id}`)).json().settings.ticketPanels).toEqual([]);
     expect(discord.deleteMessage).toHaveBeenLastCalledWith(TEXT_ID, "830000000000000001");
     expect((await write(cookies, "DELETE", `${base}/${id}`)).statusCode).toBe(404);
+  });
+
+  it("saves the role a panel or a ticket type gives when staff close a ticket, only ones the bot and the person may give", async () => {
+    const [VERIFIED, HELPER, STAFF_ID, BOT_ROLE_ID, HIGH_ID] = [2, 3, 4, 5, 6].map((n) => `70000000000000000${n}`);
+    const role = (id, name, position, extra = {}) => ({ id, name, color: 0, position, managed: false, permissions: "0", ...extra });
+    let ownerId = "300000000000000099";
+    let helperPosition = 3;
+    discord.guild = vi.fn(async (id) => ({
+      id,
+      name: "Rumbleverse Revival",
+      icon: null,
+      owner_id: ownerId,
+      roles: [
+        role(id, "@everyone", 0),
+        role(VERIFIED, "Verified", 1),
+        role(ROLE_ID, "Mods", 2),
+        role(HELPER, "Helper", helperPosition),
+        role(STAFF_ID, "Staff", 1, { permissions: String(1n << 13n) }),
+        role(BOT_ROLE_ID, "Rabble", 5, { managed: true }),
+        role(HIGH_ID, "Owner", 6),
+      ],
+    }));
+    discord.botMember = vi.fn(async () => ({ roles: [BOT_ROLE_ID] }));
+    // The person saving has @Mods: above @Verified, below @Helper.
+    discord.member = vi.fn(async () => ({ roles: [ROLE_ID], nick: null }));
+    let next = 0;
+    discord.postMessage = vi.fn(async () => ({ id: `83000000000000000${next++}` }));
+    const cookies = await login();
+    const base = `/api/guilds/${GUILD_ID}/ticket-panels`;
+    const type = (extra = {}) => ({ id: "verify", label: "Verification", questions: [], ...extra });
+    const panel = (extra = {}) => ({ channelId: LOGS_ID, staffRoleIds: [], openRoleIds: [], look: { title: "Tickets" }, categories: [], ...extra });
+    const refusal = async (method, url, body) => {
+      const answer = await write(cookies, method, url, body);
+      expect(answer.statusCode).toBe(400);
+      expect(answer.json().error).toBe("invalid-panel");
+      return answer.json().message;
+    };
+
+    // Refused: @everyone, a bot's role, moderator permissions, a deleted role, and something else entirely.
+    for (const closeRoleIds of [[GUILD_ID], [BOT_ROLE_ID], [STAFF_ID], ["700000000000000077"], "nope"]) {
+      expect(await refusal("POST", base, panel({ closeRoleIds }))).toMatch(/^Role when staff close a ticket: /);
+      expect(await refusal("POST", base, panel({ categories: [type({ closeRoleIds })] }))).toContain("Verification");
+    }
+    // Refused: above the bot, or above the person picking it, for the panel or a type.
+    expect(await refusal("POST", base, panel({ closeRoleIds: [HIGH_ID] }))).toContain("above the bot's highest role");
+    expect(await refusal("POST", base, panel({ closeRoleIds: [HELPER] }))).toContain("above your highest role");
+    expect(await refusal("POST", base, panel({ categories: [type({ closeRoleIds: [HELPER] })] }))).toContain("above your highest role");
+    expect(discord.postMessage).not.toHaveBeenCalled();
+
+    // Saved with an extra panel, for the panel and for its types.
+    const types = [type({ closeRoleIds: [VERIFIED] }), type({ id: "none", label: "Support", closeRoleIds: [] }), type({ id: "same", label: "Other", closeRoleIds: null })];
+    const created = await write(cookies, "POST", base, panel({ closeRoleIds: [VERIFIED, VERIFIED], categories: types }));
+    expect(created.statusCode).toBe(200);
+    const saved = created.json().panel;
+    expect(saved.closeRoleIds).toEqual([VERIFIED]);
+    // "Same as the panel" is saved as no answer of its own.
+    expect(saved.categories.map((category) => category.closeRoleIds)).toEqual([[VERIFIED], [], undefined]);
+    expect(guildSettings.get(GUILD_ID, Setting.TICKET_PANELS)[0]).toMatchObject({ closeRoleIds: [VERIFIED] });
+    const activity = async () => (await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/activity`, cookies })).json().entries[0].lines;
+    expect(await activity()).toContain(`**Role when staff close a ticket:** none → <@&${VERIFIED}>`);
+    expect((await activity()).find((line) => line.startsWith("**Ticket types:**"))).toContain(`Verification (gives <@&${VERIFIED}>) · 1 question(s); Support (gives no role)`);
+
+    // And with the main panel, where the settings show it.
+    const main = await write(cookies, "PUT", `${base}/main`, panel({ closeRoleIds: [VERIFIED] }));
+    expect(main.json().settings.tickets).toMatchObject({ closeRoleIds: [VERIFIED] });
+    expect(guildSettings.get(GUILD_ID, Setting.TICKETS)).toMatchObject({ closeRoleIds: [VERIFIED] });
+
+    // The owner adds a role above everyone else's. Others can still change the
+    // rest of the panel, and take the role off, but not add it somewhere new.
+    ownerId = USER_ID;
+    expect((await write(cookies, "PUT", `${base}/${saved.id}`, panel({ closeRoleIds: [HELPER] }))).statusCode).toBe(200);
+    ownerId = "300000000000000099";
+    expect((await write(cookies, "PUT", `${base}/${saved.id}`, panel({ closeRoleIds: [HELPER], look: { title: "Checks" } }))).statusCode).toBe(200);
+    expect(await refusal("PUT", `${base}/${saved.id}`, panel({ closeRoleIds: [HELPER], categories: [type({ closeRoleIds: [HELPER] })] }))).toContain("above your highest role");
+    expect((await write(cookies, "PUT", `${base}/${saved.id}`, panel({ closeRoleIds: [] }))).json().panel.closeRoleIds).toEqual([]);
+    expect(await refusal("PUT", `${base}/${saved.id}`, panel({ closeRoleIds: [HELPER] }))).toContain("above your highest role");
+
+    // The main panel's types saved through the settings follow the same rule.
+    const settings = (ticketCategories) => write(cookies, "PUT", `/api/guilds/${GUILD_ID}/settings`, { ticketCategories });
+    expect((await settings([type({ closeRoleIds: [STAFF_ID] })])).json()).toMatchObject({ error: "invalid-setting", setting: "ticketCategories" });
+    expect(await settings([type({ closeRoleIds: [HELPER] })])).toMatchObject({ statusCode: 403 });
+    expect(guildSettings.get(GUILD_ID, Setting.TICKET_CATEGORIES)).toBeUndefined();
+    helperPosition = 1;
+    expect((await settings([type({ closeRoleIds: [HELPER] })])).statusCode).toBe(200);
+    expect(guildSettings.get(GUILD_ID, Setting.TICKET_CATEGORIES)[0].closeRoleIds).toEqual([HELPER]);
+  });
+
+  it("names people and roles in a ticket's history", async () => {
+    const MEMBER_ID = "300000000000000002";
+    const tickets = new TicketStore(db);
+    const ticket = tickets.open({ guildId: GUILD_ID, userId: MEMBER_ID, subject: "Check me" });
+    const detail = (text) => tickets.addEvent(ticket, { event: "closed", actorId: USER_ID, detail: text, createdAt: 50 });
+    detail(`From <@${MEMBER_ID}>`);
+    detail(`Gave <@&${ROLE_ID}>\nDidn't give <@&700000000000000077>: it was deleted`);
+    detail("Left <@300000000000000055>");
+    discord.member = vi.fn(async (guildId, id) => (id === MEMBER_ID ? { nick: "Champ", roles: [] } : null));
+    const cookies = await login();
+    const { events } = (await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/tickets/${ticket.number}`, cookies })).json();
+    expect(events.map((event) => event.detail)).toEqual(["From @Champ", "Gave @Mods\nDidn't give @deleted-role: it was deleted", "Left <@300000000000000055>"]);
   });
 
   it("saves where a panel's tickets go and what happens when they close", async () => {
