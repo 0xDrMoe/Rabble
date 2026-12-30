@@ -1646,7 +1646,8 @@
   "dashboardThisServer": "this server",
   "dashboardNotSetUp": "The dashboard isn't set up for this bot yet.",
   "joinGuide": "**Prefer Discord?** Run `/guide` for a tour of every feature, or `/settings` for the basics.",
-  "joinUpdatesOn": "**One thing is already on:** news about Rabble goes where Discord posts for your moderators, at most once a day. Nobody gets pinged. `/settings clear` turns it off.",
+  "joinUpdatesOn": "**One thing is on from the start: Rabble updates.** New features and important changes, for your staff. On a Community server they go where Discord posts for your moderators, if Rabble can post there. At most one post a day, and nobody gets pinged. Turn them off below or with `/settings clear`.",
+  "joinUpdatesOff": "Turn off Rabble updates",
   "joinCountriesOff": "Country roles (`/country`) are off. Turn them on from the dashboard's Permissions page if you want them.",
 
   "serverInfoCommandDescription": "Show information about this server",

@@ -1646,7 +1646,8 @@
   "dashboardThisServer": "ce serveur",
   "dashboardNotSetUp": "Le tableau de bord n'est pas encore configuré pour ce bot.",
   "joinGuide": "**Vous préférez Discord ?** Lancez `/guide` pour découvrir chaque fonction, ou `/settings` pour l'essentiel.",
-  "joinUpdatesOn": "**Une chose est déjà activée :** les nouvelles de Rabble arrivent là où Discord publie pour les modérateurs, au plus une fois par jour. Personne n'est mentionné. `/settings clear` les désactive.",
+  "joinUpdatesOn": "**Une chose est activée dès le départ : les nouvelles de Rabble.** Nouveautés et changements importants, pour le staff. Sur un serveur communautaire, elles vont là où Discord publie pour les modérateurs, si Rabble peut y publier. Au plus une publication par jour, et personne n'est mentionné. Pour les désactiver : le bouton ci-dessous ou `/settings clear`.",
+  "joinUpdatesOff": "Désactiver les nouvelles de Rabble",
   "joinCountriesOff": "Les rôles de pays (`/country`) sont désactivés. Activez-les depuis la page Permissions du tableau de bord si vous les voulez.",
 
   "serverInfoCommandDescription": "Affiche des infos sur ce serveur",

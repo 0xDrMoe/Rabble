@@ -1,7 +1,9 @@
 import { ChannelType } from "discord.js";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { COUNTRY_COMMANDS, createGuildJoinHandler, pickIntroChannel, RECENT_JOIN_MS } from "../src/guilds/guildJoin.js";
+import { useGuildScope } from "../src/guilds/guildScope.js";
 import { translate } from "../src/i18n/i18n.js";
+import { UPDATES_OFF_BUTTON } from "../src/news/updatesButtons.js";
 import { turnUpdatesOff } from "../src/news/updatesChoice.js";
 import { GuildSettings, Setting } from "../src/settings/guildSettings.js";
 import { communityGuild, hidden, letIn, staffChannel, UPDATES } from "./helpers/communityServer.js";
@@ -91,32 +93,52 @@ describe("guildJoined", () => {
 });
 
 describe("Rabble updates in the setup message", () => {
+  afterEach(() => useGuildScope(null));
   const line = translate("en", "joinUpdatesOn").replaceAll("`", "");
-  // What it says in a server Rabble was just added to.
-  async function intro(channels, guildSettings = new GuildSettings()) {
-    const { join } = handler(guildSettings);
-    const guild = communityGuild(channels);
+  const open = [staffChannel(UPDATES, letIn)];
+
+  // What a server that just added Rabble reads about them, and the button for it.
+  async function intro(channels, { guildSettings = new GuildSettings(), ...server } = {}) {
+    const guild = communityGuild(channels, server);
     const system = fakeChannel("1");
     vi.spyOn(guild, "systemChannel", "get").mockReturnValue(system);
     guild.joinedTimestamp = NOW - 1000;
-    await join.guildJoined(guild);
-    return system.send.mock.calls[0][0].embeds[0].data.description.replaceAll("`", "");
+    await handler(guildSettings).join.guildJoined(guild);
+    const [{ embeds, components }] = system.send.mock.calls[0];
+    const text = embeds[0].data.description.replaceAll("`", "");
+    const buttons = components.flatMap((row) => row.toJSON().components);
+    return { text, said: text.includes(line), off: buttons.find((button) => button.custom_id === UPDATES_OFF_BUTTON)?.label };
   }
 
-  it("says when they start by themselves, and how to turn them off", async () => {
-    const text = await intro([staffChannel(UPDATES, letIn)]);
-    expect(text).toContain(line);
+  it("says that they start by themselves, with a button that turns them off", async () => {
+    const { text, said, off } = await intro(open);
+    expect(said).toBe(true);
     expect(text).toContain("/settings clear");
+    expect(off).toBe("Turn off Rabble updates");
     // It can be a channel everyone reads, so it doesn't name the moderators' one.
     expect(text).not.toContain(UPDATES);
   });
 
-  it("says nothing where they don't", async () => {
-    expect(await intro([hidden(UPDATES)])).not.toContain(line);
-    // Back in a server that turned them off before.
+  it("says so too where they can only start later", async () => {
+    const told = { said: true, off: "Turn off Rabble updates" };
+    // Rabble isn't let into the moderators' channel yet.
+    expect(await intro([hidden(UPDATES)])).toMatchObject(told);
+    // Not a Community server yet.
+    expect(await intro([], { features: [], public_updates_channel_id: null, safety_alerts_channel_id: null })).toMatchObject(told);
+  });
+
+  it("says nothing to a server that chose before", async () => {
     const guildSettings = new GuildSettings();
-    await turnUpdatesOff(guildSettings, "900000000000000001");
-    expect(await intro([staffChannel(UPDATES, letIn)], guildSettings)).not.toContain(line);
+    const { id } = communityGuild(open);
+    await turnUpdatesOff(guildSettings, id);
+    expect(await intro(open, { guildSettings })).toMatchObject({ said: false, off: undefined });
+    await guildSettings.set(id, Setting.UPDATES_CHANNEL, UPDATES);
+    expect(await intro(open, { guildSettings })).toMatchObject({ said: false, off: undefined });
+  });
+
+  it("isn't in the message of a server's own bot, which never starts them", async () => {
+    useGuildScope(() => true, { custom: true });
+    expect(await intro(open)).toMatchObject({ said: false, off: undefined });
   });
 });
 
@@ -130,9 +152,15 @@ describe("setup message dashboard button", () => {
   });
 
   it("leaves the button out without a dashboard", async () => {
-    const join = createGuildJoinHandler({ guildSettings: new GuildSettings(), logger, now: () => NOW });
+    const guildSettings = new GuildSettings();
+    const join = createGuildJoinHandler({ guildSettings, logger, now: () => NOW });
     const channel = fakeChannel("1");
     await join.guildJoined(fakeGuild({ systemChannel: channel }));
-    expect(channel.send.mock.calls[0][0].components).toEqual([]);
+    const [row] = channel.send.mock.calls[0][0].components.map((component) => component.toJSON());
+    expect(row.components.map((button) => button.custom_id)).toEqual([UPDATES_OFF_BUTTON]);
+    // With nothing left to press, there's no row.
+    await turnUpdatesOff(guildSettings, GUILD_ID);
+    await join.guildJoined(fakeGuild({ systemChannel: channel }));
+    expect(channel.send.mock.calls[1][0].components).toEqual([]);
   });
 });

@@ -1646,7 +1646,8 @@
   "dashboardThisServer": "questo server",
   "dashboardNotSetUp": "La dashboard non è ancora configurata per questo bot.",
   "joinGuide": "**Preferisci Discord?** Usa `/guide` per un giro di tutte le funzioni, o `/settings` per le basi.",
-  "joinUpdatesOn": "**Una cosa è già attiva:** le novità di Rabble escono dove Discord pubblica per i tuoi moderatori, al massimo una volta al giorno. Nessuno viene menzionato. `/settings clear` le disattiva.",
+  "joinUpdatesOn": "**Una cosa è attiva fin dall'inizio: le novità di Rabble.** Nuove funzioni e modifiche importanti, per il tuo staff. In un server community escono dove Discord pubblica per i tuoi moderatori, se Rabble può pubblicare lì. Al massimo un post al giorno, e nessuno viene menzionato. Disattivale qui sotto o con `/settings clear`.",
+  "joinUpdatesOff": "Disattiva le novità di Rabble",
   "joinCountriesOff": "I ruoli paese (`/country`) sono spenti. Attivali dalla pagina Permessi della dashboard se ti servono.",
 
   "serverInfoCommandDescription": "Mostra informazioni su questo server",

@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "3.99.1",
+    date: "2026-12-30",
+    changes: [
+      {
+        title: "Changed",
+        items: ["The message Rabble posts when it's added to a server now always mentions Rabble updates, with a button that turns them off."],
+      },
+    ],
+  },
+  {
     version: "3.99.0",
     date: "2026-12-30",
     changes: [
