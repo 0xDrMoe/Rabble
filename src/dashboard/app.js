@@ -101,7 +101,8 @@ import { TempRoleStore } from "../tempRoles/tempRoleStore.js";
 import { AppealStatus, APPEAL_STATUSES, AppealStore } from "../appeals/appealStore.js";
 import { appealQuestions, MAX_ANSWER_LENGTH, normalizeAppeals } from "../appeals/config.js";
 import { acceptedCaseReason, appealMessage, decideAppeal, decisionDm } from "../appeals/appealMessage.js";
-import { checkCategories, describeCategories, InvalidCategories, normalizeCategories, readRoleList } from "../tickets/categories.js";
+import { checkCategories, describeCategories, InvalidCategories, normalizeCategories, readGivenRoles, readRoleList } from "../tickets/categories.js";
+import { addedCloseRoles } from "../tickets/closeRoles.js";
 import {
   extraPanels,
   isPosted,
@@ -403,6 +404,8 @@ const TICKETS_PAGE = 25;
 // Settings the posted ticket panel is drawn from.
 const TICKET_PANEL_SETTINGS = [Setting.TICKET_PANEL, Setting.TICKET_CATEGORIES];
 const MAX_TICKET_NAMES = 40;
+const USER_MENTION = /<@!?(\d{17,20})>/g;
+const ROLE_MENTION = /<@&(\d{17,20})>/g;
 const TICKET_STATUSES = ["open", "closed", "all"];
 // How long a person's name is remembered, how long "no such person" is, and
 // how many names at most.
@@ -1152,9 +1155,9 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     [Setting.TICKET_PANEL]: panelLook(guildSettings, guildId),
     [Setting.TICKET_PANELS]: normalizeExtraPanels(guildSettings.get(guildId, Setting.TICKET_PANELS)),
     [Setting.TICKETS]: (() => {
-      const main = mainPanel(guildSettings, guildId);
-      return main.channelId || main.staffRoleIds.length > 0 || main.openRoleIds.length > 0
-        ? { channelId: main.channelId, messageId: main.messageId, staffRoleIds: main.staffRoleIds, openRoleIds: main.openRoleIds }
+      const { channelId, messageId, staffRoleIds, openRoleIds, closeRoleIds } = mainPanel(guildSettings, guildId);
+      return channelId || [staffRoleIds, openRoleIds, closeRoleIds].some((roleIds) => roleIds.length > 0)
+        ? { channelId, messageId, staffRoleIds, openRoleIds, closeRoleIds }
         : null;
     })(),
     [Setting.TICKET_SUPPORT]: normalizeTicketSupport(guildSettings.get(guildId, Setting.TICKET_SUPPORT)),
@@ -1227,7 +1230,8 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   }
 
   // Settings only the owner (anti-nuke) or the owner and whoever added the bot
-  // (command permissions) may change. Returns the 403 body, or null.
+  // (command permissions) may change, and ticket types giving a role this
+  // person couldn't give themselves. Returns the 403 body, or null.
   async function refuseRestricted(guildId, guild, session, changes) {
     const changed = (setting) => !sameValue(savedValue(guildId, setting), changes[setting]);
     const ownerOnly = Object.keys(changes).filter((setting) => SETTING_RULES[setting].ownerOnly && changed(setting));
@@ -1237,6 +1241,13 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     const permissionsOnly = Object.keys(changes).filter((setting) => SETTING_RULES[setting].permissionsOnly && changed(setting));
     if (permissionsOnly.length > 0 && !(await canManagePermissions(guild, session.userId))) {
       return { error: "permissions-only", setting: permissionsOnly[0], ...apiMessage("ownerOrAdderOnly") };
+    }
+    if (Setting.TICKET_CATEGORIES in changes) {
+      const types = (value) => ({ closeRoleIds: [], categories: normalizeCategories(value) });
+      const message = await closeRoleRefusal(guildId, session, types(guildSettings.get(guildId, Setting.TICKET_CATEGORIES)), types(changes[Setting.TICKET_CATEGORIES]));
+      if (message) {
+        return { error: "role-too-high", setting: Setting.TICKET_CATEGORIES, message };
+      }
     }
     return null;
   }
@@ -2544,9 +2555,15 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
         .send(transcript);
     }
     const events = tickets.events(ticket.id);
+    const mentioned = events.flatMap((event) => [...(event.detail ?? "").matchAll(USER_MENTION)].map(([, id]) => id));
     // Names for the first people only, so a busy ticket can't make hundreds of Discord requests.
-    const people = [...new Set([ticket.userId, ticket.closedBy, ticket.claimedBy, ...events.flatMap((event) => [event.actorId, ...event.userIds])].filter(Boolean))];
-    const names = await peopleNames(guildId, people.slice(0, MAX_TICKET_NAMES));
+    const people = [...new Set([ticket.userId, ticket.closedBy, ticket.claimedBy, ...events.flatMap((event) => [event.actorId, ...event.userIds]), ...mentioned].filter(Boolean))];
+    const [guild, names] = await Promise.all([discord.guild(guildId), peopleNames(guildId, people.slice(0, MAX_TICKET_NAMES))]);
+    // What happened, with people and roles by name instead of <@id> and <@&id>.
+    const readable = (detail) =>
+      detail
+        ?.replace(ROLE_MENTION, (mention, id) => `@${guild.roles.find((role) => role.id === id)?.name ?? "deleted-role"}`)
+        .replace(USER_MENTION, (mention, id) => (names[id] ? `@${names[id]}` : mention)) ?? null;
     return {
       ticket: ticketJson(ticket, names),
       transcript,
@@ -2557,7 +2574,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
         actorId: event.actorId,
         actorName: names[event.actorId] ?? null,
         people: event.userIds.map((id) => ({ id, name: names[id] ?? null })),
-        detail: event.detail,
+        detail: readable(event.detail),
         at: event.createdAt,
       })),
     };
@@ -4476,13 +4493,16 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   const TICKET_PANEL_ID = /^[a-z0-9]{1,12}$/;
 
   // Checks a panel from the Tickets page: { channelId, staffRoleIds,
-  // openRoleIds, look, categories }. Returns it cleaned, or throws
-  // InvalidTicketPanel. channelId may be null only for the main panel (not posted).
+  // openRoleIds, closeRoleIds, look, categories }. Returns it cleaned, or
+  // throws InvalidTicketPanel. channelId may be null only for the main panel
+  // (not posted).
   function checkTicketPanelInput(body, { guildId, guild, channels, main }) {
     if (!body || typeof body !== "object" || Array.isArray(body)) {
       throw new InvalidTicketPanel("Send the ticket panel as an object.");
     }
-    const isRole = (id) => id !== guildId && guild.roles.some((role) => role.id === id && !role.managed);
+    const pickable = guild.roles.filter((role) => role.id !== guildId && !role.managed);
+    const isRole = (id) => pickable.some((role) => role.id === id);
+    const isGivable = (id) => pickable.some((role) => role.id === id && !isModeratorRole(role));
     const problem = (message) => {
       throw new InvalidTicketPanel(message);
     };
@@ -4498,7 +4518,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     let categories;
     try {
       look = checkLook(body.look) ?? normalizeLook(null);
-      categories = checkCategories(body.categories ?? [], { isRole }) ?? [];
+      categories = checkCategories(body.categories ?? [], { isRole, isGivable }) ?? [];
       // Ticket channels go in a category; the ones picked must still be there.
       const isCategory = (id) => channels.some((channel) => channel.id === id && channel.type === 4);
       if (look.categoryId && !isCategory(look.categoryId)) {
@@ -4520,6 +4540,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       channelId,
       staffRoleIds: readRoleList(body.staffRoleIds ?? [], problem, "Staff roles", isRole),
       openRoleIds: readRoleList(body.openRoleIds ?? [], problem, "Who can open tickets", isRole),
+      closeRoleIds: readGivenRoles(body.closeRoleIds ?? [], problem, "Role when staff close a ticket", isGivable),
       look,
       categories,
     };
@@ -4578,6 +4599,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       messageId: panel.messageId,
       staffRoleIds: panel.staffRoleIds,
       openRoleIds: panel.openRoleIds,
+      closeRoleIds: panel.closeRoleIds,
       // Tells redraws this panel's whole message may be redrawn.
       title: panel.look.title,
       message: panel.look.description,
@@ -4641,6 +4663,9 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     if (!sameValue(before?.openRoleIds ?? [], after.openRoleIds)) {
       lines.push(`**Who can open:** ${before?.openRoleIds?.length ? roleMentions(before.openRoleIds) : "everyone"} → ${after.openRoleIds.length ? roleMentions(after.openRoleIds) : "everyone"}`);
     }
+    if (!sameValue(before?.closeRoleIds ?? [], after.closeRoleIds)) {
+      lines.push(`**Role when staff close a ticket:** ${roleMentions(before?.closeRoleIds ?? [])} → ${roleMentions(after.closeRoleIds)}`);
+    }
     if (!before || !sameValue(normalizeLook(before.look), after.look)) {
       lines.push(`**Look:** ${describeLook(after.look)}`);
     }
@@ -4651,6 +4676,22 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   }
 
   const ticketPanelName = (panel) => `${panel.id === MAIN_PANEL ? "Main ticket panel" : "Ticket panel"} "${panel.look.title || "🎫 Need help?"}"`;
+
+  // Why `session`'s person can't have the roles that panel `after` gives when
+  // staff close a ticket and panel `before` didn't: like on a role panel, both
+  // the bot and whoever adds a role must be above it. Undefined when they can.
+  async function closeRoleRefusal(guildId, session, before, after) {
+    const added = addedCloseRoles(before, after);
+    if (added.length === 0) {
+      return undefined;
+    }
+    const context = await panelContext(guildId, session);
+    return context.roles
+      .filter((role) => added.includes(role.id))
+      .map((role) => apiRoleProblem(role, context))
+      .find(Boolean)
+      ?.replace("so members can't give it to themselves", "so it can't be given when a ticket closes");
+  }
 
   // Creates (panelId null) or changes a ticket panel.
   async function saveTicketPanel(request, reply, panelId) {
@@ -4685,6 +4726,10 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
         return reply.code(400).send({ error: "invalid-panel", ...planLimitMessage(limitPlanOf(guildId), "ticketCategories") });
       }
       const draft = { id: current?.id ?? newPanelId(extras), ...content };
+      const refusal = await closeRoleRefusal(guildId, session, current, draft);
+      if (refusal) {
+        return reply.code(400).send({ error: "invalid-panel", message: refusal });
+      }
       let messageId = null;
       if (draft.channelId) {
         try {

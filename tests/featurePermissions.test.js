@@ -12,7 +12,7 @@ import {
   serverProblems,
   setPermissionReportSink,
 } from "../src/permissions/botAccess.js";
-import { evaluateNeeds, featureNeeds, missingNames, newProblems } from "../src/permissions/featureNeeds.js";
+import { evaluateNeeds, featureNeeds, givenRoles, missingNames, newProblems } from "../src/permissions/featureNeeds.js";
 import { Setting } from "../src/settings/guildSettings.js";
 
 const GUILD = "100000000000000001";
@@ -68,6 +68,23 @@ describe("featureNeeds", () => {
     const channels = featureNeeds({ [Setting.TICKETS]: { channelId: TICKETS }, [Setting.TICKET_PANEL]: { mode: "channel", categoryId: CATEGORY } });
     expect(channels.map((need) => need.channelId)).toEqual([TICKETS, CATEGORY]);
     expect(channels[1].permissions).toEqual(expect.arrayContaining(["ManageChannels", "ManageRoles"]));
+  });
+
+  it("asks for Manage Roles for a role given when tickets close, and lists it with the roles Rabble gives", () => {
+    const giving = [
+      { [Setting.TICKETS]: { channelId: TICKETS, closeRoleIds: [OTHER_ROLE] } },
+      { [Setting.TICKETS]: { channelId: TICKETS }, [Setting.TICKET_CATEGORIES]: [{ id: "a", label: "A", closeRoleIds: [OTHER_ROLE] }] },
+      { [Setting.TICKET_PANELS]: [{ id: "b", channelId: TICKETS, closeRoleIds: [OTHER_ROLE], categories: [{ id: "a", label: "A", closeRoleIds: [OTHER_ROLE] }] }] },
+    ];
+    for (const settings of giving) {
+      expect(featureNeeds(settings)).toContainEqual({ feature: "tickets", permissions: ["ManageRoles"], channelId: null, optional: false });
+      expect(givenRoles(settings)).toEqual([{ roleId: OTHER_ROLE, use: "ticketClose", page: "tickets" }]);
+    }
+    // Not for a panel that isn't posted, or one that gives nothing.
+    for (const settings of [{ [Setting.TICKETS]: { closeRoleIds: [OTHER_ROLE] } }, { [Setting.TICKETS]: { channelId: TICKETS, closeRoleIds: [] } }]) {
+      expect(featureNeeds(settings).filter((need) => need.permissions.includes("ManageRoles"))).toEqual([]);
+      expect(givenRoles(settings)).toEqual([]);
+    }
   });
 
   it("asks for Manage Roles for autoroles, color roles and anti-nuke's role stripping", () => {

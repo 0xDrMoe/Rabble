@@ -960,9 +960,12 @@ export const COMMAND_PARTS = [
             options: [["channel", "The panel's channel. Only needed when the server has more than one panel."]],
           },
           {
-            usage: "/tickets close [reason]",
-            what: "Closes the ticket you're in: saves a transcript to the ticket log, then deletes the thread or channel 5 seconds later (or keeps it for staff, if the panel says so). The 🔒 button in the ticket does the same. On panels with **Only the claimer can reply or close** on, a claimed ticket can only be closed by the staff member who claimed it.",
-            options: [["reason", "Why it's closed, up to 300 characters. Shown in the ticket and the log."]],
+            usage: "/tickets close [reason] [give-role]",
+            what: "Closes the ticket you're in: saves a transcript to the ticket log, then deletes the thread or channel 5 seconds later (or keeps it for staff, if the panel says so). The 🔒 button in the ticket does the same. If the ticket gives a role when staff close it (set on the Tickets page), the member who opened it gets the role now; members who close their own ticket don't. On panels with **Only the claimer can reply or close** on, a claimed ticket can only be closed by the staff member who claimed it.",
+            options: [
+              ["reason", "Why it's closed, up to 300 characters. Shown in the ticket and the log."],
+              ["give-role", "`False` closes the ticket without giving the member its role, say when a check didn't work out. Left out, they get it. It changes nothing for a ticket that gives no role."],
+            ],
           },
           {
             usage: "/tickets add member",
@@ -1027,7 +1030,7 @@ export const COMMAND_PARTS = [
           },
           {
             usage: "/tickets close-request [reason]",
-            what: "Posts a message in the ticket asking the member whether it can be closed, pinging them, with ✅ **Close ticket** and 💬 **Keep it open** buttons. Close works like `/tickets close`; Keep it open just says so. In a claimed ticket on a panel with **Only the claimer can reply or close** on, only the claimer can ask, and the member's Close then counts. **Ticket staff.**",
+            what: "Posts a message in the ticket asking the member whether it can be closed, pinging them, with ✅ **Close ticket** and 💬 **Keep it open** buttons. Close works like `/tickets close`; Keep it open just says so. When the member accepts, it counts as staff closing the ticket, so they also get the role it gives. In a claimed ticket on a panel with **Only the claimer can reply or close** on, only the claimer can ask, and the member's Close then counts. **Ticket staff.**",
             options: [["reason", "Why you think it's done, like `Refund sent`, up to 300 characters."]],
           },
           {

@@ -72,10 +72,10 @@ export const Setting = Object.freeze({
   WEEKLY_REPORT_CHANNEL: "weeklyReportChannelId", // staff channel for the weekly server report each Monday; unset = not posted (see stats/weeklyReport.js)
   UPDATES_CHANNEL: "updatesChannelId", // staff channel for news about Rabble from its developers; unset = where Rabble can already post for the moderators, if anywhere (see news/updatesChoice.js)
   UPDATES: "rabbleUpdates", // false: the server turned that news off
-  TICKETS: "tickets", // the main ticket panel, { channelId, messageId, staffRoleIds, openRoleIds, title, message } (see tickets/panels.js)
+  TICKETS: "tickets", // the main ticket panel, { channelId, messageId, staffRoleIds, openRoleIds, closeRoleIds, title, message } (see tickets/panels.js)
   TICKET_PANEL: "ticketPanel", // how the ticket panel looks and what tickets start with, an object (see tickets/panel.js)
-  TICKET_CATEGORIES: "ticketCategories", // the main panel's kinds of ticket, [{ id, label, emoji, description, staffRoleIds, openRoleIds, style, intro, nameFormat, pingStaff, questions }] (see tickets/categories.js)
-  TICKET_PANELS: "ticketPanels", // every other ticket panel, [{ id, channelId, messageId, staffRoleIds, openRoleIds, look, categories }] (see tickets/panels.js)
+  TICKET_CATEGORIES: "ticketCategories", // the main panel's kinds of ticket, [{ id, label, emoji, description, staffRoleIds, openRoleIds, style, intro, nameFormat, pingStaff, questions, closeRoleIds }] (see tickets/categories.js)
+  TICKET_PANELS: "ticketPanels", // every other ticket panel, [{ id, channelId, messageId, staffRoleIds, openRoleIds, closeRoleIds, look, categories }] (see tickets/panels.js)
   TICKET_LOG_CHANNEL: "ticketLogChannelId", // where ticket events are posted; unset = the mod-log channel (see tickets/ticketLog.js)
   DISABLED_TICKET_LOG_EVENTS: "disabledTicketLogEvents", // ticket events not posted, a list of names (they're still saved)
   TICKET_TRANSCRIPT_FILE: "ticketTranscriptFile", // false: closed-ticket log entries don't attach the transcript .html (the View transcript button stays)

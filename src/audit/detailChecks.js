@@ -31,7 +31,7 @@ const EVERYDAY = [
   ["PinMessages", "any member can pin and unpin messages"],
   ["BypassSlowmode", "slowmode does nothing, since every member ignores it"],
 ];
-const USES = { autorole: "given to every new member", rolePanel: "self-serve on a role panel", levelReward: "level reward", color: "self-serve color role", weeklyBoard: "weekly top member", birthday: "birthday role", proSupporter: "Pro supporter role", quarantine: "quarantine role" };
+const USES = { autorole: "given to every new member", rolePanel: "self-serve on a role panel", levelReward: "level reward", color: "self-serve color role", weeklyBoard: "weekly top member", birthday: "birthday role", ticketClose: "given when staff close a ticket", proSupporter: "Pro supporter role", quarantine: "quarantine role" };
 const DESTRUCTIVE = new Set(["ChannelDelete", "RoleDelete", "MemberBanAdd", "MemberKick", "MemberPrune", "WebhookDelete", "EmojiDelete"]);
 const SENSITIVE = { BotAdd: "added the bot", WebhookCreate: "created the webhook", IntegrationCreate: "added the integration", GuildUpdate: "changed server settings" };
 
