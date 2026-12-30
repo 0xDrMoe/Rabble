@@ -203,6 +203,7 @@ import { registerStickyRoutes } from "./routes/stickies.js";
 import { registerApplicationRoutes } from "./routes/applications.js";
 import { registerEconomyRoutes } from "./routes/economy.js";
 import { registerServerTemplateRoutes } from "./routes/serverTemplates.js";
+import { upgradeTemplateStates } from "../serverTemplates/upgrade.js";
 import { FORM_HOOK_PREFIX, registerFormRoutes } from "./routes/forms.js";
 import { PRO_FEATURES, ProFeature } from "./public/proFeatures.js";
 import { registerBillingRoutes, STRIPE_HOOK_PATH } from "./routes/billing.js";
@@ -571,6 +572,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   const tempRoles = new TempRoleStore(db);
   const appeals = new AppealStore(db);
   const sentMessages = new SentMessageStore(db);
+  await upgradeTemplateStates({ guildSettings, activity, sentMessages }).catch((error) => logger.warn("Couldn't prepare older server templates for undoing", { error }));
   const feeds = new FeedStore(db);
   const stickies = new StickyStore(db);
   const applications = new ApplicationStore(db);
@@ -1178,6 +1180,9 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     return NORMALIZE[setting] ? NORMALIZE[setting](saved) : saved;
   };
   const sameValue = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  // Whether a saved setting is still what it was. The Activity page keeps
+  // settings the way savedValue() gives them, so that counts as the same.
+  const isStill = (setting, was, now) => sameValue(now, was) || (Boolean(NORMALIZE[setting]) && sameValue(NORMALIZE[setting](now), was));
   // The server's plan for the page: { id, limits, source, expiresAt, trialAvailable, trialDays }.
   // `session`: whether Pro comes from this person's own subscription.
   const planJson = (guildId, session = null) => {
@@ -3607,6 +3612,23 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     });
   }
 
+  // Deletes a role panel's message and forgets the panel. Returns the panel,
+  // or undefined when it's gone already.
+  const removeRolePanel = (guildId, panelId) =>
+    panelLocks.run(guildId, async () => {
+      guildSettings.reloadIfChanged();
+      const panels = panelsOf(guildSettings, guildId);
+      const panel = panels.find((entry) => entry.id === panelId);
+      if (!panel) {
+        return undefined;
+      }
+      if (panel.messageId) {
+        await discord.deleteMessage(panel.channelId, panel.messageId).catch(() => {});
+      }
+      await savePanels(guildId, panels.filter((entry) => entry !== panel));
+      return panel;
+    });
+
   function panelRefused(reply, error) {
     if (error.status === 400) {
       return reply.code(400).send({ error: "discord-refused", ...apiMessage("panelRefused") });
@@ -3699,21 +3721,12 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       return reply;
     }
     const { guildId, session } = access;
-    const panelId = panelNumber(request.params.panelId);
-    return panelLocks.run(guildId, async () => {
-      guildSettings.reloadIfChanged();
-      const panels = panelsOf(guildSettings, guildId);
-      const panel = panels.find((entry) => entry.id === panelId);
-      if (!panel) {
-        return reply.code(404).send({ error: "not-found", ...apiMessage("rolePanelAlreadyGone") });
-      }
-      if (panel.messageId) {
-        await discord.deleteMessage(panel.channelId, panel.messageId).catch(() => {});
-      }
-      await savePanels(guildId, panels.filter((entry) => entry !== panel));
-      await logAction(guildId, session, `**Role panel deleted:** #${panel.id} ${panel.title}`, []);
-      return { settings: settingsJson(guildId) };
-    });
+    const panel = await removeRolePanel(guildId, panelNumber(request.params.panelId));
+    if (!panel) {
+      return reply.code(404).send({ error: "not-found", ...apiMessage("rolePanelAlreadyGone") });
+    }
+    await logAction(guildId, session, `**Role panel deleted:** #${panel.id} ${panel.title}`, []);
+    return { settings: settingsJson(guildId) };
   });
 
   // --- Color roles ----------------------------------------------------------------
@@ -4542,6 +4555,28 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     });
   }
 
+  // Deletes a ticket panel's message and forgets the panel. Returns the panel,
+  // or undefined when it isn't posted. The main one's look and ticket types
+  // stay, ready to post again.
+  const takeDownTicketPanel = (guildId, panelId) =>
+    panelLocks.run(guildId, async () => {
+      guildSettings.reloadIfChanged();
+      const extras = extraPanels(guildSettings, guildId);
+      const panel = panelId === MAIN_PANEL ? mainPanel(guildSettings, guildId) : extras.find((entry) => entry.id === panelId);
+      if (!panel || (panel.id === MAIN_PANEL && !isPosted(panel))) {
+        return undefined;
+      }
+      if (panel.messageId) {
+        await discord.deleteMessage(panel.channelId, panel.messageId).catch(() => {});
+      }
+      if (panel.id === MAIN_PANEL) {
+        await saveMainPanel(guildSettings, guildId, { channelId: null, messageId: null });
+      } else {
+        await saveExtraPanels(guildSettings, guildId, extras.filter((entry) => entry !== panel));
+      }
+      return panel;
+    });
+
   const roleMentions = (roleIds) => (roleIds.length > 0 ? roleIds.map((id) => `<@&${id}>`).join(" ") : "none");
 
   // What changed between two versions of a panel, for the Activity page and the log.
@@ -4640,31 +4675,17 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       return reply;
     }
     const { guildId, session } = access;
-    const { panelId } = request.params;
-    return panelLocks.run(guildId, async () => {
-      guildSettings.reloadIfChanged();
-      const extras = extraPanels(guildSettings, guildId);
-      const panel = panelId === MAIN_PANEL ? mainPanel(guildSettings, guildId) : extras.find((entry) => entry.id === panelId);
-      if (!panel || (panel.id === MAIN_PANEL && !isPosted(panel))) {
-        return reply.code(404).send({ error: "not-found", ...apiMessage("ticketPanelAlreadyGone") });
-      }
-      if (panel.messageId) {
-        await discord.deleteMessage(panel.channelId, panel.messageId).catch(() => {});
-      }
-      if (panel.id === MAIN_PANEL) {
-        // Its look and ticket types stay, ready to post again.
-        await saveMainPanel(guildSettings, guildId, { channelId: null, messageId: null });
-      } else {
-        await saveExtraPanels(guildSettings, guildId, extras.filter((entry) => entry !== panel));
-      }
-      await logAction(guildId, session, `**${ticketPanelName(panel)} ${panel.id === MAIN_PANEL ? "taken down" : "deleted"}**${panel.channelId ? ` from <#${panel.channelId}>` : ""}`, []);
-      return { settings: settingsJson(guildId) };
-    });
+    const panel = await takeDownTicketPanel(guildId, request.params.panelId);
+    if (!panel) {
+      return reply.code(404).send({ error: "not-found", ...apiMessage("ticketPanelAlreadyGone") });
+    }
+    await logAction(guildId, session, `**${ticketPanelName(panel)} ${panel.id === MAIN_PANEL ? "taken down" : "deleted"}**${panel.channelId ? ` from <#${panel.channelId}>` : ""}`, []);
+    return { settings: settingsJson(guildId) };
   });
 
   // --- Server templates -------------------------------------------------------
 
-  registerServerTemplateRoutes(app, { discord, guildSettings, sentMessages, requireGuild, logAction, applySettings, addTicketPanel, addRolePanel, logger, pauseMs: templatePauseMs });
+  registerServerTemplateRoutes(app, { db, discord, guildSettings, sentMessages, tickets, voiceTimes, requireGuild, logAction, applySettings, isStill, addTicketPanel, takeDownTicketPanel, addRolePanel, removeRolePanel, logger, pauseMs: templatePauseMs });
 
   // --- Backup ---------------------------------------------------------------
 

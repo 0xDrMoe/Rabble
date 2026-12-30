@@ -677,10 +677,19 @@ The dashboard's **Templates** page sets a server up in one go: pick **Gaming**, 
 - **What starts unticked:** a feature that would post in a channel the server made itself, the role panel on a Community server (Discord's Onboarding does that better), and moderator rights for an existing role that can't ban anyone yet.
 - **Permissions:** the Moderator role only gets what both Rabble and the person adding the template may do, and nobody gets the role. A role that only shares a name with one of the template's is never handed out or let into staff channels. Staff channels and logs are hidden from members, and an existing log channel or staff category is only used if members can't see it.
 - **Discord's rules:** announcement channels and forums need a Community server and are text channels elsewhere. The preview says so when a server is full, or when Rabble lacks a permission.
-- **Adding it** happens in the background, one step at a time (at most 4 servers at once), so the page can be left. It ends with what was made, what wasn't and why, and what's left to do by hand. One failure doesn't stop the rest; three in a row do. A restart stops it after the current step. What was made is saved as it goes, so adding the template again carries on. It's one entry on the Activity page, where the settings it changed can be undone.
+- **Adding it** happens in the background, one step at a time (at most 4 servers at once), so the page can be left. It ends with what was made, what wasn't and why, and what's left to do by hand. One failure doesn't stop the rest; three in a row do. A restart stops it after the current step. What was made is saved as it goes, so adding the template again carries on. It's one entry on the Activity page, whose own Undo only puts the settings back.
+- **Undoing it:** **Undo** on the template's card takes back what that template made or switched on, as long as it's as good as new. The page shows what goes, what stays and why, and everything is looked at again right before it goes.
+  - **A channel stays** when anyone wrote in it or made a thread, is in it (voice), or when an invite link, a planned event, a webhook, Onboarding, the server's own settings or another feature of Rabble uses it. The greetings, logs, panels and starter rules Rabble posted by itself don't count, unless someone edited the rules or there are 100 messages or more.
+  - **A role stays** when a member has it, when any of the above uses it, or when it's in the permissions of a channel the template didn't make.
+  - **A feature stays** when its settings were changed since, and tickets as long as one is open. What members earned or saved, like XP and birthdays, is never deleted.
+  - **A category goes** once nothing is left in it, unless it was renamed or something uses it.
+  - **What starts unticked:** anything with another name by now, a channel with more than 10 posts by Rabble, a role that opens a channel that stays, a feature whose channel or role stays, and moderator rights that people are using.
+  - Whoever undoes it needs **Manage Channels** and **Manage Roles** in Discord themselves.
+  - Templates added before 3.95 can be undone too: when the dashboard starts, `upgrade.js` works out once what they made from the Activity page's entries.
+  - A new table that points at channels or roles belongs in `TABLES` in `usage.js`, so an undo sees it; `tests/serverTemplateUndo.test.js` fails until it's there. New settings are looked at by themselves, and `PAGE_OF` gives them a link to their page.
 - **Adding a template or changing one:** everything is in `src/serverTemplates/templates.js`, plus its `templateName_<id>` and `templateAbout_<id>` strings. A channel's or role's `key` is how servers remember it, so don't reuse one for something else. `tests/serverTemplates.test.js` checks each template and adds it to a pretend server that refuses what Discord refuses.
 - Channel names, role names, ticket types and starter rules are in English; the page and the bot's own messages follow the chosen language.
-- Code: `src/serverTemplates/` (`plan.js` compares, `apply.js` makes), `src/dashboard/routes/serverTemplates.js`, and `src/dashboard/public/templateSelection.js` for the ticks, shared by the page and the server.
+- Code: `src/serverTemplates/` (`plan.js` compares and `apply.js` makes; `usage.js` finds what's in use, `undo.js` says what can go and `remove.js` takes it away), `serverTemplates.js` and `serverTemplateUndo.js` in `src/dashboard/routes/`, and `src/dashboard/public/templateSelection.js` for the ticks, shared by the page and the server.
 
 ### Settings backup
 
@@ -1126,7 +1135,7 @@ src/
   logs/                  Logs channel, server log, posting to log channels, and a channel per log type (logRoutes.js)
   moderation/            Moderation: cases (SQLite), checks, actions, mod log, temporary bans
   settings/              Per-server settings (saved in data/bot.db)
-  serverTemplates/       Server templates: the ready-made setups (templates.js), what one would add to a server (plan.js), making it (apply.js), channel permissions (overwrites.js) and what was made (state.js)
+  serverTemplates/       Server templates: the ready-made setups (templates.js), what one would add to a server (plan.js), making it (apply.js), channel permissions (overwrites.js), what was made (state.js) and undoing it (undo.js, usage.js, remove.js)
   storage/               The SQLite database: opening it and schema migrations
   dashboard/             Web dashboard: server.js (start), app.js (routes), Discord login, sessions, settings backup and restore (backup.js)
     public/              The dashboard page (plain HTML, CSS and JavaScript, no build step) and its locales

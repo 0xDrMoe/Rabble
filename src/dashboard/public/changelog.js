@@ -17,6 +17,14 @@
 
 export const CHANGELOG = [
   {
+    version: "3.95.0",
+    date: "2026-12-29",
+    changes: [
+      { title: "Added", items: ["Server templates can be undone: Rabble takes back the channels, roles and features one added, as long as nobody uses them yet."] },
+      { title: "Fixed", items: ["Fixed an issue with how some changes were shown on the Activity page."] },
+    ],
+  },
+  {
     version: "3.94.8",
     date: "2026-12-29",
     changes: [

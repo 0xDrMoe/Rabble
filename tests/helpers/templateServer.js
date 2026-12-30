@@ -1,9 +1,10 @@
 // An in-memory Discord server for the server template tests. It answers the
 // dashboard's calls (src/dashboard/discordApi.js) for reading a server, making
-// roles and channels and posting, and refuses what Discord refuses: more
-// permissions than the bot has, forums without Community, a full server,
-// posting where the bot may not. Permissions for a role that doesn't exist are
-// refused too: whatever Discord makes of those, they should never be sent.
+// and deleting roles and channels and posting, and refuses what Discord
+// refuses: more permissions than the bot has, forums without Community, a full
+// server, posting where the bot may not, deleting a Community server's rules
+// channel. Permissions for a role that doesn't exist are refused too: whatever
+// Discord makes of those, they should never be sent.
 import { ChannelType, PermissionFlagsBits } from "discord.js";
 import { vi } from "vitest";
 import { INVITE_PERMISSIONS } from "../../src/guilds/invite.js";
@@ -21,6 +22,8 @@ const has = (bits, ...names) => names.every((name) => (bits & PermissionFlagsBit
 
 const refuse = (status, code, message) => Object.assign(new Error(message), { name: "DiscordAPIError", status, code });
 const noPermission = () => refuse(403, 50013, "Missing Permissions");
+const UNKNOWN_CODES = { Channel: 10003, Message: 10008, Role: 10011, "Voice State": 10065 };
+const unknown = (what) => refuse(404, UNKNOWN_CODES[what], `Unknown ${what}`);
 const invalid = (what) => refuse(400, 50035, `Invalid Form Body: ${what}`);
 
 // Options:
@@ -61,14 +64,28 @@ export function templateServer({ guildId = "900000000000000001", ownerId = "3000
           ]),
       ...channels.map((channel, index) => ({ type: GuildText, position: 10 + index, parent_id: null, permission_overwrites: [], ...channel })),
     ],
-    messages: new Map(), // channel ID → what was posted there
+    messages: new Map(), // channel ID → its messages, oldest first
     members: new Map(Object.entries(members)),
+    threads: [], // { id, parent_id, type, archived }
+    invites: [],
+    webhooks: [],
+    events: [],
+    onboarding: { enabled: false, default_channel_ids: [], prompts: [] },
+    voice: new Map(), // user ID → the voice channel they're in
   };
   const me = { user: { id: BOT }, roles: [BOT_ROLE] };
   const copy = (value) => structuredClone(value);
   const reader = (member = me) => apiPermissionReader({ guildId, guild: state.guild, channels: state.channels, me: member, botId: member.user.id });
   const botBits = () => reader().server();
   const channelById = (id) => state.channels.find((channel) => channel.id === id);
+  const canIn = (channelId, ...names) => has(reader().channel(channelId) ?? 0n, ...names);
+  // Puts a message in a channel, by Rabble unless `message` says otherwise.
+  const write = (channelId, message) => {
+    const written = { id: newId(), type: 0, author: { id: BOT }, edited_timestamp: null, embeds: [], ...copy(message) };
+    channelById(channelId).last_message_id = written.id;
+    state.messages.set(channelId, [...(state.messages.get(channelId) ?? []), written]);
+    return written;
+  };
 
   const discord = {
     guild: vi.fn(async () => copy(state.guild)),
@@ -148,10 +165,92 @@ export function templateServer({ guildId = "900000000000000001", ownerId = "3000
       if (!bits || !has(bits, "ViewChannel", "SendMessages") || (body.embeds?.length > 0 && !has(bits, "EmbedLinks"))) {
         throw noPermission();
       }
-      const message = { id: newId() };
-      channelById(channelId).last_message_id = message.id;
-      state.messages.set(channelId, [...(state.messages.get(channelId) ?? []), copy(body)]);
-      return message;
+      return copy(write(channelId, body));
+    }),
+    deleteMessage: vi.fn(async (channelId, messageId) => {
+      const messages = state.messages.get(channelId) ?? [];
+      if (!messages.some((message) => message.id === messageId)) {
+        throw unknown("Message");
+      }
+      // Discord keeps last_message_id as it is.
+      state.messages.set(channelId, messages.filter((message) => message.id !== messageId));
+    }),
+
+    deleteChannel: vi.fn(async (_guildId, channelId) => {
+      const channel = channelById(channelId);
+      if (!channel) {
+        throw unknown("Channel");
+      }
+      if (!canIn(channelId, "ViewChannel", "ManageChannels")) {
+        throw noPermission();
+      }
+      if (state.guild.features.includes("COMMUNITY") && [state.guild.rules_channel_id, state.guild.public_updates_channel_id].includes(channelId)) {
+        throw refuse(400, 50074, "Cannot delete a channel required for Community guilds");
+      }
+      state.channels = state.channels.filter((entry) => entry !== channel);
+      state.channels.filter((entry) => entry.parent_id === channelId).forEach((entry) => (entry.parent_id = null));
+      state.messages.delete(channelId);
+    }),
+    deleteRole: vi.fn(async (_guildId, roleId) => {
+      const role = state.guild.roles.find((entry) => entry.id === roleId);
+      if (!role) {
+        throw unknown("Role");
+      }
+      if (!has(botBits(), "ManageRoles") || role.position >= reader().topPosition || role.managed || roleId === guildId) {
+        throw noPermission();
+      }
+      state.guild.roles = state.guild.roles.filter((entry) => entry !== role);
+      state.channels.forEach((channel) => (channel.permission_overwrites = channel.permission_overwrites.filter((entry) => entry.id !== roleId)));
+      state.members.forEach((roleIds, userId) => state.members.set(userId, roleIds.filter((id) => id !== roleId)));
+    }),
+
+    channelMessages: vi.fn(async (_guildId, channelId, limit) => {
+      const channel = channelById(channelId);
+      if (!channel) {
+        throw unknown("Channel");
+      }
+      if (channel.type === GuildForum || !canIn(channelId, "ViewChannel", ...(channel.type === GuildVoice ? ["Connect"] : []))) {
+        throw noPermission();
+      }
+      return canIn(channelId, "ReadMessageHistory") ? copy((state.messages.get(channelId) ?? []).slice(-limit).reverse()) : [];
+    }),
+    activeThreads: vi.fn(async () => copy(state.threads.filter((thread) => !thread.archived && canIn(thread.parent_id, "ViewChannel")))),
+    archivedThreads: vi.fn(async (_guildId, channelId, kind) => {
+      if (!canIn(channelId, "ViewChannel", "ReadMessageHistory", ...(kind === "private" ? ["ManageThreads"] : []))) {
+        throw noPermission();
+      }
+      const isPrivate = (thread) => thread.type === ChannelType.PrivateThread;
+      return copy(state.threads.filter((thread) => thread.archived && thread.parent_id === channelId && isPrivate(thread) === (kind === "private")));
+    }),
+    // Discord leaves out the roles nobody has.
+    roleMemberCounts: vi.fn(async () => {
+      const counts = {};
+      [...state.members.values()].flat().forEach((roleId) => (counts[roleId] = (counts[roleId] ?? 0) + 1));
+      return counts;
+    }),
+    invites: vi.fn(async () => {
+      if (!has(botBits(), "ManageGuild") && !has(botBits(), "ViewAuditLog")) {
+        throw noPermission();
+      }
+      return copy(state.invites);
+    }),
+    webhooks: vi.fn(async () => {
+      if (!has(botBits(), "ManageWebhooks")) {
+        throw noPermission();
+      }
+      return copy(state.webhooks);
+    }),
+    scheduledEvents: vi.fn(async () => copy(state.events)),
+    onboarding: vi.fn(async () => copy(state.onboarding)),
+    voiceState: vi.fn(async (_guildId, userId) => {
+      const channelId = state.voice.get(userId);
+      if (!channelId) {
+        throw unknown("Voice State");
+      }
+      if (!canIn(channelId, "ViewChannel", "Connect")) {
+        throw noPermission();
+      }
+      return { guild_id: guildId, user_id: userId, channel_id: channelId };
     }),
   };
 
@@ -159,6 +258,8 @@ export function templateServer({ guildId = "900000000000000001", ownerId = "3000
     guildId,
     state,
     discord,
+    // Someone writes in a channel: say("general", { author: { id: "3…" }, content: "hi" }).
+    say: (channelName, message = {}) => write(state.channels.find((channel) => channel.name === channelName).id, { author: { id: "300000000000000098" }, content: "Hello", ...message }),
     channel: (name, type) => state.channels.find((channel) => channel.name === name && (type === undefined || channel.type === type)),
     role: (name) => state.guild.roles.find((role) => role.name === name),
     posted: (name) => state.messages.get(state.channels.find((channel) => channel.name === name)?.id) ?? [],

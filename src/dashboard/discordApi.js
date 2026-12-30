@@ -473,6 +473,25 @@ export function createDiscordApi({ config, fetch = globalThis.fetch, rest }) {
       channels.forget(guildId);
     },
 
+    // What a server uses, asked before a server template is undone
+    // (serverTemplates/usage.js). These take the server's ID first, also where
+    // Discord doesn't need it, so a server's own bot asks for itself.
+    //
+    // A channel's newest messages. Nothing without Read Message History.
+    channelMessages: (_guildId, channelId, limit) => bot.get(Routes.channelMessages(channelId), { query: new URLSearchParams({ limit: String(limit) }) }),
+    // The threads that are open, over the whole server.
+    activeThreads: async (guildId) => (await bot.get(Routes.guildActiveThreads(guildId))).threads ?? [],
+    // A few of a channel's closed threads; `kind` is "public" or "private" (needs Manage Threads).
+    archivedThreads: async (_guildId, channelId, kind) => (await bot.get(Routes.channelThreads(channelId, kind), { query: new URLSearchParams({ limit: "10" }) })).threads ?? [],
+    // { roleId: how many members have it }, without @everyone.
+    roleMemberCounts: (guildId) => bot.get(Routes.guildRoleMemberCounts(guildId)),
+    invites: (guildId) => bot.get(Routes.guildInvites(guildId)),
+    webhooks: (guildId) => bot.get(Routes.guildWebhooks(guildId)),
+    scheduledEvents: (guildId) => bot.get(Routes.guildScheduledEvents(guildId)),
+    onboarding: (guildId) => bot.get(Routes.guildOnboarding(guildId)),
+    // Where someone is in voice ({ channel_id }). A 404 when they're in no channel.
+    voiceState: (guildId, userId) => bot.get(Routes.guildVoiceState(guildId, userId)),
+
     // Who added the bot to the server, from the audit log (kept 45 days), or
     // null if it isn't there or the bot can't read it (View Audit Log).
     // The bot's user ID is its application's ID.

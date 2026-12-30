@@ -7,7 +7,8 @@
 //   GET  /api/guilds/:id/template-run         how far it is
 //
 // A template only adds. It never renames, moves, changes or deletes a channel,
-// role or setting the server already has.
+// role or setting the server already has. Undoing one is in
+// serverTemplateUndo.js.
 //
 // Registered by buildDashboard (../app.js).
 
@@ -24,53 +25,36 @@ import { messageSummary } from "../../messages/embedMessage.js";
 import { apiPermissionReader } from "../../permissions/apiPermissions.js";
 import { applyTemplate } from "../../serverTemplates/apply.js";
 import { moderatorsOf, planTemplate } from "../../serverTemplates/plan.js";
-import { rememberMade, rememberRun, templateState } from "../../serverTemplates/state.js";
+import { rememberFeature, rememberMade, rememberRules, rememberRun, templateState } from "../../serverTemplates/state.js";
 import { channelsOf, Feature, PING_PANEL, RULES_TITLE, rulesText, SERVER_TEMPLATES, templateById } from "../../serverTemplates/templates.js";
+import { FEATURE_SETTINGS, leftSomething } from "../../serverTemplates/undo.js";
 import { Setting } from "../../settings/guildSettings.js";
 import { DEFAULT_NAME_TEMPLATE } from "../../voice/tempVoice.js";
 import { apiMessage } from "../apiMessages.js";
 import { applyPreset, RECOMMENDED_PRESET } from "../public/automodPresets.js";
 import { outOfRoom, selectItems } from "../public/templateSelection.js";
+import { createTemplateRuns, itemsOf } from "../templateRuns.js";
+import { registerServerTemplateUndoRoutes } from "./serverTemplateUndo.js";
 
 const EVERY_PERMISSION = Object.values(PermissionFlagsBits).reduce((bits, bit) => bits | bit, 0n);
-// How long a finished run can still be read, for whoever has the page open.
-const KEEP_RUN_MS = 30 * 60 * 1000;
-// Servers being set up at the same time, over the whole dashboard: they share
-// one allowance of Discord requests with every page that is open.
-export const MAX_RUNS = 4;
+// Someone's permissions, as apiPermissionReader gives them: the owner's, and
+// those of someone Discord doesn't know in the server.
+const OWNER = Object.freeze({ server: () => EVERY_PERMISSION, channel: () => EVERY_PERMISSION, topPosition: Infinity });
+const NOBODY = Object.freeze({ server: () => 0n, channel: () => 0n, topPosition: 0 });
 const STEP_PAUSE_MS = 300;
-const MAX_ITEMS = 200;
 
-// Options: discord, guildSettings, sentMessages (SentMessageStore), logger, and
-// from buildDashboard
+// Options: db, discord, guildSettings, sentMessages (SentMessageStore), tickets
+// (TicketStore), voiceTimes (VoiceTimeStore), logger, and from buildDashboard
 //   requireGuild, logAction
 //   applySettings (guildId, changes)            checks and saves settings, returns what saveSettings does
+//   isStill (setting, was, now)                 whether two values of a setting mean the same
 //   addTicketPanel (guildId, input)             posts the main ticket panel and saves it
+//   takeDownTicketPanel (guildId, panelId)      deletes a ticket panel's message and forgets it
 //   addRolePanel (guildId, session, input)      posts a role panel and saves it
-export function registerServerTemplateRoutes(app, { discord, guildSettings, sentMessages, requireGuild, logAction, applySettings, addTicketPanel, addRolePanel, logger, pauseMs = STEP_PAUSE_MS }) {
-  const runs = new Map(); // guildId → the last run there, as the page gets it (made in the POST below)
-  const starting = new Set(); // servers whose run is being checked
-  const jobs = new Set();
-  let closing = false;
-  // A restart lets the step at hand finish and writes down what was made. Runs
-  // are told to stop as soon as closing starts: onClose only comes once every
-  // open request is answered.
-  app.addHook("preClose", async () => {
-    closing = true;
-  });
-  app.addHook("onClose", async () => {
-    await Promise.allSettled([...jobs]);
-  });
-
-  const isRunning = (guildId) => runs.get(guildId)?.state === "running";
-  const runOf = (guildId) => {
-    const run = runs.get(guildId);
-    if (run?.finishedAt && Date.now() - run.finishedAt > KEEP_RUN_MS) {
-      runs.delete(guildId);
-      return null;
-    }
-    return run ?? null;
-  };
+//   removeRolePanel (guildId, panelId)          deletes a role panel and forgets it
+export function registerServerTemplateRoutes(app, options) {
+  const { discord, guildSettings, sentMessages, requireGuild, logAction, applySettings, addTicketPanel, addRolePanel, logger, pauseMs = STEP_PAUSE_MS } = options;
+  const runs = createTemplateRuns(app, { logger });
 
   const cardOf = (template) => ({
     id: template.id,
@@ -96,17 +80,10 @@ export function registerServerTemplateRoutes(app, { discord, guildSettings, sent
     }
     // A server's own custom bot has its own ID.
     const botId = me.user?.id ?? discord.clientId;
-    const everything = guild.owner_id === session.userId || devView === true;
-    return {
-      guildId,
-      guild,
-      channels,
-      me,
-      botId,
-      botBits: apiPermissionReader({ guildId, guild, channels, me, botId }).server(),
-      personBits: everything ? EVERY_PERMISSION : (apiPermissionReader({ guildId, guild, channels, me: person })?.server() ?? 0n),
-      settings: guildSettings.all(guildId),
-    };
+    const rabble = apiPermissionReader({ guildId, guild, channels, me, botId });
+    const isOwner = guild.owner_id === session.userId || devView === true;
+    const asker = isOwner ? OWNER : (apiPermissionReader({ guildId, guild, channels, me: person }) ?? NOBODY);
+    return { guildId, guild, channels, me, botId, botBits: rabble.server(), personBits: asker.server(), rabble, person: asker, settings: guildSettings.all(guildId) };
   }
 
   const planFor = (server, template) => planTemplate({ ...server, template, remembered: templateState(guildSettings, server.guildId) });
@@ -114,17 +91,24 @@ export function registerServerTemplateRoutes(app, { discord, guildSettings, sent
   const noTemplate = (reply) => reply.code(404).send({ error: "not-found", ...apiMessage("templateGone") });
   const noAnswer = (reply) => reply.code(503).send({ error: "discord-unavailable", ...apiMessage("templateNoAnswer") });
 
+  registerServerTemplateUndoRoutes(app, { ...options, pauseMs, runs, readServer, noTemplate, noAnswer });
+
   app.get("/api/guilds/:id/templates", async (request, reply) => {
     const access = await requireGuild(request, reply, { manage: true });
     if (!access) {
       return reply;
     }
-    return { templates: SERVER_TEMPLATES.map(cardOf), run: runOf(access.guildId), last: templateState(guildSettings, access.guildId).last };
+    const { guildId } = access;
+    const [guild, channels] = await Promise.all([discord.guild(guildId), discord.channels(guildId)]);
+    const state = templateState(guildSettings, guildId);
+    // `added`: something of it is still here, so it can be undone.
+    const added = (template) => leftSomething(template, state, { guild, channels, settings: guildSettings.all(guildId) });
+    return { templates: SERVER_TEMPLATES.map((template) => ({ ...cardOf(template), added: added(template) })), run: runs.of(guildId), last: state.last };
   });
 
   app.get("/api/guilds/:id/template-run", async (request, reply) => {
     const access = await requireGuild(request, reply, { manage: true });
-    return access ? { run: runOf(access.guildId) } : reply;
+    return access ? { run: runs.of(access.guildId) } : reply;
   });
 
   app.get("/api/guilds/:id/templates/:template", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (request, reply) => {
@@ -150,18 +134,11 @@ export function registerServerTemplateRoutes(app, { discord, guildSettings, sent
     if (!template) {
       return noTemplate(reply);
     }
-    const items = request.body?.items;
-    if (!Array.isArray(items) || items.length > MAX_ITEMS || !items.every((id) => typeof id === "string")) {
+    const items = itemsOf(request);
+    if (!items) {
       return reply.code(400).send({ error: "bad-items", ...apiMessage("templateNothing") });
     }
-    if (isRunning(guildId) || starting.has(guildId)) {
-      return reply.code(409).send({ error: "running", ...apiMessage("templateRunning") });
-    }
-    if (jobs.size + starting.size >= MAX_RUNS || closing) {
-      return reply.code(503).send({ error: "busy", ...apiMessage("templateBusy") });
-    }
-    starting.add(guildId);
-    try {
+    return runs.claim(guildId, reply, async () => {
       const server = await readServer(access);
       if (!server) {
         return noAnswer(reply);
@@ -179,19 +156,9 @@ export function registerServerTemplateRoutes(app, { discord, guildSettings, sent
       if (outOfRoom(plan, chosen)) {
         return reply.code(409).send({ error: "no-room", ...apiMessage("templateNoRoom") });
       }
-      const run = { template: template.id, state: "running", startedAt: Date.now(), finishedAt: null, done: 0, total: chosen.size, current: null, made: null, added: [], features: [], failed: [], stopped: false };
-      runs.set(guildId, run);
-      const job = addTemplate(run, { access, template, plan, chosen, server })
-        .catch((error) => {
-          logger.error("Adding a server template crashed", { guildId, template: template.id, error });
-          Object.assign(run, { state: "failed", finishedAt: Date.now(), current: null });
-        })
-        .finally(() => jobs.delete(job));
-      jobs.add(job);
+      const run = runs.start(guildId, { template, total: chosen.size, result: { made: null, added: [] } }, (started) => addTemplate(started, { access, template, plan, chosen, server }));
       return reply.code(202).send({ run });
-    } finally {
-      starting.delete(guildId);
-    }
+    });
   });
 
   // Adds what was chosen, keeping `run` up to date for the page, and writes
@@ -201,6 +168,7 @@ export function registerServerTemplateRoutes(app, { discord, guildSettings, sent
     const log = { sections: [], lines: [], notes: [], undo: {} };
     logger.info("Server template started", { guildId, userId: session.userId, template: template.id, items: chosen.size });
     await rememberRun(guildSettings, guildId, { template: template.id, at: run.startedAt, finished: false });
+    const setUp = featureSetups({ guildId, session, template, before: server.settings, log });
     const result = await applyTemplate({
       template,
       plan,
@@ -208,17 +176,17 @@ export function registerServerTemplateRoutes(app, { discord, guildSettings, sent
       server,
       staffRoleIds: moderatorsOf(guildSettings, server),
       discord,
-      setUp: featureSetups({ guildId, session, template, before: server.settings, log }),
-      remember: (kind, key, id) => rememberMade(guildSettings, guildId, kind, key, id),
+      setUp: Object.fromEntries(Object.entries(setUp).map(([key, switchOn]) => [key, (made) => noteChanges(guildId, template, key, () => switchOn(made))])),
+      remember: (kind, key, id) => rememberMade(guildSettings, guildId, kind, key, id, template.id),
       reason: `${template.name} template, added by ${session.username} on the dashboard`,
-      onStep: ({ done, total, id, name }) => Object.assign(run, { done, total, current: id ? { id, name } : null }),
-      shouldStop: () => closing,
+      onStep: runs.progressOf(run),
+      shouldStop: runs.isClosing,
       pauseMs,
       logger,
     });
     Object.assign(run, result, { state: "done", finishedAt: Date.now(), current: null });
     // Cut short by a restart, it stays unfinished: the page then offers to add the rest.
-    if (!(closing && result.stopped)) {
+    if (!(runs.isClosing() && result.stopped)) {
       await rememberRun(guildSettings, guildId, { template: template.id, at: run.startedAt, finished: true });
     }
 
@@ -235,6 +203,21 @@ export function registerServerTemplateRoutes(app, { discord, guildSettings, sent
     ].filter(Boolean);
     logger.info("Server template finished", { guildId, userId: session.userId, template: template.id, ...result.made, features: result.features, failed: result.failed.length });
     await logAction(guildId, session, `**Server template added:** ${template.name}`, [...notes, ...log.lines], log.undo, { sections: log.sections, notes });
+  }
+
+  // Switches a feature on and writes down how that left its settings, so it
+  // can be undone. Also when it only half worked: a panel may be posted already.
+  async function noteChanges(guildId, template, feature, switchOn) {
+    const values = () => FEATURE_SETTINGS[feature].map((setting) => [setting, guildSettings.get(guildId, setting)]);
+    const before = Object.fromEntries(values());
+    try {
+      await switchOn();
+    } finally {
+      const after = Object.fromEntries(values().filter(([setting, value]) => value !== undefined && !isDeepStrictEqual(value, before[setting])));
+      if (Object.keys(after).length > 0) {
+        await rememberFeature(guildSettings, guildId, feature, { by: template.id, after });
+      }
+    }
   }
 
   // How each feature of a template is switched on, for applyTemplate. `before`
@@ -277,6 +260,7 @@ export function registerServerTemplateRoutes(app, { discord, guildSettings, sent
         const message = await discord.postMessage(channelId("rules"), body);
         // Kept with the messages of the Embeds page, where it can be edited.
         sentMessages.add({ guildId, channelId: channelId("rules"), messageId: message.id, summary: messageSummary(body), sentBy: session.userId });
+        await rememberRules(guildSettings, guildId, message.id);
         posted("Starter rules", `posted in <#${channelId("rules")}>`);
       },
 

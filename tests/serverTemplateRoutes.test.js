@@ -4,56 +4,26 @@ import { PermissionFlagsBits } from "discord.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildBackup } from "../src/dashboard/backup.js";
 import { serverCheckup } from "../src/dashboard/checkup.js";
-import { MAX_RUNS } from "../src/dashboard/routes/serverTemplates.js";
+import { MAX_RUNS } from "../src/dashboard/templateRuns.js";
 import { planItems, suggestedItems } from "../src/dashboard/public/templateSelection.js";
 import { SentMessageStore } from "../src/messages/sentMessageStore.js";
 import { templateState } from "../src/serverTemplates/state.js";
 import { channelsOf, SERVER_TEMPLATES, templateById } from "../src/serverTemplates/templates.js";
 import { Setting } from "../src/settings/guildSettings.js";
-import { G1, G2, OTHER, proDashboard, USER } from "./helpers/proDashboard.js";
+import { G1, G2, OTHER, USER } from "./helpers/proDashboard.js";
+import { addTemplate, openTemplates, templatesUrl } from "./helpers/templatePage.js";
 import { BOT, templateServer } from "./helpers/templateServer.js";
 
 const bits = (...names) => names.reduce((all, name) => all | PermissionFlagsBits[name], 0n);
-const url = (path = "", guildId = G1) => `/api/guilds/${guildId}/templates${path}`;
 
 let dash;
+const open = async (place, options) => (dash = await openTemplates(place, options));
 afterEach(async () => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   await dash?.app.close();
   dash = undefined;
 });
-
-// A dashboard on `place`, and someone signed in: its owner, unless
-// `permissions` says what someone else may do there.
-async function open(place, { permissions = null, ...options } = {}) {
-  const guilds = [
-    { id: G1, name: "One", icon: null, owner: permissions === null, permissions: String(permissions ?? PermissionFlagsBits.Administrator) },
-    { id: G2, name: "Two", icon: null, owner: false, permissions: "0" },
-  ];
-  dash = await proDashboard({ ...options, discordExtra: { ...place.discord, fetchUserGuilds: vi.fn(async () => guilds), ...options.discordExtra }, dashboardExtra: { templatePauseMs: 0 } });
-  const cookies = await dash.login();
-  const send = (method, path, body, guildId) => dash.send(cookies, method, url(path, guildId), body);
-  return {
-    ...dash,
-    cookies,
-    send,
-    activity: async () => (await dash.send(cookies, "GET", `/api/guilds/${G1}/activity`)).json().entries,
-    run: async () => (await dash.send(cookies, "GET", `/api/guilds/${G1}/template-run`)).json().run,
-    saved: (setting) => dash.guildSettings.get(G1, setting) ?? null,
-  };
-}
-
-// Adds a template and waits until everything about it is written down.
-async function add(page, id, pick = suggestedItems) {
-  const { plan } = (await page.send("GET", `/${id}`)).json();
-  const before = (await page.activity()).length;
-  const answer = await page.send("POST", `/${id}`, { items: [...pick(plan)] });
-  expect(answer.statusCode, answer.body).toBe(202);
-  expect(answer.json().run).toMatchObject({ template: id, state: "running" });
-  await vi.waitFor(async () => expect((await page.activity()).length).toBe(before + 1), { timeout: 5000 });
-  return page.run();
-}
 
 describe("the Templates page's routes", () => {
   it("list the templates and show what one would add", async () => {
@@ -62,7 +32,7 @@ describe("the Templates page's routes", () => {
     expect(list.statusCode).toBe(200);
     expect(list.json()).toMatchObject({ run: null, last: null });
     expect(list.json().templates.map((template) => template.id)).toEqual(SERVER_TEMPLATES.map((template) => template.id));
-    expect(list.json().templates[0]).toEqual({ id: "gaming", icon: "gamepad", tone: "purple", channels: channelsOf(templateById("gaming")).length, roles: 6, features: templateById("gaming").features });
+    expect(list.json().templates[0]).toEqual({ id: "gaming", icon: "gamepad", tone: "purple", channels: channelsOf(templateById("gaming")).length, roles: 6, features: templateById("gaming").features, added: false });
 
     const preview = await page.send("GET", "/creator");
     expect(preview.statusCode).toBe(200);
@@ -78,7 +48,7 @@ describe("the Templates page's routes", () => {
   it("make what was ticked and switch the features on, as one change", async () => {
     const place = templateServer();
     const page = await open(place);
-    const run = await add(page, "gaming");
+    const run = await addTemplate(page, "gaming");
     expect(run).toMatchObject({ template: "gaming", state: "done", failed: [], stopped: false, current: null, made: { channels: 17, categories: 3, roles: 6 } });
     expect(run.done).toBe(run.total);
     expect(run.features).toEqual(templateById("gaming").features);
@@ -130,7 +100,7 @@ describe("the Templates page's routes", () => {
   it.each(SERVER_TEMPLATES.flatMap(({ id }) => [[id, []], [id, ["COMMUNITY"]]]))("leave the server checkup nothing to say after %s (features: %s)", async (id, features) => {
     const place = templateServer({ features });
     const page = await open(place);
-    const run = await add(page, id, (plan) => planItems(plan).map((item) => item.id));
+    const run = await addTemplate(page, id, (plan) => planItems(plan).map((item) => item.id));
     expect(run.failed).toEqual([]);
     const checkup = serverCheckup({ ...place.server(), settings: page.guildSettings.all(G1), botId: BOT });
     expect(checkup).toEqual({ checked: true, missingPermissions: [], rolesTooHigh: [], missingChannels: [], features: [] });
@@ -142,7 +112,7 @@ describe("the Templates page's routes", () => {
   it("answer support tickets with the Support Team, and log them", async () => {
     const place = templateServer();
     const page = await open(place);
-    await add(page, "support");
+    await addTemplate(page, "support");
     expect(page.saved(Setting.TICKETS).staffRoleIds).toEqual([place.role("Support Team").id]);
     expect(page.saved(Setting.TICKET_LOG_CHANNEL)).toBe(place.channel("ticket-log").id);
     expect(page.saved(Setting.LEVELING)).toBeNull();
@@ -158,7 +128,7 @@ describe("the Templates page's routes", () => {
     });
     const had = structuredClone({ channels: place.state.channels, roles: place.state.guild.roles.map(({ position, ...role }) => role) });
     const page = await open(place);
-    await add(page, "gaming", (plan) => planItems(plan).map((item) => item.id));
+    await addTemplate(page, "gaming", (plan) => planItems(plan).map((item) => item.id));
     const ids = new Set(had.channels.map((channel) => channel.id));
     const now = place.state.channels.filter((channel) => ids.has(channel.id));
     // Only what was posted in them counts as a change.
@@ -184,7 +154,7 @@ describe("the Templates page's routes", () => {
         }),
       },
     });
-    const run = await add(page, "gaming");
+    const run = await addTemplate(page, "gaming");
     expect(page.saved(Setting.STARBOARD)).toEqual(mine);
     expect(page.saved(Setting.TICKET_CATEGORIES)).toEqual(types);
     expect(place.posted("open-a-ticket")).toEqual([]);
@@ -194,11 +164,11 @@ describe("the Templates page's routes", () => {
   it("can be undone where they changed settings, and what they made stays", async () => {
     const place = templateServer();
     const page = await open(place);
-    await add(page, "community");
+    await addTemplate(page, "community");
     const [entry] = await page.activity();
     expect(entry.canUndo).toBe(true);
     const channels = place.state.channels.length;
-    const undone = await dash.send(page.cookies, "POST", `/api/guilds/${G1}/activity/${entry.id}/undo`);
+    const undone = await dash.sendAs(page.cookies, "POST", `/api/guilds/${G1}/activity/${entry.id}/undo`);
     expect(undone.statusCode, undone.body).toBe(200);
     expect(undone.json().skipped).toEqual([]);
     for (const setting of [Setting.WELCOME_CHANNEL, Setting.LOGS_CHANNEL, Setting.MOD_ROLES, Setting.STARBOARD, Setting.BIRTHDAYS]) {
@@ -219,7 +189,7 @@ describe("the Templates page's routes", () => {
     const page = await open(place);
     await page.guildSettings.set(G1, Setting.MOD_ROLES, ["710000000000000009"]);
     await page.guildSettings.set(G1, Setting.TICKET_LOG_CHANNEL, "700000000000000009");
-    const run = await add(page, "support");
+    const run = await addTemplate(page, "support");
     expect(run.failed).toEqual([]);
     const moderator = place.role("Moderator").id;
     expect(page.saved(Setting.MOD_ROLES)).toEqual([moderator]);
@@ -228,7 +198,7 @@ describe("the Templates page's routes", () => {
 
     // Undoing the rest still works, and doesn't bring the deleted ones back.
     const [entry] = await page.activity();
-    const undone = await dash.send(page.cookies, "POST", `/api/guilds/${G1}/activity/${entry.id}/undo`);
+    const undone = await dash.sendAs(page.cookies, "POST", `/api/guilds/${G1}/activity/${entry.id}/undo`);
     expect(undone.statusCode, undone.body).toBe(200);
     expect(page.saved(Setting.WELCOME_CHANNEL)).toBeNull();
     expect(page.saved(Setting.MOD_ROLES)).toEqual([moderator]);
@@ -244,7 +214,7 @@ describe("the Templates page's routes", () => {
     const page = await open(place, { permissions: bits("ManageGuild", "KickMembers") });
     const { plan } = (await page.send("GET", "/gaming")).json();
     expect(plan.roles.find((role) => role.key === "moderator").permissions).toEqual(["KickMembers"]);
-    const run = await add(page, "gaming");
+    const run = await addTemplate(page, "gaming");
     expect(run.failed).toEqual([]);
     expect(BigInt(place.role("Moderator").permissions)).toBe(bits("KickMembers"));
   });
@@ -305,9 +275,9 @@ describe("the Templates page's routes", () => {
     const page = await open(templateServer());
     for (const [method, path] of [["GET", ""], ["GET", "/gaming"], ["POST", "/gaming"]]) {
       expect((await page.send(method, path, method === "POST" ? { items: [] } : undefined, G2)).statusCode, `${method} ${path}`).toBe(403);
-      expect((await dash.send({}, method, url(path), method === "POST" ? { items: [] } : undefined)).statusCode).toBe(401);
+      expect((await dash.sendAs({}, method, templatesUrl(path), method === "POST" ? { items: [] } : undefined)).statusCode).toBe(401);
     }
-    expect((await dash.send(page.cookies, "GET", `/api/guilds/${G2}/template-run`)).statusCode).toBe(403);
+    expect((await dash.sendAs(page.cookies, "GET", `/api/guilds/${G2}/template-run`)).statusCode).toBe(403);
   });
 
   it("let a developer look, not add", async () => {
@@ -350,7 +320,7 @@ describe("the Templates page's routes", () => {
 
   it("forget a finished run after a while, but not that it was added", async () => {
     const page = await open(templateServer());
-    await add(page, "support");
+    await addTemplate(page, "support");
     const now = Date.now();
     vi.spyOn(Date, "now").mockReturnValue(now + 31 * 60_000);
     const later = (await page.send("GET")).json();
@@ -375,7 +345,7 @@ describe("the Templates page's routes", () => {
 
   it("stay out of backups, which go to other servers", async () => {
     const page = await open(templateServer());
-    await add(page, "support");
+    await addTemplate(page, "support");
     const backup = buildBackup({ guildId: G1, guildName: "One", settings: page.guildSettings.all(G1) });
     expect(Object.keys(backup.settings)).toContain(Setting.WELCOME_CHANNEL);
     expect(Object.keys(backup.settings)).not.toContain(Setting.SERVER_TEMPLATE);
