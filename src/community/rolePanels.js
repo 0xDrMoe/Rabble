@@ -17,6 +17,7 @@ import {
 } from "discord.js";
 import { translate } from "../i18n/i18n.js";
 import { isModeratorRole, MODERATOR_PERMISSION_BITS } from "../permissions/moderatorPermissions.js";
+import { outranks } from "../permissions/roleRank.js";
 import { Setting } from "../settings/guildSettings.js";
 import { ceilingFor } from "../dashboard/public/planLimits.js";
 
@@ -207,8 +208,8 @@ export class InvalidPanel extends Error {}
 
 // Why a role (as Discord's API gives it) can't go on a panel, in English for
 // the dashboard, or undefined if it can. The same rules as roleProblem:
-// `botTop` and `adminTop` are the positions of the bot's and the admin's
-// highest roles; the owner may add roles above their own.
+// `botTop` and `adminTop` are the bot's and the admin's highest roles (from
+// topRoleOf, null with none); the owner may add roles above their own.
 export function apiRoleProblem(role, { guildId, botTop, adminTop, isOwner }) {
   const name = `@${role.name}`;
   if (role.id === guildId) {
@@ -220,10 +221,10 @@ export function apiRoleProblem(role, { guildId, botTop, adminTop, isOwner }) {
   if ((BigInt(role.permissions ?? 0) & MODERATOR_PERMISSION_BITS) !== 0n) {
     return `${name} has moderator permissions, so members can't give it to themselves.`;
   }
-  if (role.position >= botTop) {
+  if (!outranks(botTop, role)) {
     return `${name} is above the bot's highest role. Move the bot's role above it first.`;
   }
-  if (!isOwner && role.position >= adminTop) {
+  if (!isOwner && !outranks(adminTop, role)) {
     return `${name} is above your highest role.`;
   }
   return undefined;

@@ -271,6 +271,35 @@ describe("the Templates page's routes", () => {
     expect(MAX_RUNS).toBeGreaterThan(1);
   });
 
+  it("give up when Discord keeps them waiting, and start nothing behind the page's back", async () => {
+    const place = templateServer();
+    const botMember = place.discord.botMember.getMockImplementation();
+    let answerNow;
+    let slow = false;
+    const waiting = new Promise((resolve) => (answerNow = resolve));
+    const answerLate = async (...args) => {
+      if (slow) {
+        await waiting;
+      }
+      return botMember(...args);
+    };
+    const page = await open(place, { dashboardExtra: { templateStartWaitMs: 40 }, discordExtra: { botMember: vi.fn(answerLate) } });
+    const items = ["role:moderator", "feature:moderators"];
+    slow = true;
+    const answer = await page.send("POST", "/gaming", { items });
+    expect([answer.statusCode, answer.json().key]).toEqual([503, "api_templateNoAnswer"]);
+    // Discord answers after all. The person was told it didn't work, so nothing starts.
+    slow = false;
+    answerNow();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(await page.run()).toBeNull();
+    expect(place.discord.createRole).not.toHaveBeenCalled();
+    // Trying again works.
+    expect((await page.send("POST", "/gaming", { items })).statusCode).toBe(202);
+    await vi.waitFor(async () => expect((await page.run()).state).toBe("done"));
+    expect(place.role("Moderator")).toBeDefined();
+  });
+
   it("are for people who manage the server", async () => {
     const page = await open(templateServer());
     for (const [method, path] of [["GET", ""], ["GET", "/gaming"], ["POST", "/gaming"]]) {

@@ -9,6 +9,7 @@ import { countItems, FEATURE_PAGE, outOfRoom, planItems, selectItems, suggestedI
 import { ICONS } from "../src/dashboard/public/ui.js";
 import { membersCanSee } from "../src/permissions/apiPermissions.js";
 import { isModeratorRole } from "../src/permissions/moderatorPermissions.js";
+import { isAbove } from "../src/permissions/roleRank.js";
 import { limitFor, Plan } from "../src/dashboard/public/planLimits.js";
 import { applyTemplate } from "../src/serverTemplates/apply.js";
 import { channelOverwrites, settableBits } from "../src/serverTemplates/overwrites.js";
@@ -669,6 +670,7 @@ describe("Rabble's role", () => {
     const place = templateServer();
     await apply(place, "gaming");
     const rabble = place.state.guild.roles.find((role) => role.id === BOT_ROLE);
-    expect(place.state.guild.roles.filter((role) => role.id !== BOT_ROLE).every((role) => role.position < rabble.position)).toBe(true);
+    // New roles share Rabble's position on a new server: the older role is on top.
+    expect(place.state.guild.roles.filter((role) => role.id !== BOT_ROLE).every((role) => isAbove(rabble, role))).toBe(true);
   });
 });

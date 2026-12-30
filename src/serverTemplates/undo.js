@@ -17,6 +17,7 @@
 
 import { ChannelType } from "discord.js";
 import { missingNames } from "../permissions/featureNeeds.js";
+import { compareRank, outranks as isHigher } from "../permissions/roleRank.js";
 import { Setting } from "../settings/guildSettings.js";
 import { kindOf } from "./plan.js";
 import { channelsOf, Feature } from "./templates.js";
@@ -143,7 +144,7 @@ export function leftSomething(template, state, server) {
 //   template    one of SERVER_TEMPLATES
 //   guild, channels, settings   the server as Discord's API gives it, and its saved settings
 //   state       what templates made and switched on (state.js)
-//   rabble, person   what each may do: { server(), channel(id), topPosition }
+//   rabble, person   what each may do: { server(), channel(id), topRole }
 //               (permissions/apiPermissions.js)
 //   uses        Map of ID → { why, page? } from Discord and Rabble's tables (usage.js)
 //   members     { roleId: how many have it }
@@ -229,7 +230,7 @@ export function planUndo({ template, guild, channels, settings, state, rabble, p
     const found = channels.filter((channel) => !going.has(channel.id) && (listed.has(channel.id) || madeCategories.has(channel.id)) === ours && opensWith(channel, role.id));
     return found.find((channel) => channel.type !== GuildCategory) ?? found[0];
   };
-  const outranks = (who, role) => missingNames(who.server(), ["ManageRoles"]).length === 0 && role.position < who.topPosition;
+  const outranks = (who, role) => missingNames(who.server(), ["ManageRoles"]).length === 0 && isHigher(who.topRole, role);
   const whyRole = (role) => {
     if (holders(role.id) > 0) {
       return stays(Use.MEMBERS, { count: holders(role.id) });
@@ -247,7 +248,7 @@ export function planUndo({ template, guild, channels, settings, state, rabble, p
     }
     return outranks(person, role) ? null : stays(Stay.NOT_YOU);
   };
-  const roleItems = there.roles.sort((a, b) => byPosition(b.item, a.item)).map(({ key, spec, item: role }) => {
+  const roleItems = there.roles.sort((a, b) => compareRank(b.item, a.item)).map(({ key, spec, item: role }) => {
     const channel = opened(role, { ours: true })?.name ?? null;
     const note = spec && role.name !== spec.name ? UndoNote.RENAMED : channel ? UndoNote.OPENS : null;
     return { id: `role:${key}`, key, name: role.name, color: role.color ?? 0, existingId: role.id, channel, ...linksOf(role.id), ...(whyRole(role) ?? goes(note)) };

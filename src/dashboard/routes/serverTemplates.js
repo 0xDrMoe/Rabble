@@ -39,8 +39,8 @@ import { registerServerTemplateUndoRoutes } from "./serverTemplateUndo.js";
 const EVERY_PERMISSION = Object.values(PermissionFlagsBits).reduce((bits, bit) => bits | bit, 0n);
 // Someone's permissions, as apiPermissionReader gives them: the owner's, and
 // those of someone Discord doesn't know in the server.
-const OWNER = Object.freeze({ server: () => EVERY_PERMISSION, channel: () => EVERY_PERMISSION, topPosition: Infinity });
-const NOBODY = Object.freeze({ server: () => 0n, channel: () => 0n, topPosition: 0 });
+const OWNER = Object.freeze({ server: () => EVERY_PERMISSION, channel: () => EVERY_PERMISSION, topRole: Object.freeze({ id: "0", position: Infinity }) });
+const NOBODY = Object.freeze({ server: () => 0n, channel: () => 0n, topRole: null });
 const STEP_PAUSE_MS = 300;
 
 // Options: db, discord, guildSettings, sentMessages (SentMessageStore), tickets
@@ -53,8 +53,8 @@ const STEP_PAUSE_MS = 300;
 //   addRolePanel (guildId, session, input)      posts a role panel and saves it
 //   removeRolePanel (guildId, panelId)          deletes a role panel and forgets it
 export function registerServerTemplateRoutes(app, options) {
-  const { discord, guildSettings, sentMessages, requireGuild, logAction, applySettings, addTicketPanel, addRolePanel, logger, pauseMs = STEP_PAUSE_MS } = options;
-  const runs = createTemplateRuns(app, { logger });
+  const { discord, guildSettings, sentMessages, requireGuild, logAction, applySettings, addTicketPanel, addRolePanel, logger, pauseMs = STEP_PAUSE_MS, startWaitMs } = options;
+  const runs = createTemplateRuns(app, { logger, startWaitMs });
 
   const cardOf = (template) => ({
     id: template.id,
@@ -141,23 +141,25 @@ export function registerServerTemplateRoutes(app, options) {
     return runs.claim(guildId, reply, async () => {
       const server = await readServer(access);
       if (!server) {
-        return noAnswer(reply);
+        return () => noAnswer(reply);
       }
       // Worked out again: the server may have changed since the preview. Only
       // what was ticked is made, so nothing comes that wasn't shown.
       const plan = planFor(server, template);
       if (plan.missing.length > 0) {
-        return reply.code(409).send({ error: "missing-permissions", missing: plan.missing, ...apiMessage("templateNeeds") });
+        return () => reply.code(409).send({ error: "missing-permissions", missing: plan.missing, ...apiMessage("templateNeeds") });
       }
       const chosen = selectItems(plan, items);
       if (chosen.size === 0) {
-        return reply.code(409).send({ error: "nothing-to-add", ...apiMessage("templateNothing") });
+        return () => reply.code(409).send({ error: "nothing-to-add", ...apiMessage("templateNothing") });
       }
       if (outOfRoom(plan, chosen)) {
-        return reply.code(409).send({ error: "no-room", ...apiMessage("templateNoRoom") });
+        return () => reply.code(409).send({ error: "no-room", ...apiMessage("templateNoRoom") });
       }
-      const run = runs.start(guildId, { template, total: chosen.size, result: { made: null, added: [] } }, (started) => addTemplate(started, { access, template, plan, chosen, server }));
-      return reply.code(202).send({ run });
+      return () => {
+        const run = runs.start(guildId, { template, total: chosen.size, result: { made: null, added: [] } }, (started) => addTemplate(started, { access, template, plan, chosen, server }));
+        return reply.code(202).send({ run });
+      };
     });
   });
 

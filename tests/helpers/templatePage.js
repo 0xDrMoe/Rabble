@@ -14,7 +14,7 @@ export async function openTemplates(place, { permissions = null, ...options } = 
     { id: G1, name: "One", icon: null, owner: permissions === null, permissions: String(permissions ?? PermissionFlagsBits.Administrator) },
     { id: G2, name: "Two", icon: null, owner: false, permissions: "0" },
   ];
-  const dash = await proDashboard({ ...options, discordExtra: { ...place.discord, fetchUserGuilds: vi.fn(async () => guilds), ...options.discordExtra }, dashboardExtra: { templatePauseMs: 0 } });
+  const dash = await proDashboard({ ...options, discordExtra: { ...place.discord, fetchUserGuilds: vi.fn(async () => guilds), ...options.discordExtra }, dashboardExtra: { templatePauseMs: 0, ...options.dashboardExtra } });
   const cookies = await dash.login();
   return {
     ...dash,

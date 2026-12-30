@@ -34,6 +34,9 @@ const MEMBER_LIST_MS = 2 * 60_000;
 const MEMBER_LISTS_KEPT = 20;
 // Discord's error for editing a message someone else (here, a webhook) posted.
 const CANNOT_EDIT_OTHERS_MESSAGE = 50005;
+// A wait on Discord's rate limit this long is written in the log: whoever
+// asked sits in front of a page that doesn't answer.
+export const LONG_WAIT_MS = 5000;
 
 const MANAGE_GUILD = 1n << 5n;
 const ADMINISTRATOR = 1n << 3n;
@@ -155,13 +158,21 @@ async function orNull(request) {
 //   config   from loadDashboardConfig (token, clientId, clientSecret, url)
 //   fetch    replaceable in tests
 //   rest     a discord.js REST client (made from the token when left out)
+//   logger   for long waits on Discord's rate limits
 const isProfileChange = (limit) => limit.method.toUpperCase() === "PATCH" && /\/members\/@me$/.test(limit.route);
 
-export function createDiscordApi({ config, fetch = globalThis.fetch, rest }) {
+export function createDiscordApi({ config, fetch = globalThis.fetch, rest, logger }) {
   // Changing the bot's profile has a tight limit. Waiting it out would leave
   // the Branding page hanging, so that request fails at once instead.
   // Discord's 50 requests a second are shared with the bot process, which keeps 40 (index.js).
   const bot = rest ?? new REST({ version: "10", rejectOnRateLimit: isProfileChange, globalRequestsPerSecond: 10 }).setToken(config.token);
+  // The REST client waits a rate limit out by itself and says nothing. Which
+  // request it was is the only way to tell later why a page hung.
+  bot.on?.("rateLimited", (limit) => {
+    if (limit.timeToReset >= LONG_WAIT_MS) {
+      logger?.warn("Discord's rate limit keeps the dashboard waiting", { method: limit.method, route: limit.route, seconds: Math.ceil(limit.timeToReset / 1000), limit: limit.limit, global: limit.global, scope: limit.scope });
+    }
+  });
   const redirectUri = `${config.url}/auth/callback`;
 
   async function oauthRequest(path, init) {

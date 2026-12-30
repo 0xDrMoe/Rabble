@@ -40,7 +40,7 @@ async function start() {
   // Automod's old warning escalation now lives in the warning steps.
   await moveAutomodEscalation(guildSettings, logger);
   const store = new CaseStore(db);
-  const discord = createDiscordApi({ config });
+  const discord = createDiscordApi({ config, logger });
   // MINIFY_SCRIPTS=off sends the page's scripts as written (for debugging in the browser).
   const minifyScripts = !/^(off|false|0|no)$/i.test(process.env.MINIFY_SCRIPTS?.trim() ?? "");
   // Notes for the developers' channel (ERROR_WEBHOOK_URL), set up just below.

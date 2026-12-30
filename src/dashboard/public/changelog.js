@@ -17,6 +17,20 @@
 
 export const CHANGELOG = [
   {
+    version: "3.100.2",
+    date: "2026-12-30",
+    changes: [
+      {
+        title: "Fixed",
+        items: [
+          "Fixed an issue with how Rabble tells which roles it can manage on servers whose roles were never reordered.",
+          "Fixed an issue where adding or undoing a server template could keep the page waiting.",
+          "Fixed step names overlapping in the ticket panel editor.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.100.1",
     date: "2026-12-30",
     changes: [

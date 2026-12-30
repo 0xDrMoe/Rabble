@@ -6,6 +6,7 @@
 
 import { apiRoleProblem } from "../../community/rolePanels.js";
 import { checkEconomyInput, checkItemInput, ECONOMY_LIMITS, InvalidEconomy, MAX_ITEM_DESCRIPTION_LENGTH, MAX_ITEM_NAME_LENGTH, MAX_NAME_LENGTH, MAX_PRICE, MAX_STOCK, SLOT_THREE, SLOT_TWO, STREAK_CAP } from "../../economy/economy.js";
+import { topRoleOf } from "../../permissions/roleRank.js";
 import { limitOf, limitPlanOf } from "../../plans/plans.js";
 import { apiMessage, planLimitMessage } from "../apiMessages.js";
 
@@ -92,8 +93,7 @@ export function registerEconomyRoutes(app, { discord, economy, requireGuild, log
       return reply.code(409).send({ error: "items-full", ...planLimitMessage(limitPlanOf(guildId), "shopItems") });
     }
     const [guild, botMember, member] = await Promise.all([discord.guild(guildId), discord.botMember(guildId).catch(() => null), discord.member(guildId, session.userId).catch(() => null)]);
-    const highest = (roleIds) => Math.max(0, ...guild.roles.filter((role) => roleIds?.includes(role.id)).map((role) => role.position));
-    const checks = { guildId, botTop: highest(botMember?.roles), adminTop: highest(member?.roles), isOwner: guild.owner_id === session.userId };
+    const checks = { guildId, botTop: topRoleOf(guild.roles, botMember?.roles, guildId), adminTop: topRoleOf(guild.roles, member?.roles, guildId), isOwner: guild.owner_id === session.userId };
     const role = (id) => guild.roles.find((entry) => entry.id === id);
     let item;
     try {

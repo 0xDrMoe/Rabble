@@ -10,6 +10,7 @@
 
 import { PermissionFlagsBits } from "discord.js";
 import { isModeratorRole } from "./moderatorPermissions.js";
+import { topRoleOf } from "./roleRank.js";
 
 const ALL = Object.values(PermissionFlagsBits).reduce((bits, bit) => bits | bit, 0n);
 const ADMIN = PermissionFlagsBits.Administrator;
@@ -73,8 +74,8 @@ export function apiPermissionReader({ guildId, guild, channels, me, botId = me?.
     isAdmin,
     server: () => (isAdmin ? ALL : base),
     channel,
-    // The bot's highest role position (0 with only @everyone).
-    topPosition: Math.max(0, ...[...myRoleIds].map((id) => roles.get(id)?.position ?? 0)),
+    // The bot's highest role (null with only @everyone), for roleRank's outranks().
+    topRole: topRoleOf(guild.roles, [...myRoleIds], guildId),
   };
 }
 

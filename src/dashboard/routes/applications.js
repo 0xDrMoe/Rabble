@@ -7,6 +7,7 @@
 import { ApplicationStatus, checkFormInput, DEFAULT_COOLDOWN_DAYS, InvalidForm, MAX_COOLDOWN_DAYS, MAX_DESCRIPTION_LENGTH, MAX_NAME_LENGTH, MAX_QUESTION_LENGTH, MAX_QUESTIONS, MAX_REVIEWER_ROLES, panelMessage, voteCounts } from "../../applications/applications.js";
 import { apiRoleProblem } from "../../community/rolePanels.js";
 import { pickLanguage, translate } from "../../i18n/i18n.js";
+import { topRoleOf } from "../../permissions/roleRank.js";
 import { limitOf, limitPlanOf } from "../../plans/plans.js";
 import { apiMessage, planLimitMessage } from "../apiMessages.js";
 
@@ -41,13 +42,12 @@ export function registerApplicationRoutes(app, { discord, applications, config, 
       discord.botMember(guildId).catch(() => null),
       discord.member(guildId, session.userId).catch(() => null),
     ]);
-    const highest = (roleIds) => Math.max(0, ...guild.roles.filter((role) => roleIds?.includes(role.id)).map((role) => role.position));
     return {
       guild,
       guildId,
       channelIds: new Set(channels.filter((channel) => POSTABLE.has(channel.type)).map((channel) => channel.id)),
-      botTop: highest(botMember?.roles),
-      adminTop: highest(member?.roles),
+      botTop: topRoleOf(guild.roles, botMember?.roles, guildId),
+      adminTop: topRoleOf(guild.roles, member?.roles, guildId),
       isOwner: guild.owner_id === session.userId,
     };
   }

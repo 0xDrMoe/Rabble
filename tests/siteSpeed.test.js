@@ -3,7 +3,7 @@
 import zlib from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { assetVersion, preloadTags, scriptsNeeded, versionedScripts } from "../src/dashboard/app.js";
-import { createDiscordApi } from "../src/dashboard/discordApi.js";
+import { createDiscordApi, LONG_WAIT_MS } from "../src/dashboard/discordApi.js";
 import { compressedAsset, preferredEncoding } from "../src/dashboard/staticAssets.js";
 import { G1, proDashboard } from "./helpers/proDashboard.js";
 
@@ -238,5 +238,28 @@ describe("Discord's answers are reused while a fresh one loads", () => {
     } finally {
       await app.close();
     }
+  });
+});
+
+describe("a long wait on Discord's rate limit", () => {
+  it("is written in the log with the request it was for, a short one isn't", () => {
+    // The REST client waits a rate limit out by itself: without a line in the
+    // log, nobody can tell afterwards why a page didn't answer.
+    const listeners = new Map();
+    const rest = { on: vi.fn((event, listener) => listeners.set(event, listener)) };
+    const logger = { warn: vi.fn() };
+    createDiscordApi({ config: { url: "https://example.test", clientId: "9" }, rest, logger });
+    const limit = { method: "GET", route: "/guilds/:id/invites", limit: 5, global: false, scope: "user" };
+    listeners.get("rateLimited")({ ...limit, timeToReset: LONG_WAIT_MS - 1 });
+    expect(logger.warn).not.toHaveBeenCalled();
+    listeners.get("rateLimited")({ ...limit, timeToReset: 98_400 });
+    expect(logger.warn).toHaveBeenCalledWith("Discord's rate limit keeps the dashboard waiting", { ...limit, seconds: 99 });
+  });
+
+  it("needs no logger, and no events from a pretend client", () => {
+    const listeners = new Map();
+    createDiscordApi({ config: { url: "https://example.test", clientId: "9" }, rest: { on: (event, listener) => listeners.set(event, listener) } });
+    expect(() => listeners.get("rateLimited")({ timeToReset: 60_000 })).not.toThrow();
+    expect(() => createDiscordApi({ config: { url: "https://example.test", clientId: "9" }, rest: {} })).not.toThrow();
   });
 });

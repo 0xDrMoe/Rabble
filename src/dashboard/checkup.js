@@ -14,6 +14,7 @@ import { PermissionFlagsBits, PermissionsBitField } from "discord.js";
 import { INVITE_PERMISSIONS } from "../guilds/invite.js";
 import { apiPermissionReader } from "../permissions/apiPermissions.js";
 import { evaluateNeeds, featureNeeds, givenRoles } from "../permissions/featureNeeds.js";
+import { outranks, topRoleOf } from "../permissions/roleRank.js";
 import { Setting } from "../settings/guildSettings.js";
 import { SETTING_RULES } from "./settingsRules.js";
 
@@ -44,13 +45,13 @@ export function serverCheckup({ guildId, guild, channels, me, settings, botId })
   const missingBits = isAdmin ? 0n : BigInt(INVITE_PERMISSIONS) & ~permissions;
   const missingPermissions = me ? new PermissionsBitField(missingBits).toArray() : [];
 
-  const top = Math.max(0, ...myRoles.filter((role) => role.id !== guildId).map((role) => role.position ?? 0));
+  const top = topRoleOf(guild.roles, me?.roles, guildId);
   const seen = new Set();
   const rolesTooHigh = me
     ? givenRoles(settings).filter(({ roleId, use }) => {
         const role = roles.get(roleId);
         const key = `${roleId}:${use}`;
-        if (!role || seen.has(key) || role.position < top) {
+        if (!role || seen.has(key) || outranks(top, role)) {
           return false;
         }
         seen.add(key);
