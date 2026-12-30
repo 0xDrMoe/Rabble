@@ -4458,7 +4458,7 @@
   "devNewsWhereChannels": "In Teamkanälen",
   "devNewsWhereChannelsHelp": "Server, die einen gewählt haben: {count}. Sie wählen ihn in der Schnelleinrichtung, im Dashboard oder mit /settings updates-channel. Server, die die News ausgeschaltet haben, bekommen nichts.",
   "devNewsWhereAutomatic": "Auch in Servern, die nichts gewählt haben ({count})",
-  "devNewsWhereAutomaticHelp": "Der Beitrag kommt dorthin, wo Discord für ihre Moderatoren postet, wenn Rabble dort posten kann. Sie haben nicht darum gebeten, deshalb hat jeder Beitrag einen Knopf zum Ausschalten.",
+  "devNewsWhereAutomaticHelp": "Der Beitrag kommt dorthin, wo Discord für ihre Moderatoren postet, wenn Rabble dort posten kann. Sie haben nicht darum gebeten, deshalb steht in jedem Beitrag, wie man sie ausschaltet.",
   "devNewsSiteOn": "Auf der Website zeigen",
   "devNewsSiteOff": "Von der Website nehmen",
   "devActionNewsSiteOn": "{who} hat „{title}“ auf die Website gestellt",

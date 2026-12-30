@@ -72,7 +72,7 @@ describe("test messages", () => {
     expect(update.payload.embeds[0]).toMatchObject({ title: "This is what a Rabble update looks like", author: { name: "Rabble updates" } });
     // With the same footer and buttons as a real one.
     expect(update.payload.embeds[0].footer.text).toContain("this server chose this channel");
-    expect(update.payload.components[0].components.map((button) => button.url ?? button.custom_id)).toEqual(["updates:off", `https://rabble.example/g/${GUILD_ID}/logging`]);
+    expect(update.payload.components[0].components.map((button) => button.url ?? button.custom_id)).toEqual([`https://rabble.example/g/${GUILD_ID}/logging`]);
     const [started] = build(TestKind.UPDATES, settings, { updates: { ...updates, automatic: true } });
     expect(started.payload.embeds[0].footer.text).toContain("hasn't chosen a channel");
   });

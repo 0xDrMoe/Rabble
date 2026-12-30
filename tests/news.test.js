@@ -1,7 +1,7 @@
 import { ButtonStyle, MessageFlags } from "discord.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMyDataCommand } from "../src/commands/myData.js";
-import { translate } from "../src/i18n/i18n.js";
+import { SUPPORTED_LANGUAGES, translate } from "../src/i18n/i18n.js";
 import { AccountPrefStore } from "../src/members/accountPrefs.js";
 import { createPersonalData } from "../src/members/personalData.js";
 import { createNewsButtons, newsButton } from "../src/news/newsButtons.js";
@@ -66,6 +66,7 @@ describe("the Rabble news buttons", () => {
     await handle(on);
     expect(prefs.newsOn(A)).toBe(true);
     expect(on.reply).toHaveBeenCalledWith({ content: translate("en", "newsNowOn"), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+    // From /mydata, or from under a DM sent before 3.100.1.
     await handle(press("news:off"));
     expect(prefs.newsOn(A)).toBe(false);
     expect(prefs.newsOn(B)).toBe(false);
@@ -168,7 +169,7 @@ describe("the news sender", () => {
   });
   afterEach(() => closeDatabase(db));
 
-  it("DMs a post once, only to people who asked, with a stop button", async () => {
+  it("DMs a post once, only to people who asked, and says where to turn it off", async () => {
     prefs.setNews(A, true);
     prefs.setNews(B, true);
     prefs.setNews(C, true);
@@ -177,8 +178,8 @@ describe("the news sender", () => {
     expect(await sender.sweep()).toBe(1);
     expect(send.mock.calls.map(([user]) => user.id)).toEqual([A, B]);
     const [, payload] = send.mock.calls[0];
-    expect(payload.embeds[0].toJSON()).toMatchObject({ title: "Hello", description: "Something new." });
-    expect(payload.components[0].toJSON().components.map((button) => button.url ?? button.custom_id)).toEqual(["https://rabble.bot/changelog", "news:off"]);
+    expect(payload.embeds[0].toJSON()).toMatchObject({ title: "Hello", description: "Something new.", footer: { text: translate("en", "newsFooter") } });
+    expect(payload.components[0].toJSON().components.map((button) => button.url ?? button.custom_id)).toEqual(["https://rabble.bot/changelog"]);
     expect(store.get(post.id)).toMatchObject({ status: NewsStatus.SENT, sent: 2, failed: 0 });
     // Nothing is left to send, and nobody gets it twice.
     expect(await sender.sweep()).toBe(0);
@@ -225,9 +226,14 @@ describe("the news sender", () => {
     expect(store.get(post.id)).toMatchObject({ status: NewsStatus.SENT, sent: 1 });
   });
 
-  it("builds a DM without a link button when the post has no link", () => {
-    const buttons = newsMessage({ title: "T", body: "B", link: null }).components[0].toJSON().components;
-    expect(buttons.map((button) => button.custom_id)).toEqual(["news:off"]);
+  it("builds a DM without buttons when the post has no link", () => {
+    expect(newsMessage({ title: "T", body: "B", link: null }).components).toEqual([]);
+  });
+
+  it.each(SUPPORTED_LANGUAGES)("names both places to turn it off in %s", (language) => {
+    expect(translate(language, "newsFooter")).toMatch(/dashboard|panel|tableau de bord|painel|لوحة التحكم/i);
+    expect(translate(language, "newsFooter")).toContain("/mydata");
+    expect(translate(language, "newsNowOn")).toContain("`/mydata`");
   });
 });
 
