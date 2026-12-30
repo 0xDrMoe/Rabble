@@ -8,6 +8,9 @@
 // Responses are posted straight to Discord and never stored; the feed only
 // keeps a count, when the last one came in and the last problem.
 //
+// Form feeds come with Pro. On a server without them (its Pro ended) the feeds
+// stay as they are, but nothing is posted until it has Pro again.
+//
 // Registered by buildDashboard (../app.js).
 
 import { createHash, timingSafeEqual } from "node:crypto";
@@ -30,6 +33,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const HOOK_ANSWERS = {
   notFound: "No form feed with that address and secret. Copy the script from the Form feeds page again.",
   tooMany: "Too many responses for this form feed right now. Try again later.",
+  paused: "This form feed is paused, because form feeds come with Rabble Pro and the server doesn't have it now. The response is still in Google Forms.",
 };
 
 // Same length and contents, in constant time (hashing evens out the lengths).
@@ -219,6 +223,9 @@ export function registerFormRoutes(app, { discord, formFeeds, baseUrl, requireGu
     if (!feed) {
       return reply.code(404).send({ error: "not-found" });
     }
+    if (!hasFeature(guildId, ProFeature.FORM_FEEDS)) {
+      return reply.code(403).send({ error: "pro-feature", ...apiMessage("proFeature") });
+    }
     const waitMs = testLimiter.take(guildId, session.userId);
     if (waitMs > 0) {
       return reply.code(429).send({ error: "test-cooldown", retryAfterMs: waitMs });
@@ -243,6 +250,9 @@ export function registerFormRoutes(app, { discord, formFeeds, baseUrl, requireGu
       const secret = bearer(request.headers.authorization);
       if (!feed || !secret || !sameSecret(secret, feed.secret)) {
         return reply.code(404).send({ error: "not-found", message: HOOK_ANSWERS.notFound });
+      }
+      if (!hasFeature(feed.guildId, ProFeature.FORM_FEEDS)) {
+        return reply.code(403).send({ error: "pro-feature", message: HOOK_ANSWERS.paused });
       }
       const { submission, error } = parseSubmission(request.body);
       if (error) {

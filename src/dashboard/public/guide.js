@@ -285,7 +285,7 @@ const FEATURE_PARTS = [
         icon: "sparkles",
         tone: "purple",
         page: "overview",
-        summary: "The basics and every safety feature are free, with no ads, and nothing a server already uses is taken away. **Pro** raises how much of each thing a server can keep, adds extras (24/7 music, music filters, lyrics, your own level curve, form feeds, staff statistics, To GIF on quotes, the weekly staff report and past months of the leaderboard), and supports the bot. Safety features (automod, raid protection, anti-nuke, moderation, cases, logs and transcripts) work the same on both.",
+        summary: "The basics and every safety feature are free, with no ads, and nothing you set up is deleted when Pro ends. **Pro** raises how much of each thing a server can keep, adds extras (24/7 music, music filters, lyrics, your own level curve, form feeds, staff statistics, To GIF on quotes, the weekly staff report and past months of the leaderboard), and supports the bot. Safety features (automod, raid protection, anti-nuke, moderation, cases, logs and transcripts) work the same on both.",
         who: "Server owners and admins. The plan is per server; the **Plan** card on the Overview shows it.",
         steps: [
           "**Check the plan.** The Overview's plan card says whether the server is on Free or Pro, and until when.",
@@ -301,8 +301,9 @@ const FEATURE_PARTS = [
           rows: Object.values(PLAN_LIMITS).map((entry) => [entry.label, entry.free.toLocaleString("en-US"), entry.pro.toLocaleString("en-US")]),
         },
         tips: [
-          "A server with more than its plan allows (say, after Pro ends) keeps everything, and it all keeps working. It just can't add more until it's under the limit.",
-          "**Extras that come with Pro.** 24/7 music, music filters, lyrics, a level curve of your own, new form feeds, the Staff statistics page, To GIF on quotes, the weekly staff report and **Past months** on the Leveling page (each month's top 10 members, saved for good) need Pro. A server that already had one before it moved to Pro keeps it for good. When Pro ends, what you set up stays saved and other features keep working; these extras pause until Pro is back.",
+          "**Over a limit.** A server with more of something than its plan allows (say, 30 feeds after Pro ends) keeps them all, and they go on working. It just can't add more until it's under the limit.",
+          "**Extras that come with Pro.** 24/7 music, music filters, lyrics, a level curve of your own, form feeds, the Staff statistics page, To GIF on quotes, the weekly staff report and **Past months** on the Leveling page (each month's top 10 members, saved for good) need Pro. So do repeating events, limited spots, DM reminders and matching Discord events in the event calendar, and scheduled messages more often than once an hour. A server that already had one before it moved to Pro keeps it for good.",
+          "**When Pro ends,** the extras stop until the server has Pro again, and their pages say what's paused. What you set up stays saved, and the other features keep working. Form feeds post nothing, levels use the standard curve (nobody loses a reward role), events don't repeat and have no limit on spots, frequent scheduled messages are posted once an hour, and the bot no longer stays in a voice channel 24/7.",
           "**Priority support.** Where Rabble has a support server, everyone with Pro (a subscription, a gift or a reward) gets a supporter role there and is answered first. There is no promised response time.",
           "**Grandfathered servers.** Some free limits went down in version 3.63. A server that already had more than a new limit that day keeps every free limit from before, for good; its plan card says so.",
           "Cases, logs and ticket transcripts never expire, on either plan. Dashboard sign-ins last 7 days for everyone.",
@@ -879,7 +880,7 @@ const FEATURE_PARTS = [
             ["**Server log: members**", "Joins (account age, look-alike warnings, the invite used and who made it), leaves (how long they stayed, roles, nickname), nickname, role and timeout changes (and who made them), username, display name and avatar changes, and boosts."],
             ["**Server log: voice**", "Joins, leaves (with time spent), moves between channels (and who moved them), server mutes and deafens (and who did them), and a voice channel's status being set, changed or cleared (and who did it)."],
             ["**Server log: server changes**", "Channels and categories, permission overwrites, roles (each permission added or removed), server settings, emojis, stickers and sounds, invites, webhooks, threads, scheduled events, bots and apps, and Discord AutoMod rules. Each says what changed, before → after, and who did it. Dragging channels or roles into a new order is logged too, with who did it."],
-            ["**Weekly report** (optional)", "Every Monday (UTC), last week's numbers in a staff channel you pick on the Logging page: members joined and left, cases by action, tickets opened and closed, and the most used commands. Counts only. A week with nothing to report isn't posted. Comes with Pro; a server that already had a channel picked keeps it."],
+            ["**Weekly report** (optional)", "Every Monday (UTC), last week's numbers in a staff channel you pick on the Logging page: members joined and left, cases by action, tickets opened and closed, and the most used commands. Counts only. A week with nothing to report isn't posted. Comes with Pro; a server that had picked a channel before it moved to Pro keeps it."],
           ],
         },
         commands: [
@@ -1221,6 +1222,7 @@ const FEATURE_PARTS = [
         tips: [
           "The calendar message always shows the current month. If someone deletes it, the bot posts it again.",
           `Free: ${PLAN_LIMITS.calendars.free} calendar, ${PLAN_LIMITS.calendarEvents.free} upcoming events, three themes, RSVPs and channel reminders. Pro: ${PLAN_LIMITS.calendars.pro} calendars, ${PLAN_LIMITS.calendarEvents.pro} events, six more themes, your own accent colour, repeating events, limited spots with a waitlist, DM reminders and matching Discord events.`,
+          "When Pro ends, events stay where they are, but they don't repeat and have no limit on spots until the server has Pro again. A repeating event waits on its last date, and moves on to the next one once Pro is back.",
           "A matching Discord event needs the bot to have **Manage Events** and **Create Events**.",
         ],
       },
@@ -1257,7 +1259,7 @@ const FEATURE_PARTS = [
           "By default 15 to 25 XP per message, at most once a minute, so spamming doesn't help. Bots and the country channel never earn XP.",
           "Voice XP is 10 a minute by default, only with two or more people in the channel, never when deafened or in the AFK channel.",
           "On the dashboard's Leveling page, XP rates sets the XP per message (1 to 100), the seconds between messages that earn XP (10 to 600) and voice XP (1 to 50 a minute).",
-          "Level curve picks how much XP each level takes: a ready-made curve, or your own formula under Advanced. The standard curve is free, any other comes with Pro. The graph shows XP per level and in total, and the table estimates how long each level takes. Members keep their XP when you change it.",
+          "Level curve picks how much XP each level takes: a ready-made curve, or your own formula under Advanced. The standard curve is free, any other comes with Pro (without it, your curve stays saved and levels use the standard one). The graph shows XP per level and in total, and the table estimates how long each level takes. Members keep their XP when you change it.",
           "Boosts go from 1x to 5x and don't add up: a member gets their highest one.",
           "Message variables: `{user}`, `{username}`, `{level}` and `{server}` (see **Message variables**).",
           "Reward roles must be below the bot's role. Only use `set` and `reset` to fix mistakes or cheating.",
@@ -1754,7 +1756,7 @@ const FEATURE_PARTS = [
         tips: [
           "**Test** on a scheduled message posts it once now (with a test line on top). It still posts at its own time.",
           "The Scheduled page picks the time in your own time zone, which is easier than counting hours.",
-          "`in` is 1 minute to 1 year, `every` at least 1 hour (15 minutes with Pro). " + `Up to ${limitWords("scheduledMessages", "per server")}. Missed repeats are skipped, not posted all at once.`,
+          "`in` is 1 minute to 1 year, `every` at least 1 hour (15 minutes with Pro; once Pro ends, such a message is posted once an hour). " + `Up to ${limitWords("scheduledMessages", "per server")}. Missed repeats are skipped, not posted all at once.`,
           "`@everyone` and role mentions only ping if whoever scheduled it has **Mention Everyone**.",
         ],
       },
@@ -1862,7 +1864,7 @@ const FEATURE_PARTS = [
         tone: "green",
         page: "forms",
         summary: "Posts every Google Form response in a channel, like staff applications, reports or event sign-ups. Each form gets its own channel, colour and ping.",
-        who: "Admins (Manage Server), on the **Form feeds** page. New form feeds come with Pro.",
+        who: "Admins (Manage Server), on the **Form feeds** page. Form feeds come with Pro.",
         native: "For **ban appeals**, Rabble's own appeal form (the **Appeals** page) already does this, with Accept and Deny buttons. Use a form feed for everything else.",
         steps: [
           "On the **Form feeds** page, give the form a name (it's the title of each post), pick the channel, and optionally up to 10 roles to ping and a colour. Press **Add form**.",
@@ -1878,6 +1880,7 @@ const FEATURE_PARTS = [
           "**Test** posts a made-up response and pings the form's roles, so you can check the ping works. Ticked boxes show as a list, file uploads as Google Drive links.",
           "The responder's email is only shown when the form collects emails and **Show the responder's email** is on. Mentions in answers never ping.",
           `Up to ${PLAN_LIMITS.formFeeds.pro} form feeds per server, and 20 responses a minute per form.`,
+          "When Pro ends, form feeds stay on the page but post nothing until the server has Pro again. The responses are still in Google Forms.",
         ],
       },
       {

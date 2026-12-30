@@ -6,6 +6,7 @@
 
 import { normalizeLeveling } from "../../leveling/config.js";
 import { fetchMee6, IMPORT_LIMITS, IMPORT_MODES, IMPORT_SOURCES, ImportFailed, ImportMode, ImportProblem, ImportSource, planImport, planRewards, readImportFile } from "../../leveling/levelImport.js";
+import { curveInUse } from "../../leveling/ownCurve.js";
 import { isModeratorRole } from "../../permissions/moderatorPermissions.js";
 import { limitOf } from "../../plans/plans.js";
 import { CountedFeature } from "../../stats/featureUse.js";
@@ -80,7 +81,7 @@ export function registerLevelImportRoutes(app, { discord, levels, guildSettings,
       }
       const config = normalizeLeveling(guildSettings.get(guildId, Setting.LEVELING));
       const current = levels.allXp(guildId);
-      const plan = planImport(data.members, { config, mode, currentXp: (userId) => current.get(userId) ?? 0 });
+      const plan = planImport(data.members, { config: curveInUse(guildId, config), mode, currentXp: (userId) => current.get(userId) ?? 0 });
 
       const guild = await discord.guild(guildId);
       const roleOf = (id) => guild.roles.find((role) => role.id === id);

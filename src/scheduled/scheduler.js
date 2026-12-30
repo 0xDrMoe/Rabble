@@ -2,7 +2,8 @@
 // seconds. A repeating message is moved to its next time before it's posted,
 // so a crash can't post it twice; runs missed while the bot was offline are
 // skipped, not posted all at once. A one-off message is deleted first and
-// isn't retried.
+// isn't retried. Repeating more than once an hour comes with Pro: without it,
+// such a message is posted once an hour (repeatNow).
 //
 // A message whose channel is gone is deleted. One that can't be posted for
 // another reason (missing permissions) keeps its schedule.
@@ -20,6 +21,10 @@ export const MAX_INTERVAL_MS = 365 * 24 * 60 * 60 * 1000;
 
 // The shortest repeat a server may pick: an hour, or 15 minutes on Pro.
 export const minIntervalFor = (guildId) => (planOf(guildId) === Plan.PRO ? PRO_MIN_INTERVAL_MS : MIN_INTERVAL_MS);
+
+// How often a message repeats now (null: once): as often as was picked, or as
+// often as the server's plan allows if that's less (its Pro ended).
+export const repeatNow = ({ guildId, intervalMs }) => (intervalMs ? Math.max(intervalMs, minIntervalFor(guildId)) : null);
 export const MAX_DELAY_MS = 365 * 24 * 60 * 60 * 1000;
 // The most any plan allows; each server's own limit is limitOf(guildId, "scheduledMessages") (plans/plans.js).
 export const MAX_SCHEDULED = ceilingFor("scheduledMessages");
@@ -83,8 +88,9 @@ export function createScheduledMessageScheduler({ client, store, logger, interva
     try {
       const at = now();
       for (const scheduled of store.due(at).filter((row) => servesGuild(row.guildId))) {
-        if (scheduled.intervalMs) {
-          store.reschedule(scheduled.id, nextRun(scheduled.nextAt, scheduled.intervalMs, at));
+        const every = repeatNow(scheduled);
+        if (every) {
+          store.reschedule(scheduled.id, nextRun(scheduled.nextAt, every, at));
         } else {
           store.delete(scheduled.id);
         }

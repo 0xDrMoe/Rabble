@@ -15,7 +15,8 @@
 //
 // Pro extras (plans/): repeating events, attendee caps with a waitlist, DM
 // reminders, a matching Discord event, Pro themes and a custom accent. A
-// server that loses Pro keeps its events; the extras stop being offered.
+// server that loses Pro keeps its events with everything that was picked, but
+// the extras stop until it has Pro again (asRun).
 
 import { messageEmbed, MessageColor } from "../messages/embeds.js";
 import {
@@ -82,6 +83,10 @@ export function canManageEvents(interaction, guildSettings) {
 
 export const isPro = (guildId) => planOf(guildId) === Plan.PRO;
 
+// The event as it runs on the server's plan now. Without Pro it doesn't repeat
+// and has no cap; the saved event keeps both for when the server has Pro again.
+export const asRun = (event, pro = isPro(event.guildId)) => (pro ? event : { ...event, repeat: Repeat.NONE, capacity: null });
+
 // What a Pro-only choice on an event needs Pro for, or null. `before` is the
 // event as saved (an edit keeps what it already had).
 export function proProblem(event, before, guildId) {
@@ -115,8 +120,10 @@ export function createCalendars({ store, guildSettings, logger, forcedLanguage, 
 
   // Every event date of a calendar from `from` to `to`: [{ event, startsAt }].
   function occurrences(guildId, calendar, from, to) {
+    const pro = isPro(guildId);
     return store
       .list(guildId, calendar.id)
+      .map((event) => asRun(event, pro))
       .flatMap((event) => occurrencesBetween(event, from, to, calendar.timeZone).map((startsAt) => ({ event, startsAt })))
       .sort((a, b) => a.startsAt - b.startsAt || a.event.id - b.event.id);
   }
@@ -202,7 +209,10 @@ export function createCalendars({ store, guildSettings, logger, forcedLanguage, 
 
   // An event's card. `viewerId`: whose private copy this is (it shows their
   // answer and their own buttons); none for a card everyone sees.
-  function eventCard(guild, event, { language = languageOf(guild), viewerId = null, note = null } = {}) {
+  function eventCard(guild, saved, { language = languageOf(guild), viewerId = null, note = null } = {}) {
+    const event = asRun(saved);
+    // Without Pro there's no cap: whoever was waiting can simply join.
+    const noLimitNow = saved.capacity !== null && event.capacity === null;
     const text = (key, values) => translate(language, key, values);
     const options = calendarsOf(guildSettings, guild.id);
     const calendar = findCalendar(options, event.calendarId);
@@ -250,7 +260,7 @@ export function createCalendars({ store, guildSettings, logger, forcedLanguage, 
         .setCustomId(`${RSVP_PREFIX}${event.id}:${status}`)
         .setEmoji(emoji)
         .setLabel(text(key))
-        .setStyle(mine && (mine.status === status || (status === Rsvp.GOING && mine.status === Rsvp.WAITLIST)) ? ButtonStyle.Primary : ButtonStyle.Secondary)
+        .setStyle(mine && (mine.status === status || (status === Rsvp.GOING && mine.status === Rsvp.WAITLIST && !noLimitNow)) ? ButtonStyle.Primary : ButtonStyle.Secondary)
         .setDisabled(over);
     const full = event.capacity !== null && going.length >= event.capacity && mine?.status !== Rsvp.GOING;
     const components = [
@@ -269,7 +279,9 @@ export function createCalendars({ store, guildSettings, logger, forcedLanguage, 
       }
       components.push(new ActionRowBuilder().addComponents(...own));
     }
-    const status = mine ? text(`eventYour_${mine.status}`, mine.status === Rsvp.WAITLIST ? { place: waiting.indexOf(viewerId) + 1 } : {}) : null;
+    const canJoinNow = noLimitNow && mine?.status === Rsvp.WAITLIST;
+    const answered = mine ? text(`eventYour_${mine.status}`, mine.status === Rsvp.WAITLIST ? { place: waiting.indexOf(viewerId) + 1 } : {}) : null;
+    const status = canJoinNow ? text("eventNoLimitNow", { going: text("eventGoingButton") }) : answered;
     const content = [note, over ? text("eventOver") : status].filter(Boolean).join("\n");
     return { content: content || undefined, embeds: [embed], components, allowedMentions: { parse: [] } };
   }
@@ -339,15 +351,20 @@ export function createCalendars({ store, guildSettings, logger, forcedLanguage, 
   const refreshSoon = (guildId, calendarId, delay = REFRESH_DELAY_MS) => store.requestRefresh(guildId, calendarId, now() + delay);
 
   // Keeps Discord's own event for `event` in step: made, changed or removed.
-  // Returns null, or "permission" when the bot lacks Manage Events.
+  // Returns null, "permission" when the bot lacks Manage Events, or "pro" when
+  // it was removed because the server doesn't have Pro.
   async function syncDiscordEvent(guild, event) {
-    const wanted = event.discordSync && isPro(guild.id) && event.startsAt > now();
+    const pro = isPro(guild.id);
+    const ahead = event.startsAt > now();
     try {
-      if (!wanted) {
+      if (!event.discordSync || !pro || !ahead) {
         // One that already started is Discord's to end; an unwanted one goes.
-        if (event.discordEventId && !event.discordSync) {
+        // Without Pro it can't follow a change to the event, so it goes too
+        // rather than show members what's no longer true.
+        if (event.discordEventId && (!event.discordSync || ahead)) {
           await guild.scheduledEvents.delete(event.discordEventId).catch(() => {});
           store.setDiscordEvent(event.id, null);
+          return event.discordSync ? "pro" : null;
         }
         return null;
       }
@@ -402,7 +419,8 @@ export function createCalendars({ store, guildSettings, logger, forcedLanguage, 
 
   // Saves a member's answer ("going", "maybe", "no" or "clear"). Returns
   // { status } (null when cleared), or { refused: "over" }.
-  async function answer(guild, event, userId, choice) {
+  async function answer(guild, saved, userId, choice) {
+    const event = asRun(saved);
     if (event.endsAt <= now()) {
       return { refused: "over" };
     }
@@ -455,7 +473,8 @@ export function createCalendars({ store, guildSettings, logger, forcedLanguage, 
     }
   }
 
-  // Moves a repeating event whose date is over on to its next one.
+  // Moves a repeating event whose date is over on to its next one (the next
+  // from now, when it waited for the server to have Pro again).
   async function moveOn(guild, event) {
     const calendar = findCalendar(calendarsOf(guildSettings, guild.id), event.calendarId);
     const timeZone = calendar?.timeZone ?? "UTC";

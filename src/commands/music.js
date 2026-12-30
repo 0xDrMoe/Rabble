@@ -486,7 +486,8 @@ export function createMusicCommands({ guildSettings, forcedLanguage, logger, mus
         djOnly: onOff(config.djOnly),
         voteSkip: config.voteSkipPercent === 0 ? text("musicOff") : `${config.voteSkipPercent}%`,
         maxLength: config.maxSongMinutes === 0 ? text("musicNoLimit") : config.maxSongMinutes,
-        stay: onOff(config.stay247),
+        // Saved as on, but the server doesn't have it now (its Pro ended).
+        stay: config.stay247 && !hasFeature(interaction.guildId, ProFeature.MUSIC_247) ? text("proPausedPart", { what: onOff(true) }) : onOff(config.stay247),
         volume: config.defaultVolume,
         queue: config.maxQueue,
         announce: onOff(config.announce),

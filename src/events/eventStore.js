@@ -69,12 +69,12 @@ export class EventStore {
       deleteRsvps: db.prepare("DELETE FROM calendar_rsvps WHERE event_id = ?"),
       byGuild: db.prepare("SELECT * FROM calendar_events WHERE guild_id = ? ORDER BY starts_at, id"),
       byCalendar: db.prepare("SELECT * FROM calendar_events WHERE guild_id = ? AND calendar_id = ? ORDER BY starts_at, id"),
-      countUpcoming: db.prepare("SELECT COUNT(*) AS total FROM calendar_events WHERE guild_id = ? AND (repeat != 'none' OR starts_at + duration_ms > ?)"),
+      countUpcoming: db.prepare("SELECT COUNT(*) AS total FROM calendar_events WHERE guild_id = ? AND ((? AND repeat != 'none') OR starts_at + duration_ms > ?)"),
       remindable: db.prepare(`
         SELECT * FROM calendar_events
         WHERE starts_at > ? AND starts_at - ? <= ? AND (reminded_for IS NULL OR reminded_for != starts_at) ORDER BY starts_at LIMIT 100`),
       setReminded: db.prepare("UPDATE calendar_events SET reminded_for = starts_at WHERE id = ?"),
-      repeatingEnded: db.prepare("SELECT * FROM calendar_events WHERE repeat != 'none' AND starts_at + duration_ms <= ? ORDER BY starts_at LIMIT 100"),
+      repeatingEnded: db.prepare("SELECT * FROM calendar_events WHERE repeat != 'none' AND starts_at + duration_ms <= ? ORDER BY starts_at"),
       moveOn: db.prepare("UPDATE calendar_events SET starts_at = ?, discord_event_id = NULL WHERE id = ?"),
       setDiscordEvent: db.prepare("UPDATE calendar_events SET discord_event_id = ? WHERE id = ?"),
       markDirty: db.prepare("UPDATE calendar_events SET discord_dirty = 1 WHERE id = ?"),
@@ -151,8 +151,10 @@ export class EventStore {
   }
 
   // Events that haven't ended, plus every repeating one: what a plan limits.
-  countUpcoming(guildId, now) {
-    return Number(this.#statements.countUpcoming.get(guildId, now).total);
+  // `repeats` false (a server without Pro, where nothing repeats) leaves out
+  // repeating ones whose date is over.
+  countUpcoming(guildId, now, { repeats = true } = {}) {
+    return Number(this.#statements.countUpcoming.get(guildId, repeats ? 1 : 0, now).total);
   }
 
   // Events whose reminder is due at `now` and not sent for this date yet.
@@ -169,6 +171,8 @@ export class EventStore {
     this.#statements.setReminded.run(id);
   }
 
+  // Repeating events whose date is over, oldest first. On a server without Pro
+  // they stay in this list until it has Pro again.
   repeatingEnded(now) {
     return this.#statements.repeatingEnded.all(now).map(toEvent);
   }

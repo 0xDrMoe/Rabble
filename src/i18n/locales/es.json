@@ -1252,6 +1252,7 @@
   "scheduleListEmpty": "No hay mensajes programados. Añade uno con `/schedule add`.",
   "scheduleListTitle": "**Mensajes programados ({count}/{max})**",
   "scheduleEvery": "cada {every}",
+  "scheduleEverySlowed": "cada {every} (configurado: cada {picked}, que viene con Pro)",
   "scheduleNotFound": "No hay ningún mensaje programado con ese número. Mira `/schedule list`.",
   "scheduleRemoved": "Se borró el mensaje programado #{id}.",
 
@@ -1305,6 +1306,7 @@
   "levelsShowExtras": "**XP de voz:** {voice}\n**Extra por mejorar:** {booster}\n**Extras por rol:** {roles}",
   "levelsShowRates": "**XP por mensaje:** de {min} a {max}, como mucho una vez cada {seconds} segundos\n**XP de voz por minuto:** {voice}\n**Curva de niveles:** {curve}",
   "levelsCurveStandard": "estándar (cámbiala en la página Niveles del panel)",
+  "levelsCurvePaused": "`{formula}` (en pausa, viene con Pro: por ahora los niveles usan la curva estándar)",
 
   "permAdministrator": "Administrador",
   "antinukeCommandDescription": "Evita que el staff o un bot destruya el servidor (solo el dueño)",
@@ -2956,6 +2958,7 @@
 
   "planProRaises": "Pro lo sube a {max}.",
   "proFeatureOnly": "**{feature}** viene con Pro. Usa `/pro` para ver qué añade Pro o empezar la prueba gratis.",
+  "proPausedPart": "{what} (en pausa, viene con Pro)",
   "proFeature_lyrics": "Las letras",
   "proFeature_musicFilters": "Los filtros de música",
   "proFeature_music247": "La música 24/7",
@@ -3088,6 +3091,7 @@
   "eventNothingToChange": "Elige al menos una cosa que cambiar.",
   "eventDiscordNoPermission": "No pude crear el evento de Discord: necesito los permisos **Gestionar eventos** y **Crear eventos**.",
   "eventDiscordFailed": "No pude crear el evento de Discord. El evento en sí está guardado.",
+  "eventDiscordPaused": "Quité el evento de Discord que iba con este: viene con Pro, así que no podía seguir este cambio.",
   "eventProRepeat": "Los eventos que se repiten son un extra de Pro.",
   "eventProCapacity": "Los límites de asistentes y las listas de espera son un extra de Pro.",
   "eventProDiscord": "Los eventos de Discord a juego son un extra de Pro.",
@@ -3128,6 +3132,7 @@
   "eventYour_maybe": "Respondiste quizá.",
   "eventYour_no": "No puedes ir.",
   "eventYour_waitlist": "El evento está lleno. Eres el número {place} en la lista de espera y tendrás la plaza cuando alguien se retire.",
+  "eventNoLimitNow": "Estás en la lista de espera, pero ahora mismo no hay límite de plazas. Pulsa **{going}** para apuntarte.",
   "eventAnswerCleared": "Se quitó tu respuesta.",
   "eventOver": "Este evento ya terminó.",
   "eventRsvp_going": "Asistirá a **{event}** (`#{id}`)",

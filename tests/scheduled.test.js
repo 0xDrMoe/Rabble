@@ -1,9 +1,10 @@
 import { ChannelType, PermissionFlagsBits, PermissionsBitField } from "discord.js";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildScheduleCommandData, createScheduleCommand } from "../src/commands/schedule.js";
 import { Status } from "../src/logs/actionLog.js";
+import { Plan, usePlanStore } from "../src/plans/plans.js";
 import { ScheduledMessageStore } from "../src/scheduled/scheduledMessageStore.js";
-import { createScheduledMessageScheduler, MAX_SCHEDULED, mentionsFor, nextRun } from "../src/scheduled/scheduler.js";
+import { createScheduledMessageScheduler, MAX_SCHEDULED, mentionsFor, nextRun, PRO_MIN_INTERVAL_MS, repeatNow } from "../src/scheduled/scheduler.js";
 
 const GUILD_ID = "900000000000000001";
 const CHANNEL_ID = "800000000000000001";
@@ -15,6 +16,9 @@ function fakeClient(channels = {}) {
   const cache = new Map(Object.entries(channels));
   return { guilds: { cache: new Map([[GUILD_ID, { id: GUILD_ID, channels: { cache } }]]) } };
 }
+
+afterEach(() => usePlanStore(null));
+const givePro = () => usePlanStore({ plan: () => Plan.PRO });
 
 const textChannel = (send = vi.fn(async () => {})) => ({ id: CHANNEL_ID, isTextBased: () => true, send });
 
@@ -77,6 +81,33 @@ describe("the scheduler", () => {
     await scheduler.sweep();
     expect(channel.send).toHaveBeenCalledTimes(1);
     expect(store.get(GUILD_ID, saved.id).nextAt).toBe(4 * HOUR);
+  });
+
+  it("posts a 15 minute message once an hour while the server doesn't have Pro", async () => {
+    const store = new ScheduledMessageStore();
+    const saved = store.add({ guildId: GUILD_ID, channelId: CHANNEL_ID, content: "often", nextAt: 0, intervalMs: PRO_MIN_INTERVAL_MS, createdBy: STAFF_ID });
+    const channel = textChannel();
+    let time = 0;
+    const scheduler = createScheduledMessageScheduler({ client: fakeClient({ [CHANNEL_ID]: channel }), store, logger, now: () => time });
+    const postAt = async (at) => {
+      time = at;
+      await scheduler.sweep();
+      return store.get(GUILD_ID, saved.id).nextAt - at;
+    };
+    givePro();
+    expect(await postAt(0)).toBe(PRO_MIN_INTERVAL_MS);
+    usePlanStore(null);
+    expect(await postAt(PRO_MIN_INTERVAL_MS)).toBe(HOUR);
+    expect(channel.send).toHaveBeenCalledTimes(2);
+    // What was picked stays saved, and counts again once the server has Pro.
+    expect(store.get(GUILD_ID, saved.id).intervalMs).toBe(PRO_MIN_INTERVAL_MS);
+    givePro();
+    expect(await postAt(PRO_MIN_INTERVAL_MS + HOUR)).toBe(PRO_MIN_INTERVAL_MS);
+  });
+
+  it("leaves longer repeats and one-off messages alone", () => {
+    expect(repeatNow({ guildId: GUILD_ID, intervalMs: 5 * HOUR })).toBe(5 * HOUR);
+    expect(repeatNow({ guildId: GUILD_ID, intervalMs: null })).toBeNull();
   });
 
   it("deletes messages whose channel is gone, and keeps repeating ones it couldn't post", async () => {
@@ -181,6 +212,18 @@ describe("/schedule", () => {
     await command.execute(list);
     expect(list.reply.mock.calls[0][0].content).toContain(`**#${saved.id}** <#${CHANNEL_ID}>`);
     expect(list.reply.mock.calls[0][0].content).toContain("every 1d");
+
+    // One that can't repeat as often as picked says how often it's posted now.
+    const often = store.add({ guildId: GUILD_ID, channelId: CHANNEL_ID, content: "Often", nextAt: 3_600_000, intervalMs: PRO_MIN_INTERVAL_MS, createdBy: STAFF_ID });
+    const listed = async () => {
+      const shown = interactionFor({ subcommand: "list" });
+      await command.execute(shown);
+      return shown.reply.mock.calls[0][0].content;
+    };
+    expect(await listed()).toContain("every 1h (set to 15m, which comes with Pro)");
+    givePro();
+    expect(await listed()).toMatch(/every 15m\n/);
+    store.delete(often.id);
 
     const suggest = interactionFor({ options: { focused: "news" } });
     await command.autocomplete(suggest);

@@ -3815,6 +3815,11 @@ input.has-variable-problem {
   border-radius: 10px;
 }
 
+.pro-hint .button {
+  flex: none;
+  white-space: nowrap;
+}
+
 .panel-list li {
   display: grid;
   gap: 8px;

@@ -1252,6 +1252,7 @@
   "scheduleListEmpty": "No scheduled messages. Add one with `/schedule add`.",
   "scheduleListTitle": "**Scheduled messages ({count}/{max})**",
   "scheduleEvery": "every {every}",
+  "scheduleEverySlowed": "every {every} (set to {picked}, which comes with Pro)",
   "scheduleNotFound": "There's no scheduled message with that number. See `/schedule list`.",
   "scheduleRemoved": "Deleted scheduled message #{id}.",
 
@@ -1305,6 +1306,7 @@
   "levelsShowExtras": "**Voice XP:** {voice}\n**Booster boost:** {booster}\n**Role boosts:** {roles}",
   "levelsShowRates": "**XP per message:** {min} to {max}, at most once every {seconds} seconds\n**Voice XP per minute:** {voice}\n**Level curve:** {curve}",
   "levelsCurveStandard": "standard (change it on the dashboard's Leveling page)",
+  "levelsCurvePaused": "`{formula}` (paused, comes with Pro: levels use the standard curve for now)",
 
   "permAdministrator": "Administrator",
   "antinukeCommandDescription": "Stop staff or bots from wrecking the server (owner only)",
@@ -2956,6 +2958,7 @@
 
   "planProRaises": "Pro raises this to {max}.",
   "proFeatureOnly": "**{feature}** comes with Pro. Run `/pro` to see what Pro adds or to start the free trial.",
+  "proPausedPart": "{what} (paused, comes with Pro)",
   "proFeature_lyrics": "Lyrics",
   "proFeature_musicFilters": "Music filters",
   "proFeature_music247": "24/7 music",
@@ -3088,6 +3091,7 @@
   "eventNothingToChange": "Pick at least one thing to change.",
   "eventDiscordNoPermission": "I couldn't make the Discord event: I need the **Manage Events** and **Create Events** permissions.",
   "eventDiscordFailed": "I couldn't make the Discord event. The event itself is saved.",
+  "eventDiscordPaused": "I removed the matching Discord event: it comes with Pro, so it couldn't follow this change.",
   "eventProRepeat": "Repeating events are a Pro extra.",
   "eventProCapacity": "Attendee caps and waitlists are a Pro extra.",
   "eventProDiscord": "Matching Discord events are a Pro extra.",
@@ -3128,6 +3132,7 @@
   "eventYour_maybe": "You answered maybe.",
   "eventYour_no": "You can't go.",
   "eventYour_waitlist": "The event is full. You're number {place} on the waitlist, and you get the spot when someone drops out.",
+  "eventNoLimitNow": "You're on the waitlist, but there's no limit on spots right now. Press **{going}** to join.",
   "eventAnswerCleared": "Your answer was removed.",
   "eventOver": "This event is over.",
   "eventRsvp_going": "Going to **{event}** (`#{id}`)",

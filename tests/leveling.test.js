@@ -1,6 +1,6 @@
 import { PermissionFlagsBits } from "discord.js";
 import { fakeLogger } from "./helpers/fakes.js";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildLevelsCommandData, createLevelCommands, progressBar } from "../src/commands/levels.js";
 import {
   checkLeveling,
@@ -16,6 +16,7 @@ import {
 import { createLeveling, fillLevelMessage, rewardRolesFor } from "../src/leveling/leveling.js";
 import { dayNumber, KEEP_DAYS, LevelStore, periodStart } from "../src/leveling/levelStore.js";
 import { Status } from "../src/logs/actionLog.js";
+import { Plan, usePlanStore } from "../src/plans/plans.js";
 import { GuildSettings, Setting } from "../src/settings/guildSettings.js";
 
 const GUILD_ID = "900000000000000001";
@@ -29,6 +30,9 @@ const ROLE_10 = "700000000000000010";
 const MUTED_ROLE = "700000000000000099";
 
 const logger = { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() };
+
+afterEach(() => usePlanStore(null));
+const givePro = () => usePlanStore({ plan: () => Plan.PRO });
 
 describe("level math", () => {
   it("needs a little more XP for each level", () => {
@@ -107,6 +111,10 @@ describe("leveling settings", () => {
     expect(rewardRolesFor({ rewards, stackRewards: true }, 12)).toEqual([ROLE_5, ROLE_10]);
     expect(rewardRolesFor({ rewards, stackRewards: false }, 12)).toEqual([ROLE_10]);
     expect(rewardRolesFor({ rewards, stackRewards: false }, 4)).toEqual([]);
+    // A reward above their level that they keep counts as reached.
+    const kept = (roleId) => roleId === ROLE_10;
+    expect(rewardRolesFor({ rewards, stackRewards: true }, 5, kept)).toEqual([ROLE_5, ROLE_10]);
+    expect(rewardRolesFor({ rewards, stackRewards: false }, 5, kept)).toEqual([ROLE_10]);
   });
 
   it("fills in the level-up message", () => {
@@ -620,6 +628,32 @@ describe("level commands", () => {
     expect((await t.run({ name: "levels", subcommand: "set", options: { member: { id: "1", bot: true }, level: 1 } })).outcome.key).toBe("levelsNoBots");
   });
 
+  it("answers with the curve in use: the server's own with Pro, else the standard one", async () => {
+    const t = commandSetup();
+    await t.guildSettings.set(GUILD_ID, Setting.LEVELING, { enabled: true, levelFormula: "100" });
+    await t.guildSettings.set(GUILD_ID, Setting.RANK_CARD, false);
+    t.store.setXp(GUILD_ID, MEMBER_ID, 300, "champ");
+    const member = { id: MEMBER_ID, username: "champ", displayAvatarURL: () => null };
+    const look = async () => {
+      const rank = (await t.run({ name: "rank", options: { member } })).target.reply.mock.calls[0][0].embeds[0].toJSON();
+      const board = (await t.run({ name: "leaderboard" })).target.reply.mock.calls[0][0].embeds[0].toJSON();
+      const shown = (await t.run({ name: "levels", subcommand: "show" })).target.reply.mock.calls[0][0].content;
+      await t.run({ name: "levels", subcommand: "set", options: { member: { id: ADMIN_ID, username: "admin" }, level: 4 } });
+      const xpForFour = t.store.get(GUILD_ID, ADMIN_ID).xp;
+      t.store.reset(GUILD_ID, ADMIN_ID);
+      return { rank: rank.fields.slice(0, 2).map((field) => field.value), board: board.description, curve: /Level curve:\*\* (.*)/.exec(shown)[1], xpForFour };
+    };
+    givePro();
+    expect(await look()).toEqual({ rank: ["3", "0 / 100"], board: `🥇 <@${MEMBER_ID}> · Level 3 · 300 XP`, curve: "`100`", xpForFour: 400 });
+    usePlanStore(null);
+    expect(await look()).toEqual({
+      rank: ["2", "45 / 220"],
+      board: `🥇 <@${MEMBER_ID}> · Level 2 · 300 XP`,
+      curve: "`100` (paused, comes with Pro: levels use the standard curve for now)",
+      xpForFour: totalXpForLevel(4),
+    });
+  });
+
   it("needs Manage Server for /levels", async () => {
     const t = commandSetup();
     expect((await t.run({ name: "levels", subcommand: "on", manageGuild: false })).outcome.key).toBe("modNoPermission");
@@ -628,6 +662,7 @@ describe("level commands", () => {
 
 describe("custom XP rates and level curve", () => {
   it("uses the server's XP per message, cooldown and curve", async () => {
+    givePro();
     const t = setup({ config: { xpMin: 40, xpMax: 50, cooldownSeconds: 10, levelFormula: "100" } });
     expect(await t.leveling.handleMessage(t.message())).toMatchObject({ xp: 50, level: 0 });
     t.advance(9_000);
@@ -636,6 +671,42 @@ describe("custom XP rates and level curve", () => {
     expect(await t.leveling.handleMessage(t.message())).toMatchObject({ xp: 100, level: 1, leveledUp: true });
     t.advance(10_000);
     expect(await t.leveling.handleMessage(t.message())).toMatchObject({ xp: 150, level: 1, leveledUp: false });
+    // 200 XP is level 2 here, and still level 1 on the standard curve.
+    t.advance(10_000);
+    expect(await t.leveling.handleMessage(t.message())).toMatchObject({ xp: 200, level: 2, leveledUp: true });
+  });
+
+  it("uses the standard curve while the server doesn't have Pro, and takes no reward role away over it", async () => {
+    const rewards = [
+      { level: 1, roleId: ROLE_5 },
+      { level: 2, roleId: ROLE_10 },
+    ];
+    for (const { stackRewards, roles } of [
+      { stackRewards: true, roles: [ROLE_5, ROLE_10] },
+      { stackRewards: false, roles: [ROLE_10] },
+    ]) {
+      givePro();
+      const t = setup({ config: { levelFormula: "100", rewards, stackRewards } });
+      expect(await t.chatUntil(200)).toMatchObject({ level: 2, leveledUp: true });
+      expect([...t.member.roles.cache.keys()]).toEqual(roles);
+      t.member.roles.remove.mockClear();
+
+      usePlanStore(null);
+      expect(await t.leveling.handleMessage(t.message())).toMatchObject({ xp: 225, level: 1, leveledUp: false });
+      expect([...t.member.roles.cache.keys()]).toEqual(roles);
+      expect(t.member.roles.remove).not.toHaveBeenCalled();
+      // The formula is still saved, and counts again with Pro.
+      expect(t.guildSettings.get(GUILD_ID, Setting.LEVELING).levelFormula).toBe("100");
+      givePro();
+      t.advance(XP_COOLDOWN_MS);
+      expect(await t.leveling.handleMessage(t.message())).toMatchObject({ xp: 250, level: 2 });
+    }
+  });
+
+  it("keeps the own curve on a server that had it before it came with Pro", async () => {
+    usePlanStore({ plan: () => Plan.FREE, kept: (guildId, feature) => feature === "levelCurve" });
+    const t = setup({ config: { levelFormula: "100" } });
+    expect(await t.chatUntil(200)).toMatchObject({ level: 2 });
   });
 
   it("gives the server's voice XP per minute", async () => {

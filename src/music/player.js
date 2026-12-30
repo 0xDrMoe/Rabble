@@ -9,6 +9,10 @@
 // server's leaveAfterMinutes (music/config.js). While nobody is listening the
 // song pauses, and carries on if someone comes back first.
 //
+// Staying 24/7 and filters come with Pro. A session that goes on after the
+// server's Pro ended leaves like any other, and plays without a filter from
+// the next song on.
+//
 // MUSIC_MAX_PLAYERS caps how many servers can play at once (25 by default),
 // so a small VPS isn't overrun.
 
@@ -55,6 +59,8 @@ const SKIP_NOTE_MS = 2 * 60_000;
 const SKIP_NOTE_LINES = 10;
 // Songs kept for /music back.
 const MAX_HISTORY = 20;
+// How often a bot staying 24/7 checks whether the server can still have that.
+export const STAY_CHECK_MS = 10 * 60_000;
 // How long to wait for Discord to say which voice channels have a status.
 const CHANNEL_INFO_MS = 5_000;
 export const DEFAULT_MAX_PLAYERS = 25;
@@ -289,6 +295,9 @@ export function createMusic({
           return;
         }
         this.current = { ...ready, id: next.id, requestedBy: next.requestedBy };
+        if (this.filter !== "off" && !hasFeature(this.guildId, ProFeature.MUSIC_FILTERS)) {
+          this.filter = "off";
+        }
         this.#audio = await openAudio(this.current, { soundcloud: resolver.soundcloud, bandcamp: resolver.bandcamp, audius: resolver.audius, logger, startMs: this.#offsetMs, filter: this.filter });
         if (this.#destroyed) {
           this.#audio.stop();
@@ -724,8 +733,11 @@ export function createMusic({
 
     #scheduleLeave(reason) {
       this.#cancelLeave();
-      // 24/7: the bot stays (it still pauses while nobody is listening).
+      // 24/7: the bot stays (it still pauses while nobody is listening), for
+      // as long as the server has that.
       if (this.settings.stay247 && hasFeature(this.guildId, ProFeature.MUSIC_247)) {
+        this.#leaveTimer = setTimer(() => this.#scheduleLeave(reason), STAY_CHECK_MS);
+        this.#leaveTimer?.unref?.();
         return;
       }
       const minutes = this.settings.leaveAfterMinutes;

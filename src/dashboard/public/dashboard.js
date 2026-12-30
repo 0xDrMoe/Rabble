@@ -4092,7 +4092,7 @@ export async function showLogging(guildId) {
         "green",
         h("p", { class: "help" }, t("weeklyReportHelp")),
         field("weeklyReportChannel", "weeklyReportChannelHelp", channelPicker("weeklyReportChannelId", t("weeklyReportOff"))),
-        proHint(data, "weeklyReport"),
+        proHint(data, "weeklyReport", { setUp: Boolean(data.settings.weeklyReportChannelId) }),
       ),
       card(t("logQuickTitle"), "zap", "purple", h("p", { class: "help" }, t("logQuickHelp")), h("div", { class: "switch-grid" }, quickGroups.map((group) => group.element))),
       onlyIn("advanced", card(t("logRoutesTitle"), "list", "blue", h("p", { class: "help" }, t("logRoutesHelp")), routes.element)),
@@ -6573,13 +6573,23 @@ const aiLanguageChoices = () => [
   ...Object.entries(LANGUAGES),
 ];
 
+// Whether the server doesn't have a feature that comes with Pro (public/proFeatures.js).
+const lacksFeature = (data, feature) => data.plan?.features?.includes(feature) === false;
+
+// A note about something that comes with Pro, with a button to get it.
+function proTip(data, words) {
+  return h("p", { class: "tip pro-hint" }, icon("sparkles"), h("span", {}, words), h("a", { class: "button ghost small", href: proLink(UpgradeSource.FEATURE, { server: data.guild.id }) }, t("planGetPro")));
+}
+
 // A note under a control that comes with Pro, for a server that doesn't have
-// the feature (public/proFeatures.js); nothing when it does.
-function proHint(data, feature) {
-  if (data.plan?.features?.includes(feature) !== false) {
+// the feature; nothing when it does. `setUp`: it's set up already (the
+// server's Pro ended), so the note says it's paused; `more` is what else to
+// say then.
+function proHint(data, feature, { setUp = false, more = null } = {}) {
+  if (!lacksFeature(data, feature)) {
     return null;
   }
-  return h("p", { class: "tip pro-hint" }, icon("sparkles"), h("span", {}, t("proOnlyHint")), h("a", { class: "button ghost small", href: proLink(UpgradeSource.FEATURE, { server: data.guild.id }) }, t("planGetPro")));
+  return proTip(data, setUp ? [t("proPausedHint"), more].filter(Boolean).join(" ") : t("proOnlyHint"));
 }
 
 // AI credits on the AI page: what the server has left, where it comes from,
@@ -7425,7 +7435,7 @@ export async function showMusic(guildId) {
           field("musicLeave", "musicLeaveHelp", number("musicLeave", music.leaveAfterMinutes, MUSIC_LIMITS.leave)),
         ),
         toggle("musicStay", "musicStay", "musicStayHelp", music.stay247),
-        proHint(data, "music247"),
+        proHint(data, "music247", { setUp: music.stay247 }),
       ),
       card(
         t("musicSectionSources"),
@@ -8515,10 +8525,11 @@ function scheduledRow(guildId, message, data, onDeleted) {
       { class: "toolbar" },
       h("strong", {}, `#${message.id}`),
       h("span", { class: "pill" }, channel ? channelLabel(channel, channels) : t("unknownOption", { id: message.channelId })),
-      h("span", { class: "muted grow" }, `${formatDate(message.nextAt)}${message.intervalMs ? ` · ${repeatLabel(message.intervalMs)}` : ""}`),
+      h("span", { class: "muted grow" }, `${formatDate(message.nextAt)}${message.repeatMs ? ` · ${repeatLabel(message.repeatMs)}` : ""}`),
       testButton(guildId, data, "scheduled", t("testSendShort"), { scheduledId: message.id }),
       remove,
     ),
+    message.repeatMs === message.intervalMs ? null : h("p", { class: "help" }, t("scheduledSlowed", { picked: repeatLabel(message.intervalMs) })),
     h("p", { class: "scheduled-content" }, message.content),
     h(
       "p",
@@ -9099,7 +9110,6 @@ function levelCurveCards(config, data) {
     { class: "curve-advanced", open: presetOf(formula.value) === "custom" },
     h("summary", {}, t("levelsCurveAdvanced")),
     field("levelsFormula", "levelsFormulaHelp", formula),
-    proHint(data, "levelCurve"),
     status,
     h(
       "button",
@@ -9250,6 +9260,7 @@ function levelCurveCards(config, data) {
     "green",
     h("p", { class: "help" }, t("levelsCurveHelp")),
     h("label", { class: "field" }, h("span", { class: "field-label" }, t("levelsCurvePreset")), shortOptions(preset, presetHint), presetHint),
+    proHint(data, "levelCurve", { setUp: Boolean(config.levelFormula), more: t("levelsCurvePausedHint") }),
     advanced,
     h(
       "div",
@@ -9360,6 +9371,8 @@ export async function showLevels(guildId) {
   const archive = await boardArchiveCard(guildId, data).catch(() => null);
 
   const views = pageViews("levels");
+  // An own curve that's paused shows in both views, since every level looks different.
+  const curvePaused = Boolean(config.levelFormula) && lacksFeature(data, "levelCurve");
   const rankLook = cardLookPicker(guildId, data, "rank");
   settingsPage({
     data,
@@ -9377,7 +9390,7 @@ export async function showLevels(guildId) {
         rankLook.element,
       ),
       onlyIn("advanced", ratesCard),
-      onlyIn("advanced", curveCard),
+      curvePaused ? curveCard : onlyIn("advanced", curveCard),
       card(
         t("levelsAnnounceTitle"),
         "sparkles",
@@ -17692,6 +17705,8 @@ export async function showEvents(guildId) {
     return channel ? `#${channel.name}` : t("unknownOption", { id });
   };
   const proNote = (key) => (pro ? null : h("span", { class: "help event-pro-note" }, proBadge(), " ", t(key)));
+  // What an event was given on Pro, marked as paused while the server doesn't have it.
+  const proPart = (words) => (pro ? words : t("proPausedPart", { what: words }));
 
   // Saves the whole setting, then has the bot draw the calendars again.
   async function saveSetting(value) {
@@ -17869,6 +17884,7 @@ export async function showEvents(guildId) {
   // --- Events ---
   const eventList = h("ul", { class: "ticket-list" });
   const eventEmpty = h("p", { class: "muted empty" }, t("eventsNone"));
+  const eventsPaused = proTip(data, t("eventsPausedHint"));
   const eventCount = h("span", { class: "count-pill" });
   const eventTitle = h("input", { id: "eventTitle", type: "text", maxLength: 100, required: true, placeholder: t("eventsEventTitlePlaceholder") });
   const eventCalendar = h("select", { id: "eventCalendar" });
@@ -18001,13 +18017,14 @@ export async function showEvents(guildId) {
             h(
               "span",
               { class: "muted small-text" },
-              [eventWhen(event, calendars.find((calendar) => calendar.id === event.calendarId)?.timeZone), calendars.find((calendar) => calendar.id === event.calendarId)?.name, event.repeat === "none" ? null : t(`eventsRepeat_${event.repeat}`)].filter(Boolean).join(" · "),
+              [eventWhen(event, calendars.find((calendar) => calendar.id === event.calendarId)?.timeZone), calendars.find((calendar) => calendar.id === event.calendarId)?.name, event.repeat === "none" ? null : proPart(t(`eventsRepeat_${event.repeat}`))].filter(Boolean).join(" · "),
             ),
+            pro || event.endsAt > Date.now() ? null : h("span", { class: "small-text" }, t("eventsWaitingForPro")),
             h(
               "span",
               { class: "muted small-text" },
               t("eventsAnswers", { going: formatNumber(event.counts.going), maybe: formatNumber(event.counts.maybe), no: formatNumber(event.counts.no) }),
-              event.capacity ? ` · ${t("eventsSpots", { count: formatNumber(event.capacity) })}` : "",
+              event.capacity ? ` · ${proPart(t("eventsSpots", { count: formatNumber(event.capacity) }))}` : "",
               event.counts.waitlist > 0 ? ` · ${t("eventsWaiting", { count: formatNumber(event.counts.waitlist) })}` : "",
             ),
           ),
@@ -18054,6 +18071,7 @@ export async function showEvents(guildId) {
       ),
     );
     eventEmpty.hidden = events.length > 0;
+    eventsPaused.hidden = pro || !events.some((event) => event.repeat !== "none" || event.capacity || event.discordSync);
     showLimitCount(eventCount, "calendarEvents", result.upcoming, result.max);
   }
 
@@ -18068,7 +18086,7 @@ export async function showEvents(guildId) {
         "events",
         data,
         card(t("eventsCalendars"), "calendar", "purple", h("div", { class: "toolbar" }, h("p", { class: "help grow" }, t("eventsCalendarsHelp")), calendarCount, addCalendar), calendarEmpty, calendarList, editor),
-        card(t("eventsUpcoming"), "list", "blue", h("div", { class: "toolbar" }, h("p", { class: "help grow" }, t("eventsUpcomingHelp")), eventCount), eventEmpty, eventList),
+        card(t("eventsUpcoming"), "list", "blue", h("div", { class: "toolbar" }, h("p", { class: "help grow" }, t("eventsUpcomingHelp")), eventCount), eventsPaused, eventEmpty, eventList),
         card(t("eventsEventCard"), "edit", "pink", needCalendar, eventForm),
         card(t("eventsManagers"), "shield", "amber", h("p", { class: "help" }, t("eventsManagersHelp")), managerList, h("div", { class: "toolbar" }, h("span", { class: "grow" }), saveManagers)),
       ),
@@ -18283,6 +18301,7 @@ export async function showForms(guildId) {
   const countPill = h("span", { class: "count-pill" });
   const add = h("button", { class: "primary", type: "submit" }, icon("plus", "icon small"), t("formsAdd"));
   const fields = formFeedFields(data, guildId, "formNew", null);
+  const planNote = h("div", {});
   // The feed just added opens on its setup steps.
   let justAdded = null;
 
@@ -18298,7 +18317,13 @@ export async function showForms(guildId) {
       justAdded = null;
     }
     empty.hidden = result.forms.length > 0;
-    showLimitCount(countPill, "formFeeds", result.forms.length, result.max);
+    planNote.replaceChildren(...[proHint(data, "formFeeds", { setUp: result.forms.length > 0, more: t("formsPausedHint") })].filter(Boolean));
+    if (lacksFeature(data, "formFeeds")) {
+      // The free limit is for servers that kept form feeds from before.
+      countPill.textContent = formatNumber(result.forms.length);
+    } else {
+      showLimitCount(countPill, "formFeeds", result.forms.length, result.max);
+    }
     add.disabled = result.forms.length >= result.max;
   }
 
@@ -18330,7 +18355,7 @@ export async function showForms(guildId) {
       data,
       "forms",
       pageHero("forms", t("formsIntro"), data),
-      proHint(data, "formFeeds"),
+      planNote,
       withGuide(
         "forms",
         data,

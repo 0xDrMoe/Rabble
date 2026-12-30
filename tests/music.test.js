@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import { usePlanStore } from "../src/plans/plans.js";
 import { PassThrough } from "node:stream";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { AudioPlayerStatus, VoiceConnectionStatus } from "@discordjs/voice";
 import { ButtonStyle, ChannelType, ComponentType, PermissionFlagsBits, PermissionsBitField } from "discord.js";
 import { ownVoiceStatuses, voiceStatusKey } from "../src/logs/recentIds.js";
@@ -18,7 +18,7 @@ import { MusicError } from "../src/music/net.js";
 import { cardSize, MAX_CARD_PARTS, MAX_CARD_TEXT, plainLayout } from "../src/messages/cards.js";
 import { MusicButton, nowPlayingMessage, progressBar, queueMessage, sourceLabel, UP_NEXT_SONGS } from "../src/music/nowPlaying.js";
 import { cleanPlaylistName, MAX_PLAYLISTS, PlaylistStore, savedTrack } from "../src/music/playlistStore.js";
-import { createMusic } from "../src/music/player.js";
+import { createMusic, STAY_CHECK_MS } from "../src/music/player.js";
 import { createRadio, isStationId, stationLabel, stationTrack, toStation } from "../src/music/radio.js";
 import { createSoundCloud, isPlayable, pickTranscoding, rankTranscodings, soundCloudQuality, transcodingKbps } from "../src/music/soundcloud.js";
 import { codecOf, rankNearTies, trackQuality, voiceBitrate } from "../src/music/quality.js";
@@ -640,6 +640,8 @@ function setup({ music = null, ready = async (track) => ({ ...track, source: tra
 const songs = (...titles) => titles.map((title) => makeTrack({ title, source: Source.SOUNDCLOUD, stream: { id: title } }));
 
 describe("music player", () => {
+  afterEach(() => usePlanStore(null));
+
   it("joins, plays the queue in order and posts Now playing", async () => {
     const { voice, manager, guild, voiceChannel, textChannel } = setup();
     const player = await manager.join({ guild, channel: voiceChannel, textChannel });
@@ -838,6 +840,7 @@ describe("music player", () => {
   });
 
   it("keeps the place when the filter changes", async () => {
+    usePlanStore({ plan: () => "free", kept: () => true });
     const openAudio = vi.fn(async () => ({ stream: new PassThrough(), stop: vi.fn(), errors: [] }));
     const { manager, guild, voiceChannel, textChannel } = setup({ openAudio });
     const player = await manager.join({ guild, channel: voiceChannel, textChannel });
@@ -890,7 +893,48 @@ describe("music player", () => {
     voiceChannel.members.delete("u0");
     manager.voiceStateUpdate({ id: "u0", channelId: "vc", guild }, { id: "u0", channelId: null, guild });
     expect(player.destroyed).toBe(false);
+    // It only looks again now and then whether the server still has 24/7.
+    expect(timers.map((timer) => timer.ms)).toEqual([STAY_CHECK_MS]);
+    timers[0].fn();
+    expect(player.destroyed).toBe(false);
+    expect(timers.map((timer) => timer.ms)).toEqual([STAY_CHECK_MS]);
+  });
+
+  it("stops staying 24/7 once the server's Pro is over", async () => {
+    usePlanStore({ plan: () => "pro" });
+    const { voice, manager, guild, voiceChannel, textChannel, timers } = setup({ music: { stay247: true, leaveAfterMinutes: 5 } });
+    const player = await manager.join({ guild, channel: voiceChannel, textChannel });
+    player.add(songs("A"), { requestedBy: "u0" });
+    await flush();
+    voice.players[0].finish();
+    await flush();
+    usePlanStore(null);
+    // The next look finds no Pro: from then on it leaves like any other session.
+    timers[0].fn();
+    expect(player.destroyed).toBe(false);
+    expect(timers.map((timer) => timer.ms)).toEqual([5 * 60_000]);
+    timers[0].fn();
+    expect(player.destroyed).toBe(true);
     expect(timers).toHaveLength(0);
+  });
+
+  it("plays on without a filter once the server's Pro is over", async () => {
+    usePlanStore({ plan: () => "pro" });
+    const openAudio = vi.fn(async () => ({ stream: new PassThrough(), stop: vi.fn(), errors: [] }));
+    const { voice, manager, guild, voiceChannel, textChannel } = setup({ openAudio });
+    const player = await manager.join({ guild, channel: voiceChannel, textChannel });
+    player.setFilter("nightcore");
+    player.add(songs("A", "B", "C"), { requestedBy: "u0" });
+    await flush();
+    expect(openAudio.mock.calls.at(-1)[1].filter).toBe("nightcore");
+    // The song that's playing is left alone; the next one has no filter.
+    usePlanStore(null);
+    expect(player.state().filter).toBe("nightcore");
+    voice.players[0].finish();
+    await flush();
+    expect(player.current.title).toBe("B");
+    expect(openAudio.mock.calls.at(-1)[1].filter).toBe("off");
+    expect(player.state().filter).toBe("off");
   });
 });
 

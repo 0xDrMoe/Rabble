@@ -84,6 +84,7 @@ import { normalizeAntiNuke } from "../raid/antiNuke.js";
 import { MAX_LOCKDOWN_MINUTES, MAX_PAUSE_HOURS, MIN_LOCKDOWN_MINUTES, normalizeJoinGate } from "../raid/raid.js";
 import { RaidStore, REQUEST_TTL_MS, RequestAction } from "../raid/raidStore.js";
 import { levelProgress, normalizeLeveling } from "../leveling/config.js";
+import { curveInUse } from "../leveling/ownCurve.js";
 import { BoardArchiveStore } from "../leveling/boardArchive.js";
 import { LevelStore, Period, periodAllowed, PERIODS, periodStart } from "../leveling/levelStore.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
@@ -2563,8 +2564,8 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     if (!entry || entry.xp <= 0) {
       return null;
     }
-    const config = normalizeLeveling(guildSettings.get(guildId, Setting.LEVELING));
-    return { ...levelProgress(entry.xp, config), xp: entry.xp, messages: entry.messages, rank: levels.rank(guildId, userId) };
+    const curve = curveInUse(guildId, normalizeLeveling(guildSettings.get(guildId, Setting.LEVELING)));
+    return { ...levelProgress(entry.xp, curve), xp: entry.xp, messages: entry.messages, rank: levels.rank(guildId, userId) };
   };
 
   app.get("/api/guilds/:id/levels", async (request, reply) => {
@@ -2584,6 +2585,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     const range = { limit: LEADERBOARD_PAGE, offset };
     const entries = since === undefined ? levels.top(guildId, range) : levels.topSince(guildId, since, range);
     const config = normalizeLeveling(guildSettings.get(guildId, Setting.LEVELING));
+    const curve = curveInUse(guildId, config);
     return {
       enabled: config.enabled,
       period,
@@ -2597,7 +2599,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
         xp: entry.xp,
         gained: entry.gained ?? null,
         messages: entry.messages,
-        ...levelProgress(entry.xp, config),
+        ...levelProgress(entry.xp, curve),
       })),
     };
   });
