@@ -4005,6 +4005,7 @@ export async function showLogging(guildId) {
   }
   const postable = postableChannels(data);
   const channelPicker = (key, emptyLabel = t("notSet")) => picker({ id: key, options: postable, value: data.settings[key], emptyLabel });
+  const updatesPicker = channelPicker("updatesChannelId", t("updatesOff"));
   const routes = logRoutesCard(data, data.settings);
 
   const disabled = new Set(data.settings.disabledLogEvents ?? []);
@@ -4133,7 +4134,8 @@ export async function showLogging(guildId) {
         "bell",
         "pink",
         h("p", { class: "help" }, t("updatesHelp")),
-        field("updatesChannel", "weeklyReportChannelHelp", channelPicker("updatesChannelId", t("updatesOff"))),
+        field("updatesChannel", "weeklyReportChannelHelp", updatesPicker),
+        updatesSuggestionNote(data, updatesPicker),
         testRow(guildId, data, "updates", "testUpdatesHelp"),
       ),
       card(t("logQuickTitle"), "zap", "purple", h("p", { class: "help" }, t("logQuickHelp")), h("div", { class: "switch-grid" }, quickGroups.map((group) => group.element))),
@@ -11805,19 +11807,84 @@ function featuresCard(data) {
   );
 }
 
+// The channel Rabble suggests for its updates (news/updatesSuggestion.js) when
+// it can post there already, or null.
+const suggestedUpdates = (data) => (data.updatesSuggestion?.missing.length === 0 ? data.updatesSuggestion.channelId : null);
+
+// Under a picker for the updates channel: why the suggested one is it, with a
+// button for it where nothing is picked (a settings page can't show it picked
+// before it's saved). When Rabble can't post in that channel yet, how to let it in.
+function updatesSuggestionNote(data, select) {
+  if (!data.updatesSuggestion) {
+    return null;
+  }
+  const guildId = data.guild.id;
+  const reason = h("p", { class: "help" });
+  const use = h("button", { type: "button", class: "ghost small", onclick: () => choose() });
+  const how = h("p", { class: "help" });
+  const inDiscord = h("a", { class: "button ghost small", target: "_blank", rel: "noopener noreferrer" }, icon("external", "icon small"), t("templateOpenDiscord"));
+  const recheck = h("button", { type: "button", class: "ghost small", onclick: () => checkAgain() }, t("permWarnRecheck"));
+  const letIn = h("details", {}, h("summary", {}, t("updatesLetInTitle")), how, h("div", { class: "updates-note-actions" }, inDiscord, recheck));
+  const note = h("div", { class: "updates-note" }, reason, use, letIn);
+  const needed = () => ({ permissions: listOf((data.updatesSuggestion?.missing ?? []).map(warnPermissionName)) });
+  const draw = () => {
+    const channelId = data.updatesSuggestion?.channelId;
+    const usable = suggestedUpdates(data);
+    const channel = usable ? warnChannelName(data, usable) : "";
+    reason.textContent = t("updatesSuggested", { channel });
+    use.textContent = t("updatesSuggestedUse", { channel });
+    how.textContent = t("updatesLetInHow", needed());
+    inDiscord.href = `https://discord.com/channels/${guildId}/${channelId}`;
+    use.hidden = !usable || select.value !== "";
+    reason.hidden = use.hidden && (!usable || select.value !== usable);
+    letIn.hidden = !channelId || Boolean(usable);
+    note.hidden = reason.hidden && letIn.hidden;
+  };
+  const choose = () => {
+    select.value = suggestedUpdates(data);
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    select.focus();
+  };
+  const checkAgain = async () => {
+    setBusy(recheck, true);
+    try {
+      const { suggestion, channels } = await api(`/api/guilds/${guildId}/updates-suggestion`);
+      Object.assign(data, { updatesSuggestion: suggestion, channels });
+      // The same picker with the channels there are now, on the same choice.
+      const { value } = select;
+      select.replaceChildren(...picker({ id: select.id, options: postableChannels(data), value, emptyLabel: select.options[0].textContent }).childNodes);
+      select.value = value;
+      draw();
+      if (suggestedUpdates(data)) {
+        choose();
+      } else if (suggestion) {
+        toast(t("updatesLetInNotYet", needed()), "error");
+      }
+    } catch (error) {
+      failed(error);
+    } finally {
+      setBusy(recheck, false);
+    }
+  };
+  select.addEventListener("change", draw);
+  draw();
+  return note;
+}
+
 // The Overview's offer of a staff channel for Rabble updates (news/channelNews.js),
 // for a server that hasn't picked one. Nothing is posted there until someone
 // turns it on. "No thanks" is saved for the whole server with the skipped setup
 // steps, so nobody there is asked again; so is turning the updates off later.
 const UPDATES_OFFER = "updates";
+const declinedUpdates = (data) => (data.settings.setupSkipped ?? []).includes(UPDATES_OFFER);
 function updatesOffer(data) {
   const { guild, settings } = data;
   const channels = postableChannels(data);
-  if (data.devView || settings.updatesChannelId || (settings.setupSkipped ?? []).includes(UPDATES_OFFER) || channels.length === 0) {
+  if (data.devView || settings.updatesChannelId || declinedUpdates(data) || channels.length === 0) {
     return null;
   }
-  // Start from a channel that is already for staff, when there is one.
-  const forStaff = [settings.weeklyReportChannelId, settings.logsChannelId, settings.modLogChannelId].find((id) => channels.some((channel) => channel.id === id));
+  // Start from the suggested channel, or else one that is already for staff.
+  const forStaff = [suggestedUpdates(data), settings.weeklyReportChannelId, settings.logsChannelId, settings.modLogChannelId].find((id) => channels.some((channel) => channel.id === id));
   const channel = picker({ id: "updatesOfferChannel", options: channels, value: forStaff ?? null, emptyLabel: t("embedPickChannel") });
   channel.setAttribute("aria-label", t("updatesChannel"));
   const turnOn = h("button", { type: "button", class: "primary small" }, t("updatesInviteOn"));
@@ -11844,7 +11911,7 @@ function updatesOffer(data) {
     "section",
     { class: "card news-card updates-offer tone-pink", "aria-label": t("updatesTitle") },
     iconChip("bell", "pink"),
-    h("div", { class: "news-card-text" }, h("span", { class: "eyebrow" }, t("updatesTitle")), h("strong", {}, t("updatesInviteTitle")), h("p", { class: "muted" }, t("updatesInviteText"))),
+    h("div", { class: "news-card-text" }, h("span", { class: "eyebrow" }, t("updatesTitle")), h("strong", {}, t("updatesInviteTitle")), h("p", { class: "muted" }, t("updatesInviteText")), updatesSuggestionNote(data, channel)),
     h("div", { class: "news-card-actions" }, channel, turnOn, noThanks),
   );
 }
@@ -11972,10 +12039,12 @@ function openQuickSetup(data, onSaved) {
   automod.checked = !automodOn;
   automod.disabled = automodOn;
   const welcome = channelSelect("quickWelcome", settings.welcomeChannelId, [option("", t("quickLeave"), !settings.welcomeChannelId)]);
-  // News about Rabble goes nowhere unless a channel is picked here. The logs
-  // channel is only on offer when there is one, picked above or before.
+  // News about Rabble goes nowhere unless a channel is picked here. Starts from
+  // the suggested one, unless this server turned the updates down before. The
+  // logs channel is only on offer when there is one, picked above or before.
   const withLogs = option(LOGS_CHANNEL, t("quickUpdatesLogs"), false);
-  const updates = channelSelect("quickUpdates", settings.updatesChannelId, [option("", t("quickLeave"), !settings.updatesChannelId), withLogs]);
+  const updatesStart = settings.updatesChannelId ?? (declinedUpdates(data) ? null : suggestedUpdates(data));
+  const updates = channelSelect("quickUpdates", updatesStart, [option("", t("quickLeave"), !updatesStart), withLogs]);
   const syncUpdates = () => {
     withLogs.disabled = !logs.value && !settings.logsChannelId;
     if (withLogs.disabled && updates.value === LOGS_CHANNEL) {
@@ -11984,12 +12053,12 @@ function openQuickSetup(data, onSaved) {
   };
   logs.addEventListener("change", syncUpdates);
   syncUpdates();
-  const question = (number, titleKey, helpKey, control) =>
+  const question = (number, titleKey, helpKey, control, note = null) =>
     h(
       "div",
       { class: "quick-step" },
       h("span", { class: "quick-number", "aria-hidden": "true" }, String(number)),
-      h("div", { class: "quick-body" }, h("label", { class: "quick-title", for: control.id }, t(titleKey)), h("p", { class: "muted" }, t(helpKey)), control.type === "checkbox" ? h("label", { class: "check" }, control, t("quickAutomodOn")) : control),
+      h("div", { class: "quick-body" }, h("label", { class: "quick-title", for: control.id }, t(titleKey)), h("p", { class: "muted" }, t(helpKey)), control.type === "checkbox" ? h("label", { class: "check" }, control, t("quickAutomodOn")) : control, note),
     );
   const save = h("button", { type: "submit", class: "button primary" }, t("quickSave"));
   const later = h("button", { type: "button", class: "button ghost" }, t("quickLater"));
@@ -12049,7 +12118,7 @@ function openQuickSetup(data, onSaved) {
       question(2, "quickModsTitle", "quickModsHelp", mods),
       question(3, "quickAutomodTitle", "quickAutomodHelp", automod),
       question(4, "quickWelcomeTitle", "quickWelcomeHelp", welcome),
-      question(5, "quickUpdatesTitle", "quickUpdatesHelp", updates),
+      question(5, "quickUpdatesTitle", "quickUpdatesHelp", updates, suggestedUpdates(data) ? updatesSuggestionNote(data, updates) : null),
       h("div", { class: "quick-actions" }, later, h("span", { class: "grow" }), save),
     ),
   );

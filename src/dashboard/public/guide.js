@@ -882,14 +882,14 @@ const FEATURE_PARTS = [
             ["**Server log: voice**", "Joins, leaves (with time spent), moves between channels (and who moved them), server mutes and deafens (and who did them), and a voice channel's status being set, changed or cleared (and who did it)."],
             ["**Server log: server changes**", "Channels and categories, permission overwrites, roles (each permission added or removed), server settings, emojis, stickers and sounds, invites, webhooks, threads, scheduled events, bots and apps, and Discord AutoMod rules. Each says what changed, before → after, and who did it. Dragging channels or roles into a new order is logged too, with who did it."],
             ["**Weekly report** (optional)", "Every Monday (UTC), last week's numbers in a staff channel you pick on the Logging page: members joined and left, cases by action, tickets opened and closed, and the most used commands. Counts only. A week with nothing to report isn't posted. Comes with Pro; a server that had picked a channel before it moved to Pro keeps it."],
-            ["**Rabble updates** (optional)", "News about Rabble for your staff: new features and important changes, in a channel you pick on the Logging page, in Quick setup or with `/settings updates-channel`. At most one post a day, nobody gets pinged, and nothing is posted until you pick a channel. Turn it off on the same page or with `/settings clear`."],
+            ["**Rabble updates** (optional)", "News about Rabble for your staff: new features and important changes, in a channel you pick on the Logging page, in Quick setup or with `/settings updates-channel`. On a Community server, Rabble suggests the channel where Discord already posts for your moderators, as long as regular members can't see it. At most one post a day, nobody gets pinged, and nothing is posted until you pick a channel. Turn it off on the same page or with `/settings clear`."],
           ],
         },
         commands: [
           ["/settings logs-channel channel", "Sets the logs channel."],
           ["/settings mod-log-channel channel", "Sets the mod log."],
           ["/settings server-log-channel channel", "Sets the server log."],
-          ["/settings updates-channel channel", "Posts news about Rabble in a channel for your staff."],
+          ["/settings updates-channel [channel]", "Posts news about Rabble in a channel for your staff."],
         ],
         legend: {
           head: ["Colour", "Meaning"],

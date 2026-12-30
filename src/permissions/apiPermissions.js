@@ -9,6 +9,7 @@
 // Threads take their parent channel's permissions.
 
 import { PermissionFlagsBits } from "discord.js";
+import { isModeratorRole } from "./moderatorPermissions.js";
 
 const ALL = Object.values(PermissionFlagsBits).reduce((bits, bit) => bits | bit, 0n);
 const ADMIN = PermissionFlagsBits.Administrator;
@@ -75,4 +76,18 @@ export function apiPermissionReader({ guildId, guild, channels, me, botId = me?.
     // The bot's highest role position (0 with only @everyone).
     topPosition: Math.max(0, ...[...myRoleIds].map((id) => roles.get(id)?.position ?? 0)),
   };
+}
+
+// Whether anyone but the team can see a channel: some role without moderator
+// permissions, or @everyone. `staffRoleIds`: roles that are staff without them.
+export function membersCanSee(channel, { guildId, roles, staffRoleIds = [] }) {
+  const everyone = roles.find((role) => role.id === guildId);
+  const overwrites = Array.isArray(channel.permission_overwrites) ? channel.permission_overwrites : [];
+  const forRole = (id) => overwrites.find((entry) => Number(entry.type) === 0 && entry.id === id);
+  const apply = (bits, entry) => (entry ? (bits & ~big(entry.deny)) | big(entry.allow) : bits);
+  const members = roles.filter((role) => role.id === guildId || (!role.managed && !isModeratorRole(role) && !staffRoleIds.includes(role.id)));
+  return members.some((role) => {
+    const base = apply(big(everyone?.permissions) | big(role.permissions), forRole(guildId));
+    return ((role.id === guildId ? base : apply(base, forRole(role.id))) & VIEW) === VIEW;
+  });
 }

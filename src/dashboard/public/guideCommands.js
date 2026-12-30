@@ -1115,9 +1115,9 @@ export const COMMAND_PARTS = [
             options: [["channel", "A staff-only channel. Nothing is logged until it's set."]],
           },
           {
-            usage: "/settings updates-channel channel",
+            usage: "/settings updates-channel [channel]",
             what: "Where news about Rabble is posted for your staff: new features and important changes, at most one post a day, without pinging anyone.",
-            options: [["channel", "A staff-only channel. Nothing is posted until it's set, and `/settings clear` turns it off."]],
+            options: [["channel", "A staff-only channel. Left out, a Community server gets them where Discord already posts for its moderators, if regular members can't see that channel. Nothing is posted until a channel is set, and `/settings clear` turns it off."]],
           },
           {
             usage: "/settings clear setting",

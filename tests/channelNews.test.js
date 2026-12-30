@@ -326,7 +326,8 @@ describe("staff channels on the dashboard", () => {
     const page = dashboardSource();
     const offer = page.slice(page.indexOf("const UPDATES_OFFER ="), page.indexOf("function setupCard("));
     expect(offer).toContain(`const UPDATES_OFFER = "${UPDATES_OFFER}";`);
-    expect(offer).toContain("if (data.devView || settings.updatesChannelId || (settings.setupSkipped ?? []).includes(UPDATES_OFFER) || channels.length === 0)");
+    expect(offer).toContain("const declinedUpdates = (data) => (data.settings.setupSkipped ?? []).includes(UPDATES_OFFER);");
+    expect(offer).toContain("if (data.devView || settings.updatesChannelId || declinedUpdates(data) || channels.length === 0)");
     expect(page).toContain("manage && !justAdded ? updatesOffer(data) : null");
     expect(page).toContain("(settings.setupSkipped ?? []).filter((id) => !steps.some((step) => step.id === id))");
   });

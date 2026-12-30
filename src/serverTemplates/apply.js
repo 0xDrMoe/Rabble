@@ -11,8 +11,9 @@
 import { ChannelType, PermissionFlagsBits } from "discord.js";
 import { hexToInt } from "../colors/colors.js";
 import { newCategories } from "../dashboard/public/templateSelection.js";
+import { membersCanSee } from "../permissions/apiPermissions.js";
 import { channelOverwrites } from "./overwrites.js";
-import { ItemStatus, membersCanSee } from "./plan.js";
+import { ItemStatus } from "./plan.js";
 import { createSteps, Failure, failureOf } from "./steps.js";
 import { ChannelKind } from "./templates.js";
 

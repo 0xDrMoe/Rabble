@@ -70,8 +70,9 @@ describe("Quick setup on the page", () => {
     expect(dialog).toContain("automod.disabled = automodOn;");
   });
 
-  it("starts with no channel for Rabble updates: a server gets them only by picking one", () => {
-    expect(dialog).toContain('channelSelect("quickUpdates", settings.updatesChannelId, [option("", t("quickLeave"), !settings.updatesChannelId), withLogs])');
+  it("starts Rabble updates on the saved or suggested channel, or on none, also for a server that said no before", () => {
+    expect(dialog).toContain("const updatesStart = settings.updatesChannelId ?? (declinedUpdates(data) ? null : suggestedUpdates(data));");
+    expect(dialog).toContain('channelSelect("quickUpdates", updatesStart, [option("", t("quickLeave"), !updatesStart), withLogs])');
     expect(dialog).toContain('const withLogs = option(LOGS_CHANNEL, t("quickUpdatesLogs"), false);');
   });
 });

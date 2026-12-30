@@ -16457,6 +16457,36 @@ dialog.quick-setup {
   gap: 8px;
 }
 
+/* Under a picker for the updates channel: the suggested one, or how to let Rabble into it. */
+.updates-note {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.field + .updates-note {
+  margin: -8px 0 16px;
+}
+
+.updates-note .help {
+  margin: 0;
+}
+
+.updates-note summary {
+  cursor: pointer;
+}
+
+.updates-note details[open] > * + * {
+  margin-top: 8px;
+}
+
+.updates-note-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 @media (max-width: 600px) {
   .dev-summary-actions,
   .dev-summary-actions > *,
