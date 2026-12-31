@@ -2,6 +2,7 @@ import { PermissionFlagsBits, PermissionsBitField } from "discord.js";
 import { describe, expect, it, vi } from "vitest";
 import {
   birthdaySettings,
+  birthdayStart,
   birthdayZone,
   createBirthdays,
   datesCelebrated,
@@ -12,6 +13,8 @@ import {
   isBirthdayOn,
   isValidDate,
   isValidTimeZone,
+  nextBirthdayDate,
+  startOfDay,
   todayIn,
 } from "../src/birthdays/birthdays.js";
 import { BirthdayStore } from "../src/birthdays/birthdayStore.js";
@@ -27,6 +30,9 @@ const ALICE = "300000000000000001";
 const BOB = "300000000000000002";
 const logger = { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() };
 const at = (iso) => Date.parse(iso);
+// A moment the way Discord writes it, shown to each reader in their own time: "starts <t:…:f> (<t:…:R>)".
+const starts = (iso) => `· starts <t:${at(iso) / 1000}:f> (<t:${at(iso) / 1000}:R>)`;
+const TIMES_NOTE = "-# Times are when each birthday starts, shown in your own time.";
 // Members' own time zones (/time set), like TimeZoneStore: { [userId]: zone }.
 const zonesOf = (zones = {}) => ({ get: (userId) => zones[userId] ?? null, set: (userId, zone) => (zones[userId] = zone) });
 
@@ -94,6 +100,43 @@ describe("dates", () => {
     expect(daysUntil({ month: 12, day: 30 }, today)).toBe(0);
     expect(daysUntil({ month: 1, day: 2 }, today)).toBe(3);
     expect(daysUntil({ month: 2, day: 29 }, { year: 2027, month: 2, day: 1 })).toBe(27);
+  });
+
+  it("finds the date a birthday is next celebrated", () => {
+    expect(nextBirthdayDate({ month: 3, day: 15 }, { year: 2026, month: 3, day: 15 })).toEqual({ year: 2026, month: 3, day: 15 });
+    expect(nextBirthdayDate({ month: 3, day: 15 }, { year: 2026, month: 3, day: 16 })).toEqual({ year: 2027, month: 3, day: 15 });
+    expect(nextBirthdayDate({ month: 1, day: 1 }, { year: 2026, month: 12, day: 31 })).toEqual({ year: 2027, month: 1, day: 1 });
+    expect(nextBirthdayDate({ month: 2, day: 29 }, { year: 2027, month: 1, day: 5 })).toEqual({ year: 2027, month: 2, day: 28 });
+    expect(nextBirthdayDate({ month: 2, day: 29 }, { year: 2027, month: 3, day: 1 })).toEqual({ year: 2028, month: 2, day: 29 });
+  });
+
+  it("knows the moment a date starts in a time zone", () => {
+    const date = { year: 2026, month: 3, day: 15 };
+    expect(startOfDay(date, "UTC")).toBe(at("2026-03-15T00:00:00Z"));
+    expect(startOfDay(date, "Asia/Tokyo")).toBe(at("2026-03-14T15:00:00Z"));
+    expect(startOfDay(date, "America/Toronto")).toBe(at("2026-03-15T04:00:00Z"));
+    expect(startOfDay(date, "Asia/Kathmandu")).toBe(at("2026-03-14T18:15:00Z"));
+  });
+
+  it("starts a date at the jump where the clocks skip midnight", () => {
+    // Chile and Egypt move their clocks forward at midnight: the day begins at 01:00.
+    for (const [date, zone, start] of [
+      [{ year: 2026, month: 9, day: 6 }, "America/Santiago", "2026-09-06T04:00:00Z"],
+      [{ year: 2026, month: 4, day: 24 }, "Africa/Cairo", "2026-04-23T22:00:00Z"],
+    ]) {
+      expect(startOfDay(date, zone)).toBe(at(start));
+      const key = `${date.year}-${String(date.month).padStart(2, "0")}-${String(date.day).padStart(2, "0")}`;
+      expect(todayIn(zone, at(start)).key).toBe(key);
+      expect(todayIn(zone, at(start) - 1000).key < key).toBe(true);
+    }
+  });
+
+  it("knows when a birthday next starts where its member is", () => {
+    const now = at("2026-03-10T12:00:00Z");
+    expect(birthdayStart({ month: 3, day: 15 }, "Asia/Tokyo", todayIn("Asia/Tokyo", now))).toBe(at("2026-03-14T15:00:00Z"));
+    // Already the 15th in Tokyo: the start is behind us, and it is the one that counts today.
+    expect(birthdayStart({ month: 3, day: 15 }, "Asia/Tokyo", todayIn("Asia/Tokyo", at("2026-03-14T20:00:00Z")))).toBe(at("2026-03-14T15:00:00Z"));
+    expect(birthdayStart({ month: 3, day: 9 }, "UTC", todayIn("UTC", now))).toBe(at("2027-03-09T00:00:00Z"));
   });
 
   it("writes the date in the reader's language", () => {
@@ -499,7 +542,57 @@ describe("/birthday", () => {
     });
     const interaction = interactionFor({ subcommand: "upcoming" });
     await command.execute(interaction);
-    expect(interaction.reply.mock.calls[0][0].content).toBe(`**Upcoming birthdays**\n• January 1: <@${ALICE}> 🎂 today\n• January 1: <@${BOB}>`);
+    expect(interaction.reply.mock.calls[0][0].content).toBe(
+      `**Upcoming birthdays**\n• January 1: <@${ALICE}> 🎂 today\n• January 1: <@${BOB}> ${starts("2027-01-01T00:00:00Z")}\n${TIMES_NOTE}`,
+    );
+  });
+
+  it("shows when each upcoming birthday starts where its member is, earliest first", async () => {
+    const guildSettings = new GuildSettings();
+    guildSettings.set(GUILD_ID, Setting.BIRTHDAYS, { channelId: CHANNEL_ID, roleId: ROLE_ID, message: null, timezone: "America/Toronto" });
+    const store = new BirthdayStore();
+    // Bob saved first and follows the server (Toronto). Alice saved Tokyo, where the 15th starts 13 hours earlier.
+    store.set({ guildId: GUILD_ID, userId: BOB, month: 3, day: 15 });
+    store.set({ guildId: GUILD_ID, userId: ALICE, month: 3, day: 15 });
+    const command = createBirthdayCommand({
+      guildSettings,
+      store,
+      timeZones: zonesOf({ [ALICE]: "Asia/Tokyo" }),
+      now: () => at("2026-03-10T12:00:00Z"),
+    });
+    const interaction = interactionFor({ subcommand: "upcoming" });
+    await command.execute(interaction);
+    expect(interaction.reply.mock.calls[0][0].content).toBe(
+      [
+        "**Upcoming birthdays**",
+        `• March 15: <@${ALICE}> ${starts("2026-03-14T15:00:00Z")}`,
+        `• March 15: <@${BOB}> ${starts("2026-03-15T04:00:00Z")}`,
+        TIMES_NOTE,
+      ].join("\n"),
+    );
+  });
+
+  it("lists the 10 next birthdays, and leaves the note out when all of them are today", async () => {
+    const store = new BirthdayStore();
+    for (let index = 0; index < 14; index += 1) {
+      store.set({ guildId: GUILD_ID, userId: `3000000000000001${String(index).padStart(2, "0")}`, month: 6, day: 1 + index });
+    }
+    const command = createBirthdayCommand({ guildSettings: new GuildSettings(), store, now: () => at("2026-06-03T12:00:00Z") });
+    const interaction = interactionFor({ subcommand: "upcoming" });
+    await command.execute(interaction);
+    const lines = interaction.reply.mock.calls[0][0].content.split("\n");
+    expect(lines).toHaveLength(12);
+    expect(lines[1]).toBe("• June 3: <@300000000000000102> 🎂 today");
+    expect(lines[2]).toBe(`• June 4: <@300000000000000103> ${starts("2026-06-04T00:00:00Z")}`);
+    expect(lines[10]).toBe(`• June 12: <@300000000000000111> ${starts("2026-06-12T00:00:00Z")}`);
+    expect(lines[11]).toBe(TIMES_NOTE);
+
+    const today = new BirthdayStore();
+    today.set({ guildId: GUILD_ID, userId: ALICE, month: 6, day: 3 });
+    const onlyToday = createBirthdayCommand({ guildSettings: new GuildSettings(), store: today, now: () => at("2026-06-03T12:00:00Z") });
+    const second = interactionFor({ subcommand: "upcoming" });
+    await onlyToday.execute(second);
+    expect(second.reply.mock.calls[0][0].content).toBe(`**Upcoming birthdays**\n• June 3: <@${ALICE}> 🎂 today`);
   });
 
   it("lists upcoming birthdays, soonest first", async () => {
@@ -510,7 +603,7 @@ describe("/birthday", () => {
     const interaction = interactionFor({ subcommand: "upcoming" });
     await command.execute(interaction);
     expect(interaction.reply.mock.calls[0][0].content).toBe(
-      `**Upcoming birthdays**\n• December 31: <@${BOB}> 🎂 today\n• January 5: <@${ALICE}>`,
+      `**Upcoming birthdays**\n• December 31: <@${BOB}> 🎂 today\n• January 5: <@${ALICE}> ${starts("2027-01-05T00:00:00Z")}\n${TIMES_NOTE}`,
     );
   });
 

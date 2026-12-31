@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "3.104.0",
+    date: "2026-12-31",
+    changes: [
+      {
+        title: "Changed",
+        items: ["`/birthday upcoming` now shows when each birthday starts, in your own time, and lists the earliest first."],
+      },
+    ],
+  },
+  {
     version: "3.103.1",
     date: "2026-12-31",
     changes: [

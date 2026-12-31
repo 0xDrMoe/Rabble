@@ -1183,7 +1183,7 @@ const FEATURE_PARTS = [
           ["/birthday set month day", "Saves your birthday. The year is never asked or kept."],
           ["/birthday remove [user]", "Forgets yours. Someone else's needs an admin."],
           ["/birthday show [user]", "Shows a saved birthday."],
-          ["/birthday upcoming", "The next 10 birthdays in the server."],
+          ["/birthday upcoming", "The next 10 birthdays in the server, and when each one starts, shown in your own time."],
           ["/birthday setup [channel] [role] [timezone] [message]", "Turns it on or changes it. **Admins.**"],
           ["/birthday off", "Turns it off. Saved birthdays are kept. **Admins.**"],
         ],
