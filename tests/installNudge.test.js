@@ -59,7 +59,7 @@ describe("who counts as a user install", () => {
 });
 
 describe("the Add Rabble to a server note", () => {
-  it("follows a user install's command privately, with the add button and the news offer", async () => {
+  it("follows a user install's command privately, with the add button and a link to the news page", async () => {
     const { nudge } = setup();
     const interaction = userInstallCommand();
     expect(await nudge.after(interaction, result(Status.SUCCESS))).toBe(true);
@@ -68,7 +68,9 @@ describe("the Add Rabble to a server note", () => {
     expect(sent.content).toContain(translate("en", "installNudgeHere"));
     const [add, news] = buttonsOf(interaction);
     expect(add).toMatchObject({ style: ButtonStyle.Link, url: "https://rabble.bot/invite?ref=bot", label: translate("en", "installNudgeAdd") });
-    expect(news.custom_id).toBe("news:on");
+    // News is turned on where it's turned off: on the dashboard. No button does it here.
+    expect(news).toMatchObject({ style: ButtonStyle.Link, url: "https://rabble.bot/news", label: "Rabble news" });
+    expect(news.custom_id).toBeUndefined();
   });
 
   it("shows at most once a week per person", async () => {

@@ -171,7 +171,7 @@ export function createCommands({
   inviteTracker,
   dehoist,
   legalContact,
-  // members/accountPrefs.js: /mydata's Rabble news button.
+  // members/accountPrefs.js: lets older Rabble news buttons keep answering (/mydata).
   accountPrefs = null,
   timeZones = noTimeZones,
   remapChannel,

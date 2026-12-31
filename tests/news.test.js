@@ -1,10 +1,10 @@
-import { ButtonStyle, MessageFlags } from "discord.js";
+import { MessageFlags } from "discord.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMyDataCommand } from "../src/commands/myData.js";
 import { SUPPORTED_LANGUAGES, translate } from "../src/i18n/i18n.js";
 import { AccountPrefStore } from "../src/members/accountPrefs.js";
 import { createPersonalData } from "../src/members/personalData.js";
-import { createNewsButtons, newsButton } from "../src/news/newsButtons.js";
+import { createNewsButtons } from "../src/news/newsButtons.js";
 import { newsMessage } from "../src/news/newsMessages.js";
 import { createNewsSender } from "../src/news/newsSender.js";
 import { MAX_NEWS_BODY, NEWS_GAP_MS, newsLink, NewsStatus, NewsStore, publicPost } from "../src/news/newsStore.js";
@@ -66,25 +66,25 @@ describe("the Rabble news buttons", () => {
     await handle(on);
     expect(prefs.newsOn(A)).toBe(true);
     expect(on.reply).toHaveBeenCalledWith({ content: translate("en", "newsNowOn"), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
-    // From /mydata, or from under a DM sent before 3.100.1.
+    // Nothing posts these any more. The ones posted before 3.106.1 still answer.
     await handle(press("news:off"));
     expect(prefs.newsOn(A)).toBe(false);
     expect(prefs.newsOn(B)).toBe(false);
   });
 
-  it("offer the opposite of the person's choice under /mydata", async () => {
+  it("aren't under /mydata any more, which still answers the ones already posted", async () => {
     const prefs = new AccountPrefStore();
     const command = createMyDataCommand({ accountPrefs: prefs });
-    const run = async () => {
+    for (const on of [false, true]) {
+      prefs.setNews(A, on);
       const interaction = { locale: "en-US", user: { id: A }, reply: vi.fn(async () => {}) };
       await command.execute(interaction);
-      return interaction.reply.mock.calls[0][0].components[0].toJSON().components.map((button) => button.custom_id);
-    };
-    expect(await run()).toEqual(["news:on"]);
-    prefs.setNews(A, true);
-    expect(await run()).toEqual(["news:off"]);
+      const [reply] = interaction.reply.mock.calls[0];
+      expect(reply.components).toEqual([]);
+      expect(reply.content).not.toMatch(/news/i);
+    }
     expect(Object.keys(command.componentPrefixes)).toEqual(["news:"]);
-    expect(newsButton(true, "en").toJSON().style).toBe(ButtonStyle.Secondary);
+    expect(createMyDataCommand({}).componentPrefixes).toEqual({});
   });
 });
 
@@ -230,10 +230,12 @@ describe("the news sender", () => {
     expect(newsMessage({ title: "T", body: "B", link: null }).components).toEqual([]);
   });
 
-  it.each(SUPPORTED_LANGUAGES)("names both places to turn it off in %s", (language) => {
-    expect(translate(language, "newsFooter")).toMatch(/dashboard|panel|tableau de bord|painel|لوحة التحكم/i);
-    expect(translate(language, "newsFooter")).toContain("/mydata");
-    expect(translate(language, "newsNowOn")).toContain("`/mydata`");
+  // News is turned on and off on the dashboard only, so nothing sends people to /mydata for it.
+  it.each(SUPPORTED_LANGUAGES)("says where to change it in %s", (language) => {
+    for (const key of ["newsFooter", "newsNowOn"]) {
+      expect(translate(language, key)).toMatch(/dashboard|panel|tableau de bord|painel|لوحة التحكم/i);
+      expect(translate(language, key)).not.toContain("/mydata");
+    }
   });
 });
 
@@ -258,6 +260,18 @@ describe("news on the dashboard", () => {
     expect(new AccountPrefStore(db).newsOn(USER)).toBe(true);
     expect((await send(cookies, "GET", "/api/me")).json().news).toBe(true);
     expect((await send(cookies, "PUT", "/api/me/news", { on: false })).json()).toEqual({ on: false });
+  });
+
+  // It's the only place that turns news off, so it can't depend on managing a server.
+  it("lets someone who manages no server, and shares none with Rabble, switch their news too", async () => {
+    dashboard = await proDashboard({ discordExtra: { fetchUserGuilds: vi.fn(async () => []) } });
+    const { send, login, db } = dashboard;
+    const cookies = await login();
+    expect((await send(cookies, "GET", "/api/me")).json()).toMatchObject({ guilds: [], news: false });
+    expect((await send(cookies, "PUT", "/api/me/news", { on: true })).json()).toEqual({ on: true });
+    expect((await send(cookies, "GET", "/api/me")).json().news).toBe(true);
+    expect((await send(cookies, "PUT", "/api/me/news", { on: false })).json()).toEqual({ on: false });
+    expect(new AccountPrefStore(db).newsOn(USER)).toBe(false);
   });
 
   it("lets each person turn Don't keep my messages on and off, on the website only", async () => {

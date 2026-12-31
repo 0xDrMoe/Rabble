@@ -1,7 +1,8 @@
 // How a news post (newsStore.js) looks: by DM (newsSender.js) and in a server's
 // staff channel (channelNews.js). The title and text are the developers' own,
 // as written; the footer and buttons around them are in the reader's language.
-// The footer says where news is turned off: there's no button for it. Neither
+// The footer says where news is turned off (a DM says only that it can be
+// changed on the dashboard: Moe's wording). There's no button for it. Neither
 // pings anyone.
 
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle } from "discord.js";
