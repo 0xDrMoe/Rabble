@@ -1462,6 +1462,23 @@ function landingStatus(stats) {
   );
 }
 
+// The newest post on the site, as a small link over the home page's headline:
+// its title, and the news page behind it. Nothing shows while there is no news.
+function landingNews(posts) {
+  const [newest] = posts;
+  if (!newest) {
+    return null;
+  }
+  return h(
+    "a",
+    { class: "landing-news", href: "/news" },
+    h("span", { class: "badge badge-pink" }, t("navNews")),
+    // A developer's words are in one language: on an Arabic page they still read left to right.
+    h("span", { class: "landing-news-title", dir: "auto" }, newest.title),
+    icon("chevronRight", "icon small"),
+  );
+}
+
 // A made-up Discord message from the bot, for the hero's chat window. They
 // pop in one after another (--reveal-delay), like a chat filling up.
 function landingDemo(index, tone, iconName, title, text) {
@@ -1909,9 +1926,10 @@ function publicBar() {
 // --- Rabble news -------------------------------------------------------------------
 
 // News the developers put on the site (src/news/newsStore.js), for everyone:
-// /news lists it, the server list shows the newest post until it has been
-// read, and the account menu and the footer link to it. News by DM is a
-// separate choice each person makes (the switch in the account menu).
+// /news lists it, the home page names the newest post over its headline, the
+// server list shows it until it has been read, and the home page's top bar,
+// the account menu and the footer link to it. News by DM is a separate choice
+// each person makes (the switch in the account menu).
 const NEWS_SEEN_KEY = "newsSeen";
 
 // The posts on the site, newest first, or [] when they can't be read.
@@ -2300,7 +2318,9 @@ async function showChangelog() {
   }
 }
 
-function showLanding(failedLogin = false) {
+// `posts` is the news on the site when the caller has already read it (showHome),
+// so the page is drawn once with it in place; otherwise it's read here.
+function showLanding(failedLogin = false, posts = null) {
   const inviteLink = (className, ...content) =>
     h("a", { class: className, href: "https://discord.com/oauth2/authorize", target: "_blank", rel: "noopener", hidden: true }, ...content);
   // Hidden until the stats call returns the real invite address.
@@ -2320,6 +2340,7 @@ function showLanding(failedLogin = false) {
       landingJump("pricing", t("landingNavPricing")),
       landingJump("faq", t("landingNavFaq")),
       h("a", { class: "link-button topnav-guide", href: "/guide" }, t("page_guide")),
+      h("a", { class: "link-button topnav-guide", href: "/news" }, t("navNews")),
       h("a", { class: "link-button topnav-guide", href: "/status" }, t("navStatus")),
       h("a", { class: "link-button topnav-guide", href: "/changelog" }, t("navChangelog")),
     ),
@@ -2346,6 +2367,19 @@ function showLanding(failedLogin = false) {
     t("landingAccountText"),
   );
   const status = h("span", { class: "landing-status" }, t("loading"));
+  // Over the headline: whether the bot is online, then the newest news.
+  const pills = h("div", { class: "landing-pills" }, status);
+  const addNews = (list) => {
+    const news = landingNews(list);
+    if (news) {
+      pills.append(news);
+    }
+  };
+  if (posts) {
+    addNews(posts);
+  } else {
+    loadNews().then(addNews);
+  }
   const stats = h("div", { class: "landing-stats", "aria-busy": "true" }, Array.from({ length: 6 }, () => h("span", { class: "sk sk-stat" })));
   const statsBand = h("section", { class: "landing-stats-band reveal", "aria-label": t("landingStatsTitle") }, stats);
   // Cards in a grid come in one after another, a beat apart.
@@ -2361,7 +2395,7 @@ function showLanding(failedLogin = false) {
       h(
         "div",
         { class: "landing-copy" },
-        status,
+        pills,
         h("h1", {}, h("span", { class: "landing-wordmark" }, "Rabble")),
         h("p", { class: "landing-lead" }, t("landingLead")),
         h("p", { class: "landing-tagline" }, t("landingTagline")),
@@ -4577,9 +4611,10 @@ async function loadMeQuietly() {
 }
 
 async function showHome() {
-  await loadMeQuietly();
+  // Asked for together, so the page is drawn once, with the news already in place.
+  const [posts] = await Promise.all([loadNews(), loadMeQuietly()]);
   const failedLogin = new URLSearchParams(location.search).get("login") === "failed";
-  showLanding(failedLogin);
+  showLanding(failedLogin, posts);
 }
 
 async function route() {

@@ -17,6 +17,19 @@
 
 export const CHANGELOG = [
   {
+    version: "3.107.0",
+    date: "2026-12-31",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "The home page now shows the newest Rabble news at the top. Select it to read the news.",
+          "**News** is now in the home page's top bar.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.106.1",
     date: "2026-12-31",
     changes: [
