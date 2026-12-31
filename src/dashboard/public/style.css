@@ -8428,6 +8428,17 @@ a.tk-row:hover {
   margin-top: 4px;
 }
 
+/* Under the buttons: the quieter way in, for someone with no server. */
+.landing-account {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.landing-account a {
+  font-weight: 600;
+}
+
 /* The main button: the brand gradient with a soft shine passing over it. */
 .landing-invite,
 .landing-invite:hover {

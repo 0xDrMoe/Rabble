@@ -17,12 +17,22 @@
 
 export const CHANGELOG = [
   {
-    version: "3.102.1",
+    version: "3.103.1",
     date: "2026-12-31",
     changes: [
       {
         title: "Fixed",
         items: ["Fixed an issue where a member could go without the birthday role for the rest of their birthday."],
+      },
+    ],
+  },
+  {
+    version: "3.103.0",
+    date: "2026-12-31",
+    changes: [
+      {
+        title: "Added",
+        items: ["The home page has a link to add Rabble to your own account, for the commands that work in any server or DM."],
       },
     ],
   },

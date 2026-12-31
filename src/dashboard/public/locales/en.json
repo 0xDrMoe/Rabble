@@ -2024,6 +2024,8 @@
   "landingTagline": "The all-in-one Discord bot for your community. Moderation, automod, tickets, leveling and more, all set up from one dashboard.",
   "landingLead": "Make your Discord server a friendlier, safer place to hang out.",
   "landingAdd": "Add to Discord",
+  "landingAccountLink": "Or add Rabble to your own account.",
+  "landingAccountText": "No server needed. A few commands, like reminders, then work in any server or DM.",
   "landingDashboard": "Open dashboard",
   "landingOpenGuide": "Open guide",
   "guideBackHome": "Back to home",

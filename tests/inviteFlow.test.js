@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { createDiscordApi } from "../src/dashboard/discordApi.js";
-import { INVITE_PERMISSIONS } from "../src/guilds/invite.js";
+import { accountInstallLink, canInstallToAccount, INVITE_PERMISSIONS } from "../src/guilds/invite.js";
 import { closeDatabase } from "../src/storage/database.js";
 import { G1, ORIGIN, proDashboard } from "./helpers/proDashboard.js";
 
@@ -132,5 +134,54 @@ describe("Add to Discord through the site", () => {
     expect(begin.headers.location).toBe(`https://discord.com/oauth2/authorize?client_id=100000000000000001&scope=bot+applications.commands&permissions=${INVITE_PERMISSIONS}`);
     await dash.app.close();
     closeDatabase(dash.db);
+  });
+});
+
+describe("Add to your own account through the site", () => {
+  const read = (path) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8");
+
+  it("leads to Discord's page for an account, asking for commands only", async () => {
+    const dash = await proDashboard();
+    const response = await dash.app.inject({ method: "GET", url: "/invite/account" });
+    expect(response.statusCode).toBe(302);
+    const url = new URL(response.headers.location);
+    expect(url.origin + url.pathname).toBe("https://discord.com/oauth2/authorize");
+    // No bot, no permissions, no login and no way back: Discord shows its own "added" page.
+    expect(Object.fromEntries(url.searchParams)).toEqual({ client_id: "100000000000000001", integration_type: "1", scope: "applications.commands" });
+    expect(response.headers.location).toBe(accountInstallLink("100000000000000001"));
+    expect(response.cookies).toEqual([]);
+    expect(response.headers["cache-control"]).toBe("no-store");
+    await dash.app.close();
+    closeDatabase(dash.db);
+  });
+
+  it("knows from Discord's own record whether an account can add the bot", () => {
+    expect(canInstallToAccount({ integration_types_config: { 0: {}, 1: {} } })).toBe(true);
+    expect(canInstallToAccount({ integration_types_config: { 0: {} } })).toBe(false);
+    expect(canInstallToAccount({})).toBe(false);
+    expect(canInstallToAccount(null)).toBe(false);
+  });
+
+  it("is offered on the home page only while Discord says the bot can be added to an account", async () => {
+    const offered = async (application) => {
+      const dash = await proDashboard({ discordExtra: { application, botReach: vi.fn(async () => ({ servers: 1, members: 10 })) } });
+      const { accountInstall } = (await dash.app.inject({ method: "GET", url: "/api/public/stats" })).json();
+      await dash.app.close();
+      closeDatabase(dash.db);
+      return accountInstall;
+    };
+    expect(await offered(vi.fn(async () => ({ integration_types_config: { 0: {}, 1: {} } })))).toBe(true);
+    expect(await offered(vi.fn(async () => ({ integration_types_config: { 0: {} } })))).toBe(false);
+    // Discord can't be asked: no link, and the page's numbers still arrive.
+    expect(await offered(vi.fn(async () => Promise.reject(new Error("down"))))).toBe(false);
+    expect(await offered(undefined)).toBe(false);
+  });
+
+  it("stays hidden on the page until that answer arrives", () => {
+    const page = read("../src/dashboard/public/app.js");
+    const landing = page.slice(page.indexOf("function showLanding("), page.indexOf("// --- Pro ---"));
+    expect(landing).toMatch(/\{ class: "landing-account", hidden: true \}/);
+    expect(landing).toContain('h("a", { href: "/invite/account", target: "_blank", rel: "noopener" }, t("landingAccountLink"))');
+    expect(landing).toContain("accountInstall.hidden = !data.accountInstall;");
   });
 });

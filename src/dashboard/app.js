@@ -115,7 +115,7 @@ import {
   saveMainPanel,
 } from "../tickets/panels.js";
 import { checkMessage, editableMessage, InvalidMessage, messageSummary, parseMessageLink } from "../messages/embedMessage.js";
-import { INVITE_PERMISSIONS, inviteLink } from "../guilds/invite.js";
+import { accountInstallLink, canInstallToAccount, INVITE_PERMISSIONS, inviteLink } from "../guilds/invite.js";
 import { SentMessageStore } from "../messages/sentMessageStore.js";
 import { defaultFeedMessages } from "../feeds/feeds.js";
 import { FeedStore } from "../feeds/feedStore.js";
@@ -904,6 +904,10 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     discord.forgetGuild?.(guildId);
   }
 
+  // Add to your own account, from the site: Discord's page for a user install.
+  // Nothing comes back here: Discord shows its own "added" page.
+  app.get("/invite/account", authLimit, async (request, reply) => reply.header("Cache-Control", "no-store").redirect(accountInstallLink(discord.clientId)));
+
   // The trip back from Discord couldn't be trusted or finished (see `reason`).
   // When Discord says which server the bot was just added to, that isn't the
   // end of the road: the bot IS in the server, so the person still belongs on
@@ -1518,6 +1522,10 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     if (publicStats && publicStats.expiresAt > Date.now()) {
       return publicStats.value;
     }
+    // Whether the page offers "Add to your own account": only while Discord
+    // says the bot can be. When Discord can't be asked, the link stays away.
+    // Asked alongside the counts, so the page waits for one answer, not two.
+    const accountInstall = typeof discord.application === "function" ? Promise.resolve().then(() => discord.application()).then(canInstallToAccount, () => false) : false;
     // Without Discord the page still shows the bot's own numbers.
     const reach = await discord.botReach().catch((error) => {
       logger.warn("Couldn't count the bot's servers for the landing page", { error });
@@ -1532,6 +1540,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       cases: roundDown(totals.cases),
       tickets: roundDown(totals.tickets),
       inviteUrl,
+      accountInstall: await accountInstall,
       // The /partners page's "Become a partner" link (PARTNER_APPLY_URL), or null.
       partnerApply: config.partnerApply ?? null,
       // Whether /discord leads anywhere (SUPPORT_INVITE_URL is set).
