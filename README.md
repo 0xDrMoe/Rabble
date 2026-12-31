@@ -881,7 +881,7 @@ When the bot is added to a server it posts a short setup message in the server's
 - a private note after a command from someone with Manage Server, at most once a week per person. It shares that limit with the note for user installs below, so nobody gets both in a week;
 - the dashboard's **Server checkup**, where the row about missing permissions has a **Fix** button (not in the developer view).
 
-The button leads to `/invite?guild=<id>` on the site, which ends back on the server's dashboard. A server's own bot, or a bot with no dashboard, goes straight to Discord's page under its own ID. The "Added to a server" log line carries `missingPermissions`, the number it arrived without: 0 from the site, 12 or so from a link without permissions.
+The button leads to `/invite?guild=<id>` on the site, which ends back on the server's dashboard. On the way back the site forgets what it kept about that server (`forgetGuild` in `src/dashboard/discordApi.js`), so the checkup shows the new permissions at once. A server's own bot, or a bot with no dashboard, goes straight to Discord's page under its own ID. The "Added to a server" log line carries `missingPermissions`, the number it arrived without: 0 from the site, 12 or so from a link without permissions.
 
 **Clickable commands.** When the bot starts it fetches its registered commands, and commands written as `` `/name` `` or `` `/name sub` `` in the setup message and `/guide` become clickable mentions. Until then (or for commands registered per server) they show as plain text. A brand-new server also gets the country role commands switched off (see [Country roles](#country-roles)).
 

@@ -196,6 +196,25 @@ describe("Discord's answers are reused while a fresh one loads", () => {
     expect((await discord.guild("5")).name).toBe("kept");
   });
 
+  it("reads a server afresh right after the bot was added to it, or added again for its permissions", async () => {
+    let version = 1;
+    const rest = { get: vi.fn(async (route) => ({ route, roles: [`v${version}`] })) };
+    const discord = createDiscordApi({ config: { url: "https://example.test", clientId: "9" }, rest });
+    const seen = async () => [(await discord.guild("5")).roles[0], (await discord.botMemberKept("5")).roles[0], (await discord.channels("5")).roles[0]];
+    expect(await seen()).toEqual(["v1", "v1", "v1"]);
+    // Seconds later Discord has given the bot a role: the kept answers would still say it has none.
+    version = 2;
+    expect(await seen()).toEqual(["v1", "v1", "v1"]);
+    discord.forgetGuild("5");
+    expect(await seen()).toEqual(["v2", "v2", "v2"]);
+    // Other servers keep theirs.
+    await discord.guild("6");
+    discord.forgetGuild("5");
+    const asked = rest.get.mock.calls.length;
+    await discord.guild("6");
+    expect(rest.get).toHaveBeenCalledTimes(asked);
+  });
+
   it("a member's roles, which decide access, are never reused past half a minute", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const rest = { get: vi.fn(async () => ({ roles: [String(rest.get.mock.calls.length)] })) };
