@@ -22,7 +22,7 @@ import { updatesUndecided } from "./updatesChoice.js";
 const POSTABLE = [ChannelType.GuildText, ChannelType.GuildAnnouncement];
 
 // Roles that are staff here, whatever Discord permissions they have.
-const teamRoleIds = (guildSettings, guildId) => [
+export const teamRoleIds = (guildSettings, guildId) => [
   ...moderatorRoleIds(guildSettings, guildId),
   ...staffRoleIds(guildSettings, guildId),
   ...guildSettings.getList(guildId, Setting.DASHBOARD_ROLES),

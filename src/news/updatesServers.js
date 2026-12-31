@@ -23,6 +23,15 @@ export const UPDATES_REPORT = "updates";
 export const automaticGuildIds = (guilds, guildSettings) =>
   [...guilds].filter((guild) => guild.available !== false && servesGuild(guild.id) && automaticUpdatesChannel(guild, guildSettings)).map((guild) => guild.id);
 
+// For the dashboard: the servers the bot last reported as automatic, as a Set.
+// `health`: BotHealthStore.
+export const automaticReported = (health) => new Set(health.readHealth(UPDATES_REPORT)?.report.guildIds ?? []);
+
+// For the dashboard: whether a server gets no updates and has yet to say
+// whether it wants them. Those are the ones it asks (the Overview's card, and
+// next to the news on the site). `automatic`: automaticReported().
+export const updatesMissing = (guildSettings, guildId, automatic) => updatesUndecided(guildSettings, guildId) && !automatic.has(guildId);
+
 // For the dashboard: { picked, automatic }, two lists of server IDs.
 // Options: guildSettings; health (BotHealthStore); discord, the dashboard's
 // Discord API (dashboard/discordApi.js); logger. When Discord can't say which
@@ -31,7 +40,7 @@ export async function updatesAudience({ guildSettings, health, discord, logger }
   const audience = {
     picked: guildSettings.guildIds().filter((guildId) => Boolean(guildSettings.get(guildId, Setting.UPDATES_CHANNEL))),
     // Without the ones that chose since the bot last looked.
-    automatic: (health.readHealth(UPDATES_REPORT)?.report.guildIds ?? []).filter((guildId) => updatesUndecided(guildSettings, guildId)),
+    automatic: [...automaticReported(health)].filter((guildId) => updatesUndecided(guildSettings, guildId)),
   };
   if (audience.picked.length + audience.automatic.length === 0) {
     return audience;

@@ -378,8 +378,9 @@ describe("dashboard", () => {
     expect(me.statusCode).toBe(200);
     expect(me.json().user).toMatchObject({ id: USER_ID, username: "Moe" });
     expect(me.json().guilds).toEqual([
-      { id: GUILD_ID, name: "Rumbleverse Revival", icon: null, botPresent: true, access: "manage", plan: "free" },
-      { id: NO_BOT_GUILD_ID, name: "My own server", icon: "abc", botPresent: false, access: "manage", plan: null },
+      // `updatesMissing`: gets no Rabble updates and hasn't answered yet (tests/updatesPrompt.test.js).
+      { id: GUILD_ID, name: "Rumbleverse Revival", icon: null, botPresent: true, access: "manage", plan: "free", updatesMissing: true },
+      { id: NO_BOT_GUILD_ID, name: "My own server", icon: "abc", botPresent: false, access: "manage", plan: null, updatesMissing: false },
     ]);
     expect(me.headers["cache-control"]).toBe("no-store");
   });

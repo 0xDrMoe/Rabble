@@ -17,6 +17,26 @@
 
 export const CHANGELOG = [
   {
+    version: "3.107.0",
+    date: "2026-12-31",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "The Overview's card for Rabble updates can now make a private **#rabble-updates** channel for you, so turning them on takes one press.",
+          "Rabble news on the dashboard now names your servers that don't get it in Discord yet, with a link to set each one up.",
+        ],
+      },
+      {
+        title: "Changed",
+        items: [
+          "The card for Rabble updates stands out more while a server gets none, and shows the newest post.",
+          "Quick setup now starts Rabble updates on the logs channel. You can change that before you save.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.106.1",
     date: "2026-12-31",
     changes: [
