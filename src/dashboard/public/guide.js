@@ -1192,6 +1192,7 @@ const FEATURE_PARTS = [
           "**Send test** on the **Birthdays** page (or `/test birthday`) posts the birthday message for you, without giving the role.",
           "A member's day starts at midnight in their own time zone, the one they saved with `/time set`. Members who haven't saved one follow the server's time zone (`timezone`, or **Time zone** on the page).",
           "Members whose day starts at the same time share one greeting.",
+          "The bot checks every 5 minutes. The greeting is posted once, and the role goes to anyone whose birthday it still is: a member who saves their time zone on the day, or a role picked or fixed later, is caught at the next check.",
           "The role comes off when their day ends. 29 February birthdays are celebrated on the 28th in other years. Members who leave are forgotten.",
         ],
       },

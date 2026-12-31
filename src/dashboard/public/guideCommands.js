@@ -1987,6 +1987,7 @@ export const COMMAND_PARTS = [
         tips: [
           "The greeting and the role arrive at midnight in the member's own time zone (`/time set`), and the role comes off at their next midnight. Without a saved time zone, the server's is used.",
           "Members whose day starts at the same time share one greeting.",
+          "The role goes to anyone whose birthday it still is at the next 5-minute check, also when they saved their time zone or the role was picked later that day. Nobody is greeted twice.",
           "`/birthday upcoming` marks a birthday as today while it is that member's day.",
           "29 February birthdays are celebrated on the 28th in other years.",
           "Members who leave are forgotten.",
