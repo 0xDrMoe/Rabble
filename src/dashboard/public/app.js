@@ -47,6 +47,7 @@ import { TESTIMONIALS } from "./testimonials.js";
 import { FEATURE_PAGES, featurePage, featurePath, hasProPoint } from "./features.js";
 import { limitFor, Plan, PLAN_LIMITS, PLAN_PRICES, PRO_PRICES, SERVERS_PER_PLAN } from "./planLimits.js";
 import { cleanUpgradeSource, proLink, UpgradeSource } from "./upgradeSources.js";
+import { AddSource, addLink, visitorSource } from "./addSources.js";
 import { COMPARE_ROWS, COMPARED_BOTS, COMPARED_SPECIALISTS, COMPARED_ON, CompareState } from "./compare.js";
 import { h, icon, iconChip } from "./ui.js";
 import { loginHref, returnPath } from "./loginReturn.js";
@@ -1753,12 +1754,21 @@ const featureCard = (page) =>
     h("p", {}, page.description),
   );
 
+// Where this visitor came from, read once as the site opens: the name on the
+// link they followed (?ref=topgg), else the site that sent them. Null when
+// nothing says. Kept in this page only, never in the browser.
+const cameFrom = visitorSource({ search: location.search, referrer: document.referrer, host: location.host });
+// An Add to Discord address that says where the server will have come from:
+// the place the visitor came from when that is known, else `place`, the page
+// the button is on (public/addSources.js).
+const addHref = (place, inviteUrl = "/invite") => addLink(inviteUrl, cameFrom ?? place);
+
 // The two ways on from a feature page: add the bot, or read the details.
 const featureActions = (guideHref) =>
   h(
     "div",
     { class: "landing-actions" },
-    h("a", { class: "button primary big", href: "/invite", target: "_blank", rel: "noopener" }, icon("plus"), t("landingAdd")),
+    h("a", { class: "button primary big", href: addHref(AddSource.SITE), target: "_blank", rel: "noopener" }, icon("plus"), t("landingAdd")),
     h("a", { class: "button ghost big", href: guideHref }, icon("book"), t("featureReadGuide")),
   );
 
@@ -2489,7 +2499,7 @@ function showLanding(failedLogin = false) {
   loadPublicStats()
     .then((data) => {
       for (const link of invites) {
-        link.href = data.inviteUrl;
+        link.href = addHref(AddSource.HOME, data.inviteUrl);
         link.hidden = false;
       }
       accountInstall.hidden = !data.accountInstall;
@@ -3063,7 +3073,7 @@ function proSalesPage({ data, plans, tiers, subscribed, canBuy, cardTrialDays, c
         "div",
         { class: "landing-actions" },
         data.visitor
-          ? h("a", { class: "button ghost big", href: "/invite", target: "_blank", rel: "noopener" }, icon("plus"), t("landingAdd"))
+          ? h("a", { class: "button ghost big", href: addHref(AddSource.SITE), target: "_blank", rel: "noopener" }, icon("plus"), t("landingAdd"))
           : h("a", { class: "button ghost big", href: "/servers" }, icon("home"), t("landingDashboard")),
       ),
     );

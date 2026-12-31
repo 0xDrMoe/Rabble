@@ -92,6 +92,7 @@ import { pickLanguage, translate } from "../i18n/i18n.js";
 import { CaseAction } from "../moderation/caseStore.js";
 import { GrowthStore } from "../members/growthStore.js";
 import { FEATURE_PAGES, featurePath } from "./public/features.js";
+import { inviteSource, sourceOfState, stateWithSource } from "./public/addSources.js";
 import { SERVER_PAGE } from "./public/loginReturn.js";
 import { LeftNameStore } from "../members/leftNameStore.js";
 import { MemberEvent, MemberEventStore } from "../members/memberEventStore.js";
@@ -636,6 +637,9 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   // The site's own Add to Discord address (GET /invite below) when Discord
   // can send people back here; otherwise Discord's plain invite page.
   const inviteUrl = typeof discord.inviteUrl === "function" ? `${config.url.replace(/\/+$/, "")}/invite` : inviteLink(discord.clientId);
+  // The site's own host name: a press on Add to Discord that comes from one
+  // of its pages didn't come from another site (public/addSources.js).
+  const siteHost = URL.canParse(config.url) ? new URL(config.url).host : "";
   const secureCookies = config.url.startsWith("https://");
   const cookieOptions = { path: "/", httpOnly: true, secure: secureCookies, sameSite: "lax" };
 
@@ -883,12 +887,16 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   // Add to Discord, from the site: Discord adds the bot, logs the person in
   // and sends them back to /auth/callback with the server they chose, so they
   // land on that server's dashboard ready to set it up. ?guild= preselects a
-  // server (the server list's "Add" cards).
+  // server (the server list's "Add" cards). ?ref= names the link that was
+  // followed (a listing, one of the site's own buttons); without it, the site
+  // the person came from stands in. That source goes along in `state`, and is
+  // kept for the server once it is added (noteAddSource below).
   app.get("/invite", authLimit, async (request, reply) => {
     if (typeof discord.inviteUrl !== "function") {
       return reply.redirect(inviteLink(discord.clientId));
     }
-    const state = randomBytes(16).toString("base64url");
+    const source = inviteSource({ query: request.query ?? {}, referrer: request.headers.referer, host: siteHost });
+    const state = stateWithSource(randomBytes(16).toString("base64url"), source);
     const maxAge = INVITE_MINUTES * 60;
     reply.setCookie(STATE_COOKIE, state, { ...cookieOptions, signed: true, maxAge });
     reply.setCookie(INVITE_COOKIE, "1", { ...cookieOptions, maxAge });
@@ -902,6 +910,22 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   function botJustAdded(guildId) {
     discord.forgetBotGuilds?.();
     discord.forgetGuild?.(guildId);
+  }
+
+  // Keeps which link a new server was added through, for the Developer page
+  // (stats/serverGrowth.js). The source is read from `state` as Discord sent
+  // it back, which may not be the one this site made: that is fine, as it
+  // can only name a link, and only counts for a server that is minutes old.
+  function noteAddSource(guildId, state) {
+    const source = sourceOfState(state);
+    if (!source) {
+      return;
+    }
+    try {
+      serverGrowth.cameFrom(guildId, source);
+    } catch (error) {
+      logger.warn("Couldn't keep where a new server came from", { guildId, error });
+    }
   }
 
   // Add to your own account, from the site: Discord's page for a user install.
@@ -924,6 +948,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       return reply.redirect(loggedIn ? "/servers" : "/?login=failed");
     }
     botJustAdded(guildId);
+    noteAddSource(guildId, request.query?.state);
     const page = `/g/${guildId}?added=1`;
     return loggedIn ? reply.redirect(page) : beginLogin(reply, page);
   }
@@ -975,7 +1000,8 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     const addedTo = inviting && DISCORD_ID.test(request.query?.guild_id ?? "") ? request.query.guild_id : null;
     if (addedTo) {
       botJustAdded(addedTo);
-      logger.info("Bot added through the site", { userId: user.id, guildId: addedTo });
+      noteAddSource(addedTo, state);
+      logger.info("Bot added through the site", { userId: user.id, guildId: addedTo, source: sourceOfState(state) });
       return reply.redirect(`/g/${addedTo}?added=1`);
     }
     const target = next.valid && SAFE_NEXT.test(next.value ?? "") ? next.value : "/servers";

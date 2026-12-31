@@ -17,6 +17,11 @@
 
 export const CHANGELOG = [
   {
+    version: "3.105.1",
+    date: "2026-12-31",
+    changes: [{ title: "Changed", items: ["The Privacy Policy now says that Rabble keeps which link each new server was added through."] }],
+  },
+  {
     version: "3.105.0",
     date: "2026-12-31",
     changes: [

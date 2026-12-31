@@ -111,7 +111,7 @@ describe("setup message", () => {
     expect(text).toContain("My role is missing permissions I asked for:** Manage Roles.");
     const buttons = sent.components[0].toJSON().components;
     expect(buttons.map((button) => button.url ?? button.custom_id)).toEqual([
-      `https://rabble.example.com/invite?guild=${GUILD_ID}`,
+      `https://rabble.example.com/invite?ref=repair&guild=${GUILD_ID}`,
       `https://rabble.example.com/g/${GUILD_ID}?added=1`,
       "https://rabble.example.com/guide",
     ]);

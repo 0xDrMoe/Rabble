@@ -3,14 +3,16 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { createDiscordApi } from "../src/dashboard/discordApi.js";
 import { accountInstallLink, canInstallToAccount, INVITE_PERMISSIONS } from "../src/guilds/invite.js";
+import { BotHealthStore } from "../src/stats/botHealth.js";
+import { ServerGrowthStore } from "../src/stats/serverGrowth.js";
 import { closeDatabase } from "../src/storage/database.js";
-import { G1, ORIGIN, proDashboard } from "./helpers/proDashboard.js";
+import { G1, G2, ORIGIN, proDashboard, USER } from "./helpers/proDashboard.js";
 
 const inviteUrl = (state, permissions, guildId) => `https://discord.com/oauth2/authorize?state=${state}&permissions=${permissions}${guildId ? `&guild_id=${guildId}` : ""}`;
 const cookieOf = (response, name) => response.cookies.find((entry) => entry.name === name)?.value;
 
-async function start(dash, url = "/invite") {
-  const begin = await dash.app.inject({ method: "GET", url });
+async function start(dash, url = "/invite", headers = {}) {
+  const begin = await dash.app.inject({ method: "GET", url, headers });
   const state = new URL(begin.headers.location).searchParams.get("state");
   return { begin, state, cookies: { rabble_oauth_state: cookieOf(begin, "rabble_oauth_state"), rabble_invite: cookieOf(begin, "rabble_invite") } };
 }
@@ -132,6 +134,97 @@ describe("Add to Discord through the site", () => {
     const dash = await proDashboard();
     const begin = await dash.app.inject({ method: "GET", url: "/invite" });
     expect(begin.headers.location).toBe(`https://discord.com/oauth2/authorize?client_id=100000000000000001&scope=bot+applications.commands&permissions=${INVITE_PERMISSIONS}`);
+    await dash.app.close();
+    closeDatabase(dash.db);
+  });
+});
+
+describe("where a server added through the site came from", () => {
+  const G3 = "900000000000000003";
+  // Adds the bot to `guildId` through `url`, the bot reporting the server just before the person lands back.
+  async function add(dash, growth, guildId, url, headers) {
+    const { state, cookies } = await start(dash, url, headers);
+    growth.joined(guildId);
+    const callback = await dash.app.inject({ method: "GET", url: `/auth/callback?code=abc&state=${state}&guild_id=${guildId}`, cookies });
+    expect(callback.headers.location).toBe(`/g/${guildId}?added=1`);
+    return { state, session: { rabble_session: cookieOf(callback, "rabble_session") } };
+  }
+
+  it("keeps the name on the link, and shows it on the Developer page", async () => {
+    const dash = await proDashboard({ discordExtra: { inviteUrl }, developerIds: [USER] });
+    const growth = new ServerGrowthStore(dash.db);
+    const { state, session } = await add(dash, growth, G1, "/invite?ref=topgg");
+    // The source rides to Discord and back in the state.
+    expect(state).toMatch(/^[\w-]{22}\.topgg$/);
+    await add(dash, growth, G2, `/invite?utm_source=discordbotlist&guild=${G2}`);
+    // A link straight to Discord's page: the dashboard never hears of it.
+    growth.joined(G3);
+    growth.setUp(G1);
+
+    const { newServers } = (await dash.send(session, "GET", "/api/dev/overview")).json();
+    expect(newServers).toEqual({
+      days: 30,
+      setupDays: 7,
+      sources: [
+        { source: "topgg", added: 1, setUp: 1, removed: 0 },
+        { source: "dbl", added: 1, setUp: 0, removed: 0 },
+        { source: "none", added: 1, setUp: 0, removed: 0 },
+      ],
+      total: { added: 3, setUp: 1, removed: 0 },
+      before: 0,
+    });
+    // The list of servers names each one's link; a server from before arrivals were kept has none.
+    const OLD = "900000000000000009";
+    new BotHealthStore(dash.db).syncGuilds([G1, G2, G3, OLD].map((id) => ({ id, name: `Server ${id}`, icon: null, ownerId: USER, memberCount: 5, joinedAt: Date.now(), shardId: 0 })));
+    const { guilds } = (await dash.send(session, "GET", "/api/dev/guilds")).json();
+    expect(Object.fromEntries(guilds.map((guild) => [guild.id, guild.source]))).toEqual({ [G1]: "topgg", [G2]: "dbl", [G3]: "none", [OLD]: null });
+    await dash.app.close();
+    closeDatabase(dash.db);
+  });
+
+  it("falls back on the site the person came from", async () => {
+    const dash = await proDashboard({ discordExtra: { inviteUrl } });
+    const growth = new ServerGrowthStore(dash.db);
+    await add(dash, growth, G1, "/invite", { referer: "https://top.gg/bot/100000000000000001" });
+    await add(dash, growth, G2, "/invite", { referer: `${ORIGIN}/features/tickets` });
+    await add(dash, growth, G3, "/invite");
+    expect(growth.sourceOfEach()).toEqual(new Map([[G1, "topgg"], [G2, "site"], [G3, "direct"]]));
+    // A name that isn't one is dropped, not kept as it came.
+    const { state } = await start(dash, "/invite?ref=%3Cscript%3E");
+    expect(state).toMatch(/^[\w-]{22}\.direct$/);
+    await dash.app.close();
+    closeDatabase(dash.db);
+  });
+
+  it("still knows the link when the browser came back without its cookies", async () => {
+    const dash = await proDashboard({ discordExtra: { inviteUrl } });
+    const growth = new ServerGrowthStore(dash.db);
+    const { state } = await start(dash, "/invite?ref=discord");
+    // The dashboard hears first this time; the bot reports the server after.
+    const stray = await dash.app.inject({ method: "GET", url: `/auth/callback?code=abc&state=${state}&guild_id=${G1}` });
+    expect(new URL(stray.headers.location).pathname).toBe("/oauth2/authorize");
+    growth.joined(G1);
+    expect(growth.sourceOfEach().get(G1)).toBe("discord");
+    await dash.app.close();
+    closeDatabase(dash.db);
+  });
+
+  it("never counts Fix permissions or a plain login as where a server came from", async () => {
+    const dash = await proDashboard({ discordExtra: { inviteUrl } });
+    const growth = new ServerGrowthStore(dash.db);
+    // Added from Discord's own page a minute ago, then repaired from the hello message.
+    growth.joined(G1, Date.now() - 60_000);
+    const repair = await start(dash, `/invite?ref=repair&guild=${G1}`);
+    await dash.app.inject({ method: "GET", url: `/auth/callback?code=abc&state=${repair.state}&guild_id=${G1}`, cookies: repair.cookies });
+    expect(growth.sourceOfEach().get(G1)).toBe("none");
+    // A plain login with a server and a source tacked on.
+    growth.joined(G2);
+    const login = await dash.app.inject({ method: "GET", url: "/auth/login" });
+    const loginState = new URL(login.headers.location).searchParams.get("state");
+    expect(loginState).not.toContain(".");
+    await dash.app.inject({ method: "GET", url: `/auth/callback?code=abc&state=${loginState}&guild_id=${G2}`, cookies: { rabble_oauth_state: cookieOf(login, "rabble_oauth_state") } });
+    expect(growth.sourceOfEach().get(G2)).toBe("none");
+    expect(dash.db.prepare("SELECT COUNT(*) AS count FROM arrival_sources").get().count).toBe(0);
     await dash.app.close();
     closeDatabase(dash.db);
   });

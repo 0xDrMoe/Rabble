@@ -49,8 +49,8 @@ describe("telling a bot that was added without its permissions from one that had
 
 describe("where the repair button leads", () => {
   it("goes through the site with the server already picked", () => {
-    expect(repairLink({ dashboardUrl: SITE, guildId: GUILD_ID, clientId: BOT_ID })).toBe(`${SITE}/invite?guild=${GUILD_ID}`);
-    expect(repairLink({ dashboardUrl: `${SITE}/`, guildId: GUILD_ID })).toBe(`${SITE}/invite?guild=${GUILD_ID}`);
+    expect(repairLink({ dashboardUrl: SITE, guildId: GUILD_ID, clientId: BOT_ID })).toBe(`${SITE}/invite?ref=repair&guild=${GUILD_ID}`);
+    expect(repairLink({ dashboardUrl: `${SITE}/`, guildId: GUILD_ID })).toBe(`${SITE}/invite?ref=repair&guild=${GUILD_ID}`);
   });
 
   it("goes straight to Discord, under the bot's own ID, for a bot with no site or a server's own bot", () => {
@@ -67,8 +67,8 @@ describe("where the repair button leads", () => {
   });
 
   it("is a link button, which Discord opens without asking the bot", () => {
-    const button = repairButton("en", `${SITE}/invite?guild=${GUILD_ID}`).toJSON();
-    expect(button).toMatchObject({ style: ButtonStyle.Link, label: "Fix permissions", url: `${SITE}/invite?guild=${GUILD_ID}` });
+    const button = repairButton("en", `${SITE}/invite?ref=repair&guild=${GUILD_ID}`).toJSON();
+    expect(button).toMatchObject({ style: ButtonStyle.Link, label: "Fix permissions", url: `${SITE}/invite?ref=repair&guild=${GUILD_ID}` });
     expect(button.custom_id).toBeUndefined();
   });
 });
@@ -101,7 +101,7 @@ describe("the private note after a command", () => {
     expect(sent.allowedMentions).toEqual({ parse: [] });
     expect(sent.content).toContain("without its permissions");
     expect(sent.content).toContain(`-# ${translate("en", "installNudgeRare")}`);
-    expect(sent.components[0].toJSON().components.map((button) => button.url)).toEqual([`${SITE}/invite?guild=${GUILD_ID}`]);
+    expect(sent.components[0].toJSON().components.map((button) => button.url)).toEqual([`${SITE}/invite?ref=repair&guild=${GUILD_ID}`]);
   });
 
   it("is in the person's own language", async () => {
@@ -190,7 +190,7 @@ describe("/checkup in a server that got the bot without its permissions", () => 
 
   it("offers the repair button whenever a permission is missing, before the dashboard", () => {
     const urls = (options) => checkupButtons({ language: "en", guildId: GUILD_ID, clientId: BOT_ID, ...options }).flatMap((row) => row.toJSON().components.map((button) => button.url));
-    expect(urls({ dashboardUrl: SITE, missing: ["Manage Roles"] })).toEqual([`${SITE}/invite?guild=${GUILD_ID}`, `${SITE}/g/${GUILD_ID}`]);
+    expect(urls({ dashboardUrl: SITE, missing: ["Manage Roles"] })).toEqual([`${SITE}/invite?ref=repair&guild=${GUILD_ID}`, `${SITE}/g/${GUILD_ID}`]);
     expect(urls({ dashboardUrl: SITE })).toEqual([`${SITE}/g/${GUILD_ID}`]);
     expect(urls({ missing: ["Manage Roles"] })).toEqual([expect.stringContaining(`client_id=${BOT_ID}`)]);
     expect(checkupButtons({ language: "en", guildId: GUILD_ID })).toEqual([]);
@@ -210,6 +210,6 @@ describe("/checkup in a server that got the bot without its permissions", () => 
     const sent = reply.mock.calls[0][0];
     expect(sent.flags).toBe(MessageFlags.Ephemeral);
     expect(sent.embeds[0].data.description).toContain("without its permissions");
-    expect(sent.components[0].toJSON().components.map((button) => button.url)).toEqual([`${SITE}/invite?guild=${GUILD_ID}`, `${SITE}/g/${GUILD_ID}`]);
+    expect(sent.components[0].toJSON().components.map((button) => button.url)).toEqual([`${SITE}/invite?ref=repair&guild=${GUILD_ID}`, `${SITE}/g/${GUILD_ID}`]);
   });
 });

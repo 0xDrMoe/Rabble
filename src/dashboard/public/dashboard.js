@@ -18,6 +18,7 @@ import { butterfly } from "./fun.js";
 import { exportFileName, IMPORT_LIMITS, MAX_JSON_LENGTH, readEmbedJson, writeEmbedJson } from "./embedImport.js";
 import { Plan, PLAN_LIMITS, PRO_PRICES, proRaises, SERVERS_PER_PLAN } from "./planLimits.js";
 import { proLink, UpgradeSource } from "./upgradeSources.js";
+import { AddSource, addLink } from "./addSources.js";
 import { RESPONDER_TEMPLATES, TAG_TEMPLATES, responderFromTemplate, tagFromTemplate } from "./customCommandTemplates.js";
 import { buildCurve, CURVE_PRESETS, MAX_FORMULA_LENGTH, STANDARD_FORMULA, standardCurve as standardLevelCurve, tryBuildCurve } from "./levelCurve.js";
 import { contextsUsing, exampleValues, fillVariables, findVariableProblems, variablesFor } from "./variables.js";
@@ -603,7 +604,7 @@ export async function showServers({ refresh = false } = {}) {
   );
   const inviteCards = invitable.map((guild) =>
     serverCard(guild, {
-      href: `${state.me.inviteUrl}${state.me.inviteUrl.includes("?") ? "&guild_id=" : "?guild="}${guild.id}`,
+      href: addLink(state.me.inviteUrl, AddSource.SERVERS, guild.id),
       banner: "banner-muted",
       badge: h("span", { class: "badge" }, icon("plus", "icon small"), t("serversInvite")),
       extra: { target: "_blank", rel: "noopener" },
@@ -626,7 +627,7 @@ export async function showServers({ refresh = false } = {}) {
       h(
         "div",
         { class: "add-bot-actions" },
-        h("a", { class: "button primary", href: state.me.inviteUrl, target: "_blank", rel: "noopener" }, icon("plus", "icon small"), t("serversAddButton")),
+        h("a", { class: "button primary", href: addLink(state.me.inviteUrl, AddSource.SERVERS), target: "_blank", rel: "noopener" }, icon("plus", "icon small"), t("serversAddButton")),
         h("a", { class: "button ghost", href: "/features" }, t("serversAddSee")),
       ),
     );
@@ -1271,6 +1272,44 @@ function devOverviewContent(data, { requests, refresh }) {
     h("p", { class: "muted small" }, t("devGrowthNote", { days: growth?.setupDays ?? 7 })),
   );
 
+  // The servers added lately, by the link they came through, with how many of
+  // each were set up and how many removed the bot again (stats/serverGrowth.js).
+  const newServers = data.newServers;
+  const newServersRow = (label, entry, cell = "td") =>
+    h(
+      "tr",
+      cell === "th" ? { class: "dev-total" } : {},
+      h(cell, cell === "th" ? { scope: "row" } : {}, label),
+      h("td", { class: "num" }, formatNumber(entry.added)),
+      h("td", { class: "num" }, entry.added === 0 ? dash : `${formatNumber(entry.setUp)} (${Math.round((entry.setUp / entry.added) * 100)}%)`),
+      h("td", { class: "num" }, formatNumber(entry.removed)),
+    );
+  const newServersCard = card(
+    t("devNewServersTitle"),
+    "link",
+    "green",
+    h("p", { class: "help" }, t("devNewServersHelp", { days: newServers?.days ?? 30, setupDays: newServers?.setupDays ?? 7 })),
+    !newServers || newServers.total.added === 0
+      ? h("p", { class: "muted empty" }, t("devNewServersNone"))
+      : h(
+          "div",
+          { class: "table-wrap" },
+          h(
+            "table",
+            { class: "table dev-new-servers" },
+            h("thead", {}, h("tr", {}, h("th", {}, t("devNewServersSource")), h("th", { class: "num" }, t("devGrowthAdded")), h("th", { class: "num" }, t("devGrowthSetUp", { days: newServers.setupDays })), h("th", { class: "num" }, t("devGrowthRemoved")))),
+            h(
+              "tbody",
+              {},
+              newServers.sources.map((entry) => newServersRow(addSourceName(entry.source), entry)),
+              newServersRow(t("devUpgradesTotal"), newServers.total, "th"),
+            ),
+          ),
+        ),
+    newServers && newServers.before > 0 ? h("p", { class: "muted" }, t("devNewServersBefore", { count: formatNumber(newServers.before) })) : null,
+    h("p", { class: "muted small" }, t("devNewServersNote")),
+  );
+
   // Where Pro upgrades came from: openings of the Pro page per place, how many
   // went on to Checkout and how many paid (plans/proFunnel.js).
   const upgrades = data.upgrades;
@@ -1519,7 +1558,7 @@ function devOverviewContent(data, { requests, refresh }) {
     jump,
     devSection("glance", null, tiles),
     devSection("health", t("devSectionHealthHelp"), h("div", { class: "dev-grid" }, uptimeCard, incidentsCard, errorsCard)),
-    devSection("use", t("devSectionUseHelp"), h("div", { class: "dev-grid wide" }, growthCard, upgradesCard, commandsCard, newFeaturesCard, featureCard, biggestCard)),
+    devSection("use", t("devSectionUseHelp"), h("div", { class: "dev-grid wide" }, growthCard, newServersCard, upgradesCard, commandsCard, newFeaturesCard, featureCard, biggestCard)),
     devSection("system", t("devSectionSystemHelp"), h("div", { class: "dev-grid wide" }, processCard, maintenanceCard)),
     devSection("team", t("devSectionTeamHelp"), h("div", { class: "dev-grid" }, newsCard, requests, actionsCard)),
   ].filter(Boolean);
@@ -1590,6 +1629,16 @@ function devActionItem(action) {
   );
 }
 
+// The name of the link a server was added through: one the site knows
+// (public/addSources.js), or a name someone gave a link of their own and the
+// site a visitor came from, which are shown as they are.
+function addSourceText(source) {
+  const key = `newSource_${source}`;
+  const name = t(key);
+  return name === key ? source : name;
+}
+const addSourceName = (source) => (t(`newSource_${source}`) === `newSource_${source}` ? h("code", { dir: "ltr" }, source) : addSourceText(source));
+
 const DEV_SORTS = {
   members: (a, b) => (b.memberCount ?? 0) - (a.memberCount ?? 0),
   newest: (a, b) => (b.joinedAt ?? 0) - (a.joinedAt ?? 0),
@@ -1647,7 +1696,7 @@ export async function showDevServers() {
     const draw = () => {
       const words = searchWords(search.value);
       const matching = data.guilds
-        .filter((guild) => words.length === 0 || matchesWords(searchable(`${guild.name} ${guild.id} ${guild.owner?.name ?? ""} ${guild.owner?.username ?? ""} ${guild.ownerId ?? ""}`), words))
+        .filter((guild) => words.length === 0 || matchesWords(searchable(`${guild.name} ${guild.id} ${guild.owner?.name ?? ""} ${guild.owner?.username ?? ""} ${guild.ownerId ?? ""} ${guild.source ? `${guild.source} ${addSourceText(guild.source)}` : ""}`), words))
         .sort(DEV_SORTS[sort]);
       count.textContent = t("devServerCount", { count: formatNumber(matching.length), total: formatNumber(data.guilds.length) });
       const items = matching.length === 0 ? [h("p", { class: "muted empty" }, t("serversNoMatch"))] : matching.slice(0, shown).map(rowOf);
@@ -1759,6 +1808,7 @@ function devServerRow(guild) {
       fact(t("devOwner"), owner),
       fact(t("devMembers"), guild.memberCount === null ? "–" : formatNumber(guild.memberCount)),
       fact(t("devJoined"), guild.joinedAt ? formatShortDate(guild.joinedAt) : "–"),
+      guild.source ? fact(t("devNewServersSource"), addSourceName(guild.source)) : null,
       fact(t("devCommands30"), formatNumber(guild.commands30d)),
       guild.shardId === null ? null : fact(t("devShard"), `#${guild.shardId}`),
     ),
@@ -11672,7 +11722,7 @@ function permissionSlot(data, pageId) {
 // bot's, channels that were deleted (dashboard/checkup.js).
 // `canRepair`: the person may add Rabble to this server again, which gives it
 // the permissions it is missing in one press (GET /invite?guild=, which ends
-// back on this page). Not for a developer looking at someone else's server.
+// back on this page; ref=repair keeps it from counting as a new server). Not for a developer looking at someone else's server.
 function checkupCard(checkup, guildId, { canRepair = false } = {}) {
   if (!checkup.checked) {
     return null;
@@ -11682,7 +11732,7 @@ function checkupCard(checkup, guildId, { canRepair = false } = {}) {
       ? {
           text: t("checkupPermissions", { permissions: checkup.missingPermissions.map(discordPermissionLabel).join(", ") }),
           help: t(canRepair ? "checkupPermissionsHelp" : "checkupPermissionsByHand"),
-          href: canRepair ? `/invite?guild=${guildId}` : null,
+          href: canRepair ? addLink("/invite", AddSource.REPAIR, guildId) : null,
         }
       : null,
     ...checkup.rolesTooHigh.map((role) => ({

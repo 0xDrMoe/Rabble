@@ -14,6 +14,7 @@ import { CHANGELOG } from "../dashboard/public/changelog.js";
 import { plainText } from "../dashboard/public/pageMeta.js";
 import { BRAND_COLOR } from "../guilds/guildJoin.js";
 import { voteUrl } from "../config.js";
+import { AddSource, addLink } from "../dashboard/public/addSources.js";
 import { inviteLink } from "../guilds/invite.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
@@ -73,7 +74,7 @@ export function botInfoButtons({ clientId, dashboardUrl, language, voteLink = nu
   const text = (key) => translate(language, key);
   return [
     dashboardUrl ? linkButton(text("botInfoDashboard"), dashboardUrl, "🦋") : null,
-    clientId ? linkButton(text("botInfoInvite"), dashboardUrl ? `${dashboardUrl}/invite` : inviteLink(clientId)) : null,
+    clientId ? linkButton(text("botInfoInvite"), dashboardUrl ? addLink(`${dashboardUrl}/invite`, AddSource.BOT) : inviteLink(clientId)) : null,
     voteLink ? linkButton(text("botInfoVote"), voteLink, "⭐") : null,
     dashboardUrl ? linkButton(text("botInfoPrivacy"), `${dashboardUrl}/privacy`) : null,
   ].filter(Boolean);

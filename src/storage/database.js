@@ -1873,6 +1873,21 @@ const MIGRATIONS = [
       }
     }
   },
+  // 111: the link each new server came through (stats/serverGrowth.js) and
+  // when it removed the bot. The servers already here arrived before that was
+  // kept, and say so. arrival_sources holds, for a few minutes, the link of a
+  // server the dashboard heard of before the bot did.
+  (db) => {
+    addColumns(db, "server_arrivals", { source: "TEXT", left_at: "INTEGER" });
+    db.exec(`
+      UPDATE server_arrivals SET source = 'before' WHERE source IS NULL;
+      CREATE TABLE IF NOT EXISTS arrival_sources (
+        guild_id TEXT    PRIMARY KEY,
+        source   TEXT    NOT NULL,
+        noted_at INTEGER NOT NULL
+      ) WITHOUT ROWID;
+    `);
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
