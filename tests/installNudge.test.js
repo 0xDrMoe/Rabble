@@ -67,7 +67,7 @@ describe("the Add Rabble to a server note", () => {
     expect(sent.flags).toBe(MessageFlags.Ephemeral);
     expect(sent.content).toContain(translate("en", "installNudgeHere"));
     const [add, news] = buttonsOf(interaction);
-    expect(add).toMatchObject({ style: ButtonStyle.Link, url: "https://rabble.bot/invite", label: translate("en", "installNudgeAdd") });
+    expect(add).toMatchObject({ style: ButtonStyle.Link, url: "https://rabble.bot/invite?ref=bot", label: translate("en", "installNudgeAdd") });
     expect(news.custom_id).toBe("news:on");
   });
 
@@ -99,8 +99,8 @@ describe("the Add Rabble to a server note", () => {
   });
 
   it("picks the server already for someone who can manage it, and nobody else", () => {
-    expect(addToServerLink(userInstallCommand({ permissions: PermissionFlagsBits.ManageGuild }), "https://rabble.bot/")).toBe(`https://rabble.bot/invite?guild=${GUILD}`);
-    expect(addToServerLink(userInstallCommand(), "https://rabble.bot")).toBe("https://rabble.bot/invite");
+    expect(addToServerLink(userInstallCommand({ permissions: PermissionFlagsBits.ManageGuild }), "https://rabble.bot/")).toBe(`https://rabble.bot/invite?ref=bot&guild=${GUILD}`);
+    expect(addToServerLink(userInstallCommand(), "https://rabble.bot")).toBe("https://rabble.bot/invite?ref=bot");
     expect(addToServerLink(userInstallCommand({ permissions: PermissionFlagsBits.Administrator }), undefined)).toBe(`${inviteLink(APP)}&guild_id=${GUILD}`);
   });
 

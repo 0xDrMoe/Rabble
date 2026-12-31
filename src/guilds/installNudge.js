@@ -19,6 +19,7 @@ import { ActionRowBuilder, ApplicationIntegrationType, ButtonBuilder, ButtonStyl
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { Status } from "../logs/actionLog.js";
 import { newsButton } from "../news/newsButtons.js";
+import { AddSource, addLink } from "../dashboard/public/addSources.js";
 import { inviteLink } from "./invite.js";
 
 export const NUDGE_EVERY_MS = 7 * 24 * 60 * 60 * 1000;
@@ -40,10 +41,7 @@ export function isUserInstallOnly(interaction) {
 // it picked already; anyone else chooses from their own servers.
 export function addToServerLink(interaction, dashboardUrl) {
   const canManage = Boolean(interaction.guildId) && (BigInt(interaction.memberPermissions?.bitfield ?? 0n) & (PermissionFlagsBits.ManageGuild | PermissionFlagsBits.Administrator)) !== 0n;
-  if (dashboardUrl) {
-    return `${dashboardUrl.replace(/\/+$/, "")}/invite${canManage ? `?guild=${interaction.guildId}` : ""}`;
-  }
-  return `${inviteLink(interaction.applicationId)}${canManage ? `&guild_id=${interaction.guildId}` : ""}`;
+  return addLink(dashboardUrl ? `${dashboardUrl.replace(/\/+$/, "")}/invite` : inviteLink(interaction.applicationId), AddSource.BOT, canManage ? interaction.guildId : null);
 }
 
 // The note itself.

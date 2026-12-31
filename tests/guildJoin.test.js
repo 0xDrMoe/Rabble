@@ -153,7 +153,7 @@ describe("what the setup message asks for", () => {
     const { text, urls, labels } = await hello({ permissions: BARE });
     expect(text.startsWith(translate("en", "joinNoPermissions"))).toBe(true);
     expect(labels).toEqual(["Fix permissions", "Open dashboard", "Read the guide"]);
-    expect(urls[0]).toBe(`${SITE}/invite?guild=${GUILD_ID}`);
+    expect(urls[0]).toBe(`${SITE}/invite?ref=repair&guild=${GUILD_ID}`);
     // One press, not twelve permissions to give by hand to a role that doesn't exist.
     expect(text).not.toContain("Manage Roles");
     expect(text).not.toContain("My role");
@@ -164,7 +164,7 @@ describe("what the setup message asks for", () => {
     const { text, urls } = await hello({ permissions: ALL & ~bits("ManageRoles", "BanMembers") });
     expect(text).toContain("My role is missing permissions I asked for:** Ban Members, Manage Roles.");
     expect(text).not.toContain(translate("en", "joinNoPermissions"));
-    expect(urls).toEqual([`${SITE}/invite?guild=${GUILD_ID}`, `${SITE}/g/${GUILD_ID}?added=1`, `${SITE}/guide`]);
+    expect(urls).toEqual([`${SITE}/invite?ref=repair&guild=${GUILD_ID}`, `${SITE}/g/${GUILD_ID}?added=1`, `${SITE}/guide`]);
   });
 
   it("sends a server's own bot to Discord under its own ID, not to the site that adds Rabble", async () => {

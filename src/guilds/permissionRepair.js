@@ -22,6 +22,7 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, PermissionFlagsBits, PermissionsBitField } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { isCustomBot } from "./guildScope.js";
+import { AddSource, addLink } from "../dashboard/public/addSources.js";
 import { INVITE_PERMISSIONS, inviteLink } from "./invite.js";
 
 // Up to this many missing permissions are taken as left out on purpose.
@@ -52,7 +53,7 @@ export function repairLink({ dashboardUrl, guildId, clientId }) {
     return null;
   }
   if (dashboardUrl && !isCustomBot()) {
-    return `${dashboardUrl.replace(/\/+$/, "")}/invite?guild=${guildId}`;
+    return addLink(`${dashboardUrl.replace(/\/+$/, "")}/invite`, AddSource.REPAIR, guildId);
   }
   return clientId ? `${inviteLink(clientId)}&guild_id=${guildId}` : null;
 }

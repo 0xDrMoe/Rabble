@@ -573,10 +573,10 @@ describe("/botinfo and /ping", () => {
   });
 
   it("puts the link buttons inside the card", () => {
-    expect(buttons().map((button) => button.data.url)).toEqual(["https://rabble.example", "https://rabble.example/invite", "https://rabble.example/privacy"]);
+    expect(buttons().map((button) => button.data.url)).toEqual(["https://rabble.example", "https://rabble.example/invite?ref=bot", "https://rabble.example/privacy"]);
     expect(botInfoButtons({ clientId: "1", dashboardUrl: undefined, language: "en" })).toHaveLength(1);
     const message = cardFor();
-    expect(linksOf(message)).toEqual(["https://rabble.example/changelog#v9.9.9", "https://rabble.example", "https://rabble.example/invite", "https://rabble.example/privacy"]);
+    expect(linksOf(message)).toEqual(["https://rabble.example/changelog#v9.9.9", "https://rabble.example", "https://rabble.example/invite?ref=bot", "https://rabble.example/privacy"]);
     // Every button is inside the card, not in a row under it.
     expect(message.components).toHaveLength(1);
     expect(partsOf(message).filter((part) => part.url).every((part) => part.label)).toBe(true);

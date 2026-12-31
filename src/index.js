@@ -60,7 +60,7 @@ import { createHeartbeat } from "./stats/heartbeat.js";
 import { IncidentStore } from "./stats/incidents.js";
 import { commandUsageName, CommandUsageStore } from "./stats/commandUsage.js";
 import { CountedFeature, FeatureUseStore } from "./stats/featureUse.js";
-import { isSetupCommand, ServerGrowthStore } from "./stats/serverGrowth.js";
+import { isSetupAction, isSetupCommand, ServerGrowthStore } from "./stats/serverGrowth.js";
 import { createStatsUpdater } from "./stats/statsUpdater.js";
 import { createMemberLoader } from "./guilds/memberCache.js";
 import { createAfk } from "./afk/afk.js";
@@ -146,7 +146,7 @@ import { closeDatabase, DEFAULT_DATABASE_FILE, openDatabase, optimizeDatabase } 
 import { backupSettings, createBackupScheduler, DEFAULT_BACKUP_DIR, DEFAULT_KEEP_DAYS } from "./storage/backups.js";
 import { createOffsiteUploader, offsiteSettings } from "./storage/offsite.js";
 import { autoRegisterOn, commandPayload, registrationPayload, syncCommands } from "./commands/registration.js";
-import { serverOnlyCommandData } from "./permissions/commandRules.js";
+import { commandPermission, serverOnlyCommandData } from "./permissions/commandRules.js";
 import { createDeveloperCommandSync } from "./commands/developerCommands.js";
 import { createDeveloperCheck } from "./dashboard/developer.js";
 import { AuditHistory } from "./audit/history.js";
@@ -979,9 +979,16 @@ async function start() {
       // Only servers that have the bot: a command can also come from someone who
       // added it to their own account, in a server that hasn't (commands/anywhere.js).
       if (interaction.inCachedGuild() && (interaction.isChatInputCommand() || interaction.isContextMenuCommand())) {
-        countSafely("command usage", () => commandUsage.count(interaction.guildId, commandUsageName(interaction)));
-        if (!isCustom && isSetupCommand(commandUsageName(interaction))) {
-          countSafely("server growth", () => serverGrowth.setUp(interaction.guildId));
+        const usage = commandUsageName(interaction);
+        countSafely("command usage", () => commandUsage.count(interaction.guildId, usage));
+        // A setup command, run by someone who may run it, sets the server up.
+        if (!isCustom && isSetupCommand(usage)) {
+          countSafely("server growth", () => {
+            const command = commands.get(interaction.commandName);
+            if (command && isSetupAction(usage, interaction.memberPermissions, commandPermission(command))) {
+              serverGrowth.setUp(interaction.guildId);
+            }
+          });
         }
       }
       handleInteraction(interaction).catch((error) => logger.error("Interaction handler crashed", { error }));

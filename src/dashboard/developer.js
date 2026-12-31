@@ -5,7 +5,8 @@
 //                                        ping, commands, errors, memory, shards, incidents, news,
 //                                        the last dev actions
 //   GET  /api/dev/guilds                 every server the bot is in: owner, members, when
-//                                        it joined, features on, commands run
+//                                        it joined and through which link, features on,
+//                                        commands run
 //   GET  /api/dev/owners                 the names of these servers' owners (?ids=1,2,3), for
 //                                        the servers on screen that list came without
 //   POST /api/dev/guilds/:id/invite      an invite to that server (the server's own vanity
@@ -367,6 +368,9 @@ export function registerDeveloperRoutes(app, { db, discord, guildSettings, devel
     const base = live ?? [...saved.values()].map(({ id, name, icon, memberCount }) => ({ id, name, icon, memberCount, onlineCount: null, features: [] }));
     const commands = commandUsage.perGuild({ days: 30 });
     const pro = plans.proGuildIds();
+    // The link each server was added through (stats/serverGrowth.js); a
+    // server from before arrivals were kept has none.
+    const sources = serverGrowth ? serverGrowth.sourceOfEach() : new Map();
     return base.map((guild) => {
       const row = saved.get(guild.id);
       return {
@@ -380,6 +384,7 @@ export function registerDeveloperRoutes(app, { db, discord, guildSettings, devel
         ownerId: row?.ownerId ?? null,
         owner: row?.ownerId ? ownerJson(row) : null,
         joinedAt: row?.joinedAt ?? null,
+        source: sources.get(guild.id) ?? null,
         shardId: row?.shardId ?? null,
         features: featuresOn(guildSettings.all(guild.id), { feeds: feeds.count(guild.id) }),
         commands30d: commands.get(guild.id) ?? 0,
@@ -466,6 +471,9 @@ export function registerDeveloperRoutes(app, { db, discord, guildSettings, devel
       commands: commandUsage.overall({ days: 30, limit: 10 }),
       // Servers added, set up within a week and removed, per week (stats/serverGrowth.js).
       growth: serverGrowth ? serverGrowth.report({ weeks: 12, now }) : null,
+      // The servers added in the last 30 days by the link they came through,
+      // and how many of each were set up and removed (stats/serverGrowth.js).
+      newServers: serverGrowth ? serverGrowth.sources({ days: 30, now }) : null,
       // Where Pro upgrades came from in the last 30 days (plans/proFunnel.js).
       upgrades: funnel ? funnel.report({ days: 30 }) : null,
       // The bot process (written with its heartbeat every HEARTBEAT_MS).
