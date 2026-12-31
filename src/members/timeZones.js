@@ -1,11 +1,29 @@
 // Each person's own time zone, set with /time set. It's one per person (not
 // per server), so /time shows their local time anywhere, /remind set at reads
-// "18:30" in it, /timestamp uses it by default and /userinfo shows it.
+// "18:30" in it, /timestamp uses it by default, /userinfo shows it and their
+// birthday (birthdays/birthdays.js) starts at midnight in it.
 
-import { isValidTimeZone } from "../birthdays/birthdays.js";
 import { openDatabase } from "../storage/database.js";
 
 export const TIME_ZONES = Object.freeze(["UTC", ...Intl.supportedValuesOf("timeZone").filter((zone) => zone !== "UTC")]);
+const KNOWN_ZONES = new Set(TIME_ZONES);
+
+// Whether a time zone name can be used. The listed names are checked without
+// building a formatter, because this runs for every saved zone that is read.
+export function isValidTimeZone(timezone) {
+  if (typeof timezone !== "string" || !timezone || timezone.length > 64) {
+    return false;
+  }
+  if (KNOWN_ZONES.has(timezone)) {
+    return true;
+  }
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: timezone });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export class TimeZoneStore {
   #statements;

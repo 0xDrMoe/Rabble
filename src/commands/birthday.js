@@ -7,24 +7,28 @@
 //   /birthday setup [channel] [role] [timezone] [message]   turn it on or change it (Manage Server)
 //   /birthday off                              turn it off (Manage Server)
 //
-// See birthdays/birthdays.js for the greeting and the role.
+// A member's birthday starts at midnight in their own time zone (/time set),
+// or the server's when they haven't saved one. See birthdays/birthdays.js for
+// the greeting and the role.
 
 import { replyText } from "../messages/replies.js";
 import { ChannelType, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import {
   birthdaySettings,
+  birthdayZone,
+  dayReader,
   DEFAULT_TIMEZONE,
   daysUntil,
   formatBirthday,
   isValidDate,
   isValidTimeZone,
   MAX_BIRTHDAY_MESSAGE_LENGTH,
-  todayIn,
 } from "../birthdays/birthdays.js";
 import { roleProblem } from "../community/rolePanels.js";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
 import { variableRefusal } from "./commandHelpers.js";
+import { noTimeZones } from "../members/timeZones.js";
 import { Setting } from "../settings/guildSettings.js";
 
 const COMMAND_NAME = "birthday";
@@ -79,8 +83,8 @@ export function buildBirthdayCommandData() {
     .toJSON();
 }
 
-// Options: guildSettings, store (BirthdayStore; only needed to run the command), forcedLanguage, now
-export function createBirthdayCommand({ guildSettings, store, forcedLanguage, now = Date.now }) {
+// Options: guildSettings, store (BirthdayStore; only needed to run the command), timeZones (TimeZoneStore), forcedLanguage, now
+export function createBirthdayCommand({ guildSettings, store, timeZones = noTimeZones, forcedLanguage, now = Date.now }) {
   async function setup(interaction, answer) {
     const guild = interaction.guild;
     const saved = guildSettings.get(guild.id, Setting.BIRTHDAYS) ?? {};
@@ -123,8 +127,10 @@ export function createBirthdayCommand({ guildSettings, store, forcedLanguage, no
   async function execute(interaction) {
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const text = (key, values) => translate(language, key, values);
-    const answer = async (status, key, values = {}) => {
-      await interaction.reply({ content: replyText(status, key, text(key, values)), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+    // `note` is one more line under the answer.
+    const answer = async (status, key, values = {}, note = null) => {
+      const content = [replyText(status, key, text(key, values)), note].filter(Boolean).join("\n");
+      await interaction.reply({ content, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
       return result(status, key, values);
     };
     if (!interaction.inCachedGuild()) {
@@ -142,7 +148,14 @@ export function createBirthdayCommand({ guildSettings, store, forcedLanguage, no
           return answer(Status.REFUSED, "birthdayBadDate");
         }
         store.set({ guildId, userId: interaction.user.id, month, day, createdAt: now() });
-        return answer(Status.SUCCESS, config ? "birthdaySaved" : "birthdaySavedOff", { date: formatBirthday(language, { month, day }) });
+        const date = formatBirthday(language, { month, day });
+        if (!config) {
+          return answer(Status.SUCCESS, "birthdaySavedOff", { date });
+        }
+        // Says whose midnight their day starts at, and how to make it their own.
+        const ownZone = timeZones.get(interaction.user.id);
+        const note = ownZone ? text("birthdayZoneOwn", { zone: ownZone }) : text("birthdayZoneServer", { zone: config.timezone });
+        return answer(Status.SUCCESS, "birthdaySaved", { date }, note);
       }
       case "remove": {
         const user = interaction.options.getUser("user");
@@ -164,10 +177,12 @@ export function createBirthdayCommand({ guildSettings, store, forcedLanguage, no
         return answer(Status.SUCCESS, "birthdayShow", { user: `<@${userId}>`, date: formatBirthday(language, birthday) });
       }
       case "upcoming": {
-        const today = todayIn(config?.timezone ?? DEFAULT_TIMEZONE, now());
+        // Counted from today's date where each member is, so "today" shows while it is their day.
+        const today = dayReader(now());
+        const serverZone = config?.timezone ?? DEFAULT_TIMEZONE;
         const next = store
           .all(guildId)
-          .map((birthday) => ({ ...birthday, days: daysUntil(birthday, today) }))
+          .map((birthday) => ({ ...birthday, days: daysUntil(birthday, today(birthdayZone(timeZones, birthday.userId, serverZone))) }))
           .sort((a, b) => a.days - b.days)
           .slice(0, UPCOMING_COUNT);
         if (next.length === 0) {

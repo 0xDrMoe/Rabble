@@ -1177,7 +1177,7 @@ const FEATURE_PARTS = [
         icon: "cake",
         tone: "pink",
         page: "birthdays",
-        summary: "Members save their birthday, and on the day the bot posts a greeting and gives a birthday role. Discord has no birthday feature.",
+        summary: "Members save their birthday, and when their day starts in their own time zone the bot posts a greeting and gives a birthday role. Discord has no birthday feature.",
         who: "Everyone saves their own. Admins set it up.",
         commands: [
           ["/birthday set month day", "Saves your birthday. The year is never asked or kept."],
@@ -1190,8 +1190,9 @@ const FEATURE_PARTS = [
         example: ["/birthday set month:3 day:15", "/birthday setup channel:#general role:@Birthday timezone:America/New_York"],
         tips: [
           "**Send test** on the **Birthdays** page (or `/test birthday`) posts the birthday message for you, without giving the role.",
-          "The day starts at midnight in the server's time zone. Everyone with a birthday that day shares one greeting.",
-          "The role comes off the next day. 29 February birthdays are celebrated on the 28th in other years. Members who leave are forgotten.",
+          "A member's day starts at midnight in their own time zone, the one they saved with `/time set`. Members who haven't saved one follow the server's time zone (`timezone`, or **Time zone** on the page).",
+          "Members whose day starts at the same time share one greeting.",
+          "The role comes off when their day ends. 29 February birthdays are celebrated on the 28th in other years. Members who leave are forgotten.",
         ],
       },
       {
@@ -1491,7 +1492,7 @@ const FEATURE_PARTS = [
           ["/remind list", "Shows your reminders."],
           ["/remind cancel reminder", "Cancels one."],
           ["/timestamp when [timezone]", "Turns a date or time into codes like `<t:1767225600:F>` that everyone sees in their own time zone."],
-          ["/time set timezone", "Saves your time zone, so others can see your local time."],
+          ["/time set timezone", "Saves your time zone, so others can see your local time and your birthday starts at your own midnight."],
           ["/time show [member]", "What time it is for a member, or for you."],
           ["/time clear", "Forgets your time zone."],
           ["/firstmessage [channel]", "Links the first message ever sent in a channel."],

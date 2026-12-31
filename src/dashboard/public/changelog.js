@@ -17,7 +17,7 @@
 
 export const CHANGELOG = [
   {
-    version: "3.101.0",
+    version: "3.102.0",
     date: "2026-12-31",
     changes: [
       {
@@ -31,6 +31,18 @@ export const CHANGELOG = [
         items: [
           "The setup message is half as long and asks for one thing: open the dashboard and answer five quick questions.",
           "/checkup now says first when Rabble is missing the permissions it asks for.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "3.101.0",
+    date: "2026-12-31",
+    changes: [
+      {
+        title: "Changed",
+        items: [
+          "**Birthdays in your own time**: the birthday greeting and role now arrive when your day starts in your own time zone, and the role comes off when your day ends. Save your time zone with `/time set`. Without one, the server's time zone is used, as before.",
         ],
       },
     ],

@@ -219,7 +219,7 @@ Messages the bot posts can use variables: words in curly brackets that it fills 
 
 | Variable | What it is | Works in |
 |---|---|---|
-| `{user}` | A mention of the member (never pings) | welcome, leave and welcome DM, level-up, birthday (everyone that day), auto-responders, tickets |
+| `{user}` | A mention of the member (never pings) | welcome, leave and welcome DM, level-up, birthday (everyone whose day just started), auto-responders, tickets |
 | `{username}` | The member's display name as text | welcome, leave and welcome DM, level-up, auto-responders, tickets, voice channel names |
 | `{server}` | The server's name | welcome, leave and welcome DM, level-up, birthday, auto-responders, tickets |
 | `{members}` | The member count | welcome, leave and welcome DM, stats counters |
@@ -303,11 +303,12 @@ Needs **Manage Server**. Up to 5 per server (100 with Pro). The bot needs View C
 
 ### Birthdays
 
-Members save their birthday; on the day, the bot posts a greeting and gives a birthday role. Discord has no birthday feature.
+Members save their birthday; when their day starts in their own time zone, the bot posts a greeting and gives a birthday role. Discord has no birthday feature.
 
 - `/birthday set month:<1-12> day:<1-31>` saves yours. Only the month and day are kept, never the year. `/birthday remove` forgets it, `/birthday show [user]` shows a saved one, and `/birthday upcoming` lists the next 10 in the server.
-- `/birthday setup [channel] [role] [timezone] [message]` turns it on (a channel, a role, or both); options left out keep what was saved. The day starts at midnight in `timezone` (default UTC, suggested as you type). In `message`, `{user}` is the member (several on the same day are greeted together) and `{server}` the server's name; `\n` starts a new line. `/birthday off` turns it off; saved birthdays are kept.
-- The birthday role is taken back the next day. It can't have moderator permissions and must be below the bot's highest role.
+- `/birthday setup [channel] [role] [timezone] [message]` turns it on (a channel, a role, or both); options left out keep what was saved. In `message`, `{user}` is the member (several whose day starts at the same time are greeted together) and `{server}` the server's name; `\n` starts a new line. `/birthday off` turns it off; saved birthdays are kept.
+- A member's day starts at midnight in their own time zone, the one saved with `/time set`, so the greeting and the role arrive at their midnight. Members who haven't saved one follow the server's `timezone` (default UTC, suggested as you type). `/birthday set` answers with the time zone their day follows.
+- The birthday role is taken back when their day ends. It can't have moderator permissions and must be below the bot's highest role.
 - 29 February birthdays are celebrated on the 28th in other years. Members who leave the server are forgotten (needs the Server Members intent).
 
 Saving and viewing birthdays is open to everyone; `setup`, `off` and removing someone else's need **Manage Server**. The same settings are on the dashboard's **Birthdays** page.
