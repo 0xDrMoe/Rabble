@@ -12,6 +12,7 @@
 //   GET  /api/guilds/:id                  a server's settings, channels, roles and case counts
 //   GET  /api/guilds/:id/stats            numbers for the overview page (?tz=)
 //   GET  /api/guilds/:id/updates-suggestion   the channel to suggest for Rabble updates, asked of Discord again
+//   POST /api/guilds/:id/setup/updates-channel  make a private channel for Rabble updates (the Overview's card)
 //   PUT  /api/guilds/:id/settings         change some settings
 //   GET  /api/guilds/:id/cases            search cases (?user=&moderator=&action=&from=&to=&q=&before=)
 //   GET  /api/guilds/:id/cases/export     the same search as a CSV file
@@ -138,7 +139,8 @@ import { AccountPrefStore } from "../members/accountPrefs.js";
 import { createMessageOptOut } from "../members/messageOptOut.js";
 import { NewsStore } from "../news/newsStore.js";
 import { updatesUndecided, withUpdatesChoice } from "../news/updatesChoice.js";
-import { moderatorNoticeChannelIds, suggestUpdatesChannel } from "../news/updatesSuggestion.js";
+import { automaticReported, updatesMissing } from "../news/updatesServers.js";
+import { moderatorNoticeChannelIds, suggestUpdatesChannel, teamRoleIds } from "../news/updatesSuggestion.js";
 import { buildPanelComponents, buildPanelMessage, panelLook, TICKET_COLOR } from "../tickets/tickets.js";
 import { checkLook, DEFAULT_CHANNEL_NAME_FORMAT, DEFAULT_NAME_FORMAT, describeLook, InvalidPanel as InvalidTicketPanel, normalizeLook } from "../tickets/panel.js";
 import { checkTicketSupport, normalizeTicketSupport } from "../tickets/support.js";
@@ -239,7 +241,7 @@ import { checkSettingChanges, describeChange, InvalidSetting, SETTING_RULES } fr
 import { LogRoute, routedChannelId } from "../logs/logRoutes.js";
 import { brandingOf, InvalidBranding, planBrandingChange } from "../branding/branding.js";
 import { defaultEmbedColor } from "../community/welcomeEmbeds.js";
-import { apiPermissionReader } from "../permissions/apiPermissions.js";
+import { apiPermissionReader, membersCanSee } from "../permissions/apiPermissions.js";
 import { topRoleOf } from "../permissions/roleRank.js";
 import { botCommandCatalog } from "../permissions/catalog.js";
 import { isModeratorRole } from "../permissions/moderatorPermissions.js";
@@ -277,8 +279,10 @@ const escapeHtml = (text) => text.replace(/[&<>"']/g, (char) => `&#${char.charCo
 // Addresses the page draws itself (public/app.js routes them). Each one is
 // named in public/pageMeta.js, for its title and link preview.
 export const PAGE_PATHS = ["/servers", "/account", "/pro", "/guide", "/status", "/news", "/changelog", "/partners", "/features", ...FEATURE_PAGES.map(featurePath), "/dev", "/dev/servers", "/dev/log", "/dev/incidents", "/dev/news", "/dev/ai", "/appeal/:guildId", "/g/:guildId", "/g/:guildId/:page"];
-// The private channel Quick setup makes for logs.
+// The private channels the dashboard makes for a server that has none to
+// pick: Quick setup's for logs, and the Overview's for Rabble updates.
 const SETUP_LOG_CHANNEL = "rabble-logs";
+const SETUP_UPDATES_CHANNEL = "rabble-updates";
 const VERSIONED_ASSET = /^\/[\w./-]+\.(?:js|css|json)\?v=[0-9a-f]{12}$/;
 const LONG_LIVED_ASSET = /^\/(?:fonts\/[\w.-]+|og-image\.jpg|favicon\.svg)$/;
 
@@ -1523,6 +1527,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     return withDiscordLogin(session, reply, async () => {
       const guilds = await knownGuilds(session, { refresh: request.query?.refresh === "1" });
       const botGuilds = await discord.botGuildIds();
+      const automatic = automaticReported(botHealth);
       const listed = await Promise.all(
         guilds.map(async (guild) => {
           const botPresent = botGuilds.has(guild.id);
@@ -1531,7 +1536,17 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
           if (!access) {
             return undefined;
           }
-          return { id: guild.id, name: guild.name, icon: guild.icon, botPresent, access, plan: botPresent ? planBadgeOf(guild.id) : null };
+          return {
+            id: guild.id,
+            name: guild.name,
+            icon: guild.icon,
+            botPresent,
+            access,
+            plan: botPresent ? planBadgeOf(guild.id) : null,
+            // Gets no Rabble updates and hasn't said no: the news on the site
+            // asks the people who manage it (news/updatesServers.js).
+            updatesMissing: botPresent && access === Access.MANAGE && updatesMissing(guildSettings, guild.id, automatic),
+          };
         }),
       );
       return {
@@ -1716,32 +1731,55 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     return { suggestion: await updatesSuggestion(guildId, guild, channels, { fresh: true }), channels: channelList(channels) };
   });
 
-  // Quick setup: makes a private channel for the logs when the server has
-  // none to pick. The page then saves it as the logs channel like any other.
-  app.post("/api/guilds/:id/setup/log-channel", { config: { rateLimit: { max: 5, timeWindow: "1 minute" } } }, async (request, reply) => {
-    const access = await requireGuild(request, reply, { manage: true });
-    if (!access) {
-      return reply;
-    }
-    const { guildId, session } = access;
-    if (typeof discord.createPrivateChannel !== "function") {
-      return reply.code(503).send({ error: "unavailable", ...apiMessage("setupNoChannel") });
-    }
-    // One is enough: a second press gets the channel the first one made.
-    const existing = (await discord.channels(guildId)).find((channel) => channel.type === ChannelType.GuildText && channel.name === SETUP_LOG_CHANNEL);
-    if (existing) {
-      return { channel: { id: existing.id, name: existing.name }, created: false };
-    }
-    let channel;
-    try {
-      channel = await discord.createPrivateChannel(guildId, SETUP_LOG_CHANNEL, `Quick setup by ${session.username}`);
-    } catch (error) {
-      logger.warn("Couldn't make a logs channel for Quick setup", { guildId, error });
-      return reply.code(403).send({ error: "no-permission", ...apiMessage("setupNoChannel") });
-    }
-    await logAction(guildId, session, `**Logs channel created** <#${channel.id}>`, [`Created #${channel.name} for logs`]);
-    return { channel: { id: channel.id, name: channel.name }, created: true };
-  });
+  // Makes a private channel for a server that has none to pick. The page then
+  // saves it like any other channel. `name`: the channel's; `what`: what it's
+  // for and `title`: what happened, for the log; `reason(username)`: for
+  // Discord's audit log; `reuse(guildId, channel)`: whether a channel that
+  // already has the name will do.
+  const setupChannel = ({ name, what, title, reason, reuse = () => true }) =>
+    async function makeSetupChannel(request, reply) {
+      const access = await requireGuild(request, reply, { manage: true });
+      if (!access) {
+        return reply;
+      }
+      const { guildId, session } = access;
+      if (typeof discord.createPrivateChannel !== "function") {
+        return reply.code(503).send({ error: "unavailable", ...apiMessage("setupNoChannel") });
+      }
+      // One is enough: a second press gets the channel the first one made.
+      for (const existing of (await discord.channels(guildId)).filter((channel) => channel.type === ChannelType.GuildText && channel.name === name)) {
+        if (await reuse(guildId, existing)) {
+          return { channel: { id: existing.id, name: existing.name }, created: false };
+        }
+      }
+      let channel;
+      try {
+        channel = await discord.createPrivateChannel(guildId, name, reason(session.username));
+      } catch (error) {
+        logger.warn("Couldn't make a private channel", { guildId, name, error });
+        return reply.code(403).send({ error: "no-permission", ...apiMessage("setupNoChannel") });
+      }
+      await logAction(guildId, session, `**${title}** <#${channel.id}>`, [`Created #${channel.name} for ${what}`]);
+      return { channel: { id: channel.id, name: channel.name }, created: true };
+    };
+  const SETUP_LIMIT = { config: { rateLimit: { max: 5, timeWindow: "1 minute" } } };
+
+  // Quick setup: for the logs.
+  app.post("/api/guilds/:id/setup/log-channel", SETUP_LIMIT, setupChannel({ name: SETUP_LOG_CHANNEL, what: "logs", title: "Logs channel created", reason: (username) => `Quick setup by ${username}` }));
+
+  // The Overview's card about Rabble updates: for those. A channel of that name
+  // that members can see is left alone, since updates are for the team.
+  app.post(
+    "/api/guilds/:id/setup/updates-channel",
+    SETUP_LIMIT,
+    setupChannel({
+      name: SETUP_UPDATES_CHANNEL,
+      what: "Rabble updates",
+      title: "Updates channel created",
+      reason: (username) => `Rabble updates, set up by ${username}`,
+      reuse: async (guildId, channel) => !membersCanSee(channel, { guildId, roles: (await discord.guild(guildId)).roles ?? [], staffRoleIds: teamRoleIds(guildSettings, guildId) }),
+    }),
+  );
 
   // The server's one free Pro trial (plans/plans.js), started by its owner.
   app.post("/api/guilds/:id/plan/trial", { config: { rateLimit: { max: 5, timeWindow: "1 minute" } } }, async (request, reply) => {

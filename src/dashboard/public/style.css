@@ -16652,6 +16652,74 @@ dialog.quick-setup {
   gap: 8px;
 }
 
+/* The question about Rabble updates while a server gets none (updatesOffer in
+   dashboard.js, and above the posts on /news): the one card on the page that
+   waits for an answer, so it's lit in its tone. */
+.updates-ask {
+  border-color: color-mix(in srgb, var(--tone) 45%, var(--border));
+  background: linear-gradient(120deg, color-mix(in srgb, var(--tone) 13%, var(--surface)), var(--surface) 70%);
+  box-shadow: var(--shadow), 0 14px 34px -22px var(--tone);
+}
+
+.updates-ask .news-card-text strong {
+  font-size: 1.15rem;
+}
+
+/* The picker keeps to its side, however long a channel's name is, so the words get the room. */
+.updates-offer .news-card-actions {
+  flex: 0 1 22em;
+}
+
+.updates-offer .news-card-actions select {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+@media (max-width: 600px) {
+  .updates-offer .news-card-actions {
+    flex-basis: 100%;
+  }
+}
+
+.updates-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+/* The newest post, as a taste of what would be posted. */
+.updates-latest {
+  justify-self: start;
+  font-size: 0.92rem;
+  overflow-wrap: anywhere;
+}
+
+.updates-latest[hidden] {
+  display: none;
+}
+
+/* The reader's servers that don't get the news in Discord yet (updatesAsk in app.js). */
+.news-servers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* A long server name is cut short inside its button. */
+.news-servers .button {
+  min-width: 0;
+  max-width: min(100%, 16em);
+}
+
+.news-servers .button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Under a picker for the updates channel: the suggested one, or how to let Rabble into it. */
 .updates-note {
   display: grid;

@@ -493,7 +493,8 @@ export function createDiscordApi({ config, fetch = globalThis.fetch, rest, logge
     },
 
     // Makes a text channel only the bot (and the server's administrators) can
-    // see, for logs (Quick setup). Needs Manage Channels. `reason` goes in the audit log.
+    // see: for logs (Quick setup) and for Rabble updates (the Overview's card).
+    // Needs Manage Channels. `reason` goes in the audit log.
     async createPrivateChannel(guildId, name, reason) {
       const VIEW = 1n << 10n;
       const POST = VIEW | (1n << 11n) | (1n << 14n) | (1n << 15n) | (1n << 16n);

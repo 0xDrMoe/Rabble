@@ -37,7 +37,7 @@ import {
   incidentWhen, initials, isMac,
   landingUptimeStrip, LANGUAGES, loadGuide, loadNews, main, markNewsSeen, matchesWords, MAX_ROLE_MULTIPLIERS, MAX_WARN_THRESHOLDS, navigate, navLinks, pageHero, PAGES,
   permissionCheck, pickOne, planLimit, presetName, prioritySupportPerk, proBadge, proContent, recall, refreshIncidentStrip, remember, renderChrome, roleName, route,
-  searchable, searchWords, segmented, setBusy, show, skeleton, STARBOARD_DEFAULTS, state, t, toast, unreadNews, warnChannelName, warnPermissionName,
+  searchable, searchWords, segmented, setBusy, show, skeleton, STARBOARD_DEFAULTS, state, t, toast, unreadNews, updatesAsk, warnChannelName, warnPermissionName,
 } from "./app.js";
 
 // What the server log records, by group (logs/logEvents.js).
@@ -663,7 +663,7 @@ export async function showServers({ refresh = false } = {}) {
         "section",
         { class: "card news-card tone-pink", "aria-label": t("newsTitle") },
         iconChip("bell", "pink"),
-        h("div", { class: "news-card-text" }, h("span", { class: "eyebrow" }, t("newsTitle")), h("strong", {}, post.title), h("p", { class: "muted" }, post.body.split(/\n\s*\n/)[0].trim())),
+        h("div", { class: "news-card-text" }, h("span", { class: "eyebrow" }, t("newsTitle")), h("strong", {}, post.title), h("p", { class: "muted" }, post.body.split(/\n\s*\n/)[0].trim()), updatesAsk(ready)),
         h(
           "div",
           { class: "news-card-actions" },
@@ -12053,6 +12053,9 @@ const automaticUpdates = (data) => (data.updatesSuggestion?.automatic ? suggeste
 // "Don't post them" in a picker for the updates channel. An empty choice there
 // means the server hasn't chosen.
 const NO_UPDATES = "off";
+// "A new private channel" in the Overview card's picker: Rabble makes it
+// (POST setup/updates-channel), so saying yes never needs a channel to exist.
+const NEW_UPDATES_CHANNEL = "new";
 
 // The Logging page's picker. While the server hasn't chosen, it starts on what
 // happens by itself; `label` words that again after the channel changed.
@@ -12150,6 +12153,11 @@ function refillChannels(select, data) {
 // The Overview's card about Rabble updates (news/channelNews.js), until someone
 // here answers it: where they go by themselves, or else an offer to turn them
 // on. Off is saved for the whole server, so nobody there is asked again.
+//
+// While the server gets none, the card is the one thing on the page that waits
+// for an answer, so it's lit (.updates-ask), shows the newest post as a taste,
+// and starts on a choice that works with one press: a channel that is already
+// for staff, or else a private one Rabble makes.
 function updatesOffer(data) {
   const { guild, settings } = data;
   const channels = postableChannels(data);
@@ -12161,17 +12169,34 @@ function updatesOffer(data) {
   const forStaff = [suggestedUpdates(data), settings.weeklyReportChannelId, settings.logsChannelId, settings.modLogChannelId].find((id) => channels.some((channel) => channel.id === id));
   const channel = picker({ id: "updatesOfferChannel", options: channels, value: forStaff ?? null, emptyLabel: t("embedPickChannel") });
   channel.setAttribute("aria-label", t("updatesChannel"));
+  if (!automatic) {
+    channel.options[0].after(h("option", { value: NEW_UPDATES_CHANNEL }, t("updatesNewChannel")));
+    if (!forStaff) {
+      channel.value = NEW_UPDATES_CHANNEL;
+    }
+  }
   const turnOn = h("button", { type: "button", class: "primary small" });
   const turnOff = h("button", { type: "button", class: "ghost small" }, t(automatic ? "updatesOnStop" : "updatesInviteNo"));
   const sync = () => {
     turnOn.disabled = !channel.value;
-    turnOn.textContent = t(!automatic ? "updatesInviteOn" : channel.value === automatic ? "updatesOnKeep" : "updatesOnMove");
+    turnOn.textContent = t(channel.value === NEW_UPDATES_CHANNEL ? "updatesInviteOnNew" : !automatic ? "updatesInviteOn" : channel.value === automatic ? "updatesOnKeep" : "updatesOnMove");
   };
   channel.addEventListener("change", sync);
   sync();
-  const answer = async (button, body, message) => {
+  // The channel to post in: the picked one, or the private one Rabble makes now.
+  // A second press gets the same one, so a save that failed can be tried again.
+  const picked = async () => {
+    if (channel.value !== NEW_UPDATES_CHANNEL) {
+      return { id: channel.value, name: warnChannelName(data, channel.value) };
+    }
+    const made = (await api(`/api/guilds/${guild.id}/setup/updates-channel`, { method: "POST", body: {} })).channel;
+    return { id: made.id, name: `#${made.name}` };
+  };
+  // `change()` gives what to save and what to say once it is.
+  const answer = async (button, change) => {
     setBusy(button, true);
     try {
+      const { body, message } = await change();
       await api(`/api/guilds/${guild.id}/settings`, { method: "PUT", body });
       toast(message);
       // Read again: the checkup says so when the bot can't post in that channel.
@@ -12182,8 +12207,13 @@ function updatesOffer(data) {
       setBusy(button, false);
     }
   };
-  turnOn.addEventListener("click", () => answer(turnOn, { updatesChannelId: channel.value }, t("updatesInviteDone", { channel: warnChannelName(data, channel.value) })));
-  turnOff.addEventListener("click", () => answer(turnOff, { rabbleUpdates: false }, t("updatesInviteDismissed")));
+  turnOn.addEventListener("click", () =>
+    answer(turnOn, async () => {
+      const { id, name } = await picked();
+      return { body: { updatesChannelId: id }, message: t("updatesInviteDone", { channel: name }) };
+    }),
+  );
+  turnOff.addEventListener("click", () => answer(turnOff, () => ({ body: { rabbleUpdates: false }, message: t("updatesInviteDismissed") })));
   // Once Rabble is let in, updates have started, so the card says that instead.
   const onChecked = () => {
     if (automaticUpdates(data)) {
@@ -12192,16 +12222,31 @@ function updatesOffer(data) {
       started.querySelector("select").focus();
     }
   };
+  // What they'd get: the newest post on the site, once it's read.
+  const latest = h("a", { class: "updates-latest", href: "/news", hidden: true });
+  loadNews().then(([post]) => {
+    if (post) {
+      latest.textContent = t("updatesLatest", { title: post.title });
+      latest.hidden = false;
+    }
+  });
   const title = automatic ? t("updatesOnTitle", { channel: warnChannelName(data, automatic) }) : t("updatesInviteTitle");
   const text = h(
     "div",
     { class: "news-card-text" },
-    h("span", { class: "eyebrow" }, t("updatesTitle")),
+    h("span", { class: "updates-head" }, h("span", { class: "eyebrow" }, t("updatesTitle")), automatic ? null : h("span", { class: "badge badge-pink" }, t("updatesNotOn"))),
     h("strong", {}, title),
     h("p", { class: "muted" }, t(automatic ? "updatesOnText" : "updatesInviteText")),
+    latest,
     automatic ? null : updatesSuggestionNote(data, channel, { onChecked }),
   );
-  const card = h("section", { class: "card news-card updates-offer tone-pink", "aria-label": t("updatesTitle") }, iconChip("bell", "pink"), text, h("div", { class: "news-card-actions" }, channel, turnOn, turnOff));
+  const card = h(
+    "section",
+    { class: `card news-card updates-offer tone-pink${automatic ? "" : " updates-ask"}`, "aria-label": t("updatesTitle") },
+    iconChip("bell", "pink"),
+    text,
+    h("div", { class: "news-card-actions" }, channel, turnOn, turnOff),
+  );
   return card;
 }
 
@@ -12330,10 +12375,16 @@ function openQuickSetup(data, onSaved) {
     option(NO_UPDATES, t("updatesOff"), updatesStart === NO_UPDATES),
     withLogs,
   ]);
+  // A server that gets none and has yet to answer starts on the logs channel,
+  // the staff channel it has or is about to get, until someone picks here.
+  let logsFirst = updatesStart === "" && updatesUndecided(data);
+  updates.addEventListener("change", () => (logsFirst = false));
   const syncUpdates = () => {
     withLogs.disabled = !logs.value && !settings.logsChannelId;
     if (withLogs.disabled && updates.value === LOGS_CHANNEL) {
       updates.value = updatesStart;
+    } else if (logsFirst && !withLogs.disabled) {
+      updates.value = LOGS_CHANNEL;
     }
   };
   logs.addEventListener("change", syncUpdates);

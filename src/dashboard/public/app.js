@@ -1946,6 +1946,26 @@ async function loadNews() {
 const unreadNews = (posts) => (posts[0] && posts[0].id > (Number(recall(NEWS_SEEN_KEY)) || 0) ? posts[0] : null);
 const markNewsSeen = (posts) => posts[0] && remember(NEWS_SEEN_KEY, posts[0].id);
 
+// How many of the reader's servers updatesAsk() names. The rest are counted.
+const ASK_SERVERS_SHOWN = 3;
+
+// Next to news on the site: the reader's servers that get none of it in Discord
+// and have yet to say whether they want it (`updatesMissing` in /api/me), each
+// a link to its Overview, where the card asks. Null without any.
+function updatesAsk(guilds = state.me?.guilds ?? []) {
+  const asking = guilds.filter((guild) => guild.updatesMissing);
+  if (asking.length === 0) {
+    return null;
+  }
+  return h(
+    "div",
+    { class: "news-servers" },
+    h("span", {}, t("newsServersAsk")),
+    asking.slice(0, ASK_SERVERS_SHOWN).map((guild) => h("a", { class: "button ghost small", href: `/g/${guild.id}/overview` }, h("span", {}, guild.name))),
+    asking.length > ASK_SERVERS_SHOWN ? h("span", { class: "muted" }, t("newsServersMore", { count: formatNumber(asking.length - ASK_SERVERS_SHOWN) })) : null,
+  );
+}
+
 // The text of a post, a paragraph for each blank-line-separated block. Always set as text.
 const newsParagraphs = (body) =>
   body
@@ -1964,7 +1984,8 @@ function newsPost(post, { newest = false } = {}) {
   );
 }
 
-// /news: every post on the site.
+// /news: every post on the site. Someone whose servers don't get it in Discord
+// is asked first, above the posts; everyone else reads how at the end.
 async function showNews() {
   await loadMeQuietly();
   const body = h("div", { class: "news-list", "aria-busy": "true" }, h("span", { class: "sk sk-stat" }));
@@ -1972,11 +1993,13 @@ async function showNews() {
   show(page);
   const posts = await loadNews();
   markNewsSeen(posts);
+  const ask = updatesAsk();
   body.removeAttribute("aria-busy");
   body.replaceChildren(
+    ...(ask ? [h("section", { class: "card news-card updates-ask tone-pink", "aria-label": t("updatesTitle") }, iconChip("bell", "pink"), h("div", { class: "news-card-text" }, h("span", { class: "eyebrow" }, t("updatesTitle")), ask))] : []),
     ...(posts.length === 0 ? [h("p", { class: "muted empty" }, t("newsEmpty"))] : posts.map((post, index) => newsPost(post, { newest: index === 0 }))),
     h("p", { class: "muted news-dm-hint" }, icon("bell", "icon small"), t(state.me ? "newsDmHint" : "newsDmHintLogin")),
-    h("p", { class: "muted news-dm-hint" }, icon("hash", "icon small"), t("newsChannelHint")),
+    ...(ask ? [] : [h("p", { class: "muted news-dm-hint" }, icon("hash", "icon small"), t("newsChannelHint"))]),
   );
 }
 
@@ -4835,5 +4858,5 @@ export {
   incidentWhen, initials, isMac,
   landingUptimeStrip, LANGUAGES, loadGuide, loadNews, main, markNewsSeen, matchesWords, MAX_ROLE_MULTIPLIERS, MAX_WARN_THRESHOLDS, navigate, navLinks, pageHero, PAGES,
   permissionCheck, pickOne, planLimit, presetName, prioritySupportPerk, proBadge, proContent, recall, refreshIncidentStrip, remember, renderChrome, roleName, route,
-  searchable, searchWords, segmented, setBusy, show, skeleton, STARBOARD_DEFAULTS, state, t, toast, unreadNews, warnChannelName, warnPermissionName,
+  searchable, searchWords, segmented, setBusy, show, skeleton, STARBOARD_DEFAULTS, state, t, toast, unreadNews, updatesAsk, warnChannelName, warnPermissionName,
 };
