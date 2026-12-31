@@ -212,7 +212,7 @@ const FEATURE_PARTS = [
         table: {
           head: ["Group", "Pages"],
           rows: [
-            ["**General**", "**Overview** (counts, the Server checkup, quick on/off switches, a 30-day chart, the busiest mods, top commands and the Setup card), **Guide** (this page) and **Activity** (every dashboard change, with who made it, and Undo)."],
+            ["**General**", "**Overview** (counts, the Server checkup, features suggested for this server, quick on/off switches, a 30-day chart, the busiest mods, top commands and the Setup card), **Guide** (this page) and **Activity** (every dashboard change, with who made it, and Undo)."],
             ["**Moderation**", "**Cases** (search, filter, edit reasons, export CSV), **Members** (anyone's full history), **Tickets** (with transcripts) and **Ban appeals**."],
             ["**Protection**", "**Automod** (with media-only channels), **Anti-nuke** and **Raid protection**."],
             ["**Community**", "**Welcome & leave**, **Roles & panels** (autoroles, roles on rejoin and role panels), **Starboard**, **Birthdays**, **Leveling**, **Country** and **Server stats**."],
@@ -232,6 +232,7 @@ const FEATURE_PARTS = [
           "Logins last 7 days. Log out on shared computers.",
           "The Overview's **Server checkup** lists what stops features working: permissions Rabble's role is missing, what each switched-on feature can't do for lack of a permission (server-wide or in its channel), roles it's set to give that sit above its own role, and channels in the settings that were deleted. Each one links to the page that fixes it, and **Fix** next to missing permissions adds Rabble again with all of them in one press.",
           "Every page also warns at the top when something switched on there is missing a permission, and saving a change that needs one Rabble doesn't have says so straight away. **Check again** reloads the warning after you fix it in Discord.",
+          "The Overview's **Suggested for this server** card shows up to three features that aren't in use here yet and fit how the server is set up, each with the reason it is suggested: applications where there are mod or staff roles, the economy where leveling is on, ban appeals where bans are logged, and so on. **Not for us** hides one and **Hide all** hides them all, for everyone who manages the server; **Show hidden suggestions** on the Features card brings them back. Only people who manage the server see the card, and Rabble never posts or DMs a suggestion in Discord.",
           "Automod, Leveling and Anti-nuke (owner only) have a switch right on their Overview tile.",
           "Click any of the Overview's **Latest cases** to open that case: who, why, when, the DM result, and Edit reason or Delete. The case number on the **Cases** page and in a member's history opens the same window, and **Copy link** gives a link straight to it.",
           "**Undo** on the Activity page puts back what a settings change replaced. A setting someone changed again since is left as it is. Filter the list by person or search it.",
