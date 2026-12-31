@@ -17,6 +17,11 @@
 
 export const CHANGELOG = [
   {
+    version: "3.105.2",
+    date: "2026-12-31",
+    changes: [{ title: "Fixed", items: ["Fixed an issue with the wording of a few `/calendar` and `/event` options in Spanish, Italian and Portuguese."] }],
+  },
+  {
     version: "3.105.1",
     date: "2026-12-31",
     changes: [{ title: "Changed", items: ["The Privacy Policy now says that Rabble keeps which link each new server was added through."] }],
