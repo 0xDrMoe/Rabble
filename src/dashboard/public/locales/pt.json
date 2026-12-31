@@ -4,7 +4,7 @@
   "topLogin": "Entrar",
   "topHome": "Página inicial",
   "loginTitle": "Painel do Rabble",
-  "loginIntro": "Entre com o Discord para gerenciar o bot nos servidores em que você tem Gerenciar servidor.",
+  "serverLoginIntro": "Entre com o Discord para abrir o painel deste servidor. Você volta direto para esta página.",
   "loginButton": "Entrar com o Discord",
   "loginFailed": "Não foi possível entrar. Tente de novo.",
   "serversRefresh": "Atualizar lista",

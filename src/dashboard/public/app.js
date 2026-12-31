@@ -49,6 +49,7 @@ import { limitFor, Plan, PLAN_LIMITS, PLAN_PRICES, PRO_PRICES, SERVERS_PER_PLAN 
 import { cleanUpgradeSource, proLink, UpgradeSource } from "./upgradeSources.js";
 import { COMPARE_ROWS, COMPARED_BOTS, COMPARED_SPECIALISTS, COMPARED_ON, CompareState } from "./compare.js";
 import { h, icon, iconChip } from "./ui.js";
+import { loginHref, returnPath } from "./loginReturn.js";
 
 // The signed-in pages (your servers, a server's dashboard, Pro, the developer
 // section) live in dashboard.js, fetched the first time one of them is opened,
@@ -1103,24 +1104,30 @@ async function logout() {
   navigate("/");
 }
 
-// Logged out: the landing page, or a plain login card for someone appealing a ban.
+// Logged out: the landing page. Someone appealing a ban, or who opened a link
+// to a server's dashboard (Rabble posts those in Discord), gets a plain login
+// card instead, and comes back to the page they asked for.
 function showLogin() {
   const failedLogin = new URLSearchParams(location.search).get("login") === "failed";
   const appealing = APPEAL_PATH.test(location.pathname);
-  if (!appealing) {
+  const serverPage = returnPath(location.pathname, location.search) !== null;
+  if (!appealing && !serverPage) {
     showLanding(failedLogin);
     return;
   }
-  rememberReturn(location.pathname);
+  if (appealing) {
+    rememberReturn(location.pathname);
+  }
   show(
     h(
       "section",
       { class: "login card" },
       h("div", { class: "login-art" }, h("img", { src: "/favicon.svg", alt: "", width: 72, height: 72 })),
       h("h1", {}, t("loginTitle")),
-      h("p", { class: "muted" }, t(appealing ? "appealLoginIntro" : "loginIntro")),
+      h("p", { class: "muted" }, t(appealing ? "appealLoginIntro" : "serverLoginIntro")),
       failedLogin ? h("p", { class: "error-text" }, t("loginFailed")) : null,
-      h("a", { class: "button primary big", href: "/auth/login" }, t("loginButton")),
+      // A server's page rides along with the login (loginReturn.js); an appeal is remembered above.
+      h("a", { class: "button primary big", href: loginHref(location.pathname, location.search) }, t("loginButton")),
     ),
   );
 }

@@ -4,7 +4,7 @@
   "topLogin": "Log in",
   "topHome": "Home page",
   "loginTitle": "Rabble Dashboard",
-  "loginIntro": "Log in with Discord to manage the bot in servers where you have Manage Server.",
+  "serverLoginIntro": "Log in with Discord to open this server's dashboard. You'll come straight back to this page.",
   "loginButton": "Log in with Discord",
   "loginFailed": "Logging in didn't work. Please try again.",
   "serversRefresh": "Refresh list",

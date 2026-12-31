@@ -143,7 +143,7 @@ describe("setup message buttons", () => {
     const channel = fakeChannel("1");
     await join.guildJoined(fakeGuild({ systemChannel: channel }));
     const [row] = channel.send.mock.calls[0][0].components.map((component) => component.toJSON());
-    expect(row.components.map((button) => button.url)).toEqual([`https://rabble.example.com/g/${GUILD_ID}`, "https://rabble.example.com/guide"]);
+    expect(row.components.map((button) => button.url)).toEqual([`https://rabble.example.com/g/${GUILD_ID}?added=1`, "https://rabble.example.com/guide"]);
   });
 
   it("are left out without a dashboard", async () => {

@@ -4,7 +4,7 @@
   "topLogin": "Anmelden",
   "topHome": "Startseite",
   "loginTitle": "Rabble Dashboard",
-  "loginIntro": "Melde dich mit Discord an, um den Bot auf Servern zu verwalten, auf denen du Server verwalten darfst.",
+  "serverLoginIntro": "Melde dich mit Discord an, um das Dashboard dieses Servers zu öffnen. Danach landest du wieder genau auf dieser Seite.",
   "loginButton": "Mit Discord anmelden",
   "loginFailed": "Die Anmeldung hat nicht geklappt. Versuch es bitte erneut.",
   "serversRefresh": "Liste aktualisieren",

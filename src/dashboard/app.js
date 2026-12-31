@@ -92,6 +92,7 @@ import { pickLanguage, translate } from "../i18n/i18n.js";
 import { CaseAction } from "../moderation/caseStore.js";
 import { GrowthStore } from "../members/growthStore.js";
 import { FEATURE_PAGES, featurePath } from "./public/features.js";
+import { SERVER_PAGE } from "./public/loginReturn.js";
 import { LeftNameStore } from "../members/leftNameStore.js";
 import { MemberEvent, MemberEventStore } from "../members/memberEventStore.js";
 import { MAX_BLOCK_REASON_LENGTH, MAX_TICKET_BLOCKS, TicketStore } from "../tickets/ticketStore.js";
@@ -383,8 +384,12 @@ const NEXT_COOKIE = "rabble_next";
 // Set while someone is adding the bot through /invite, so backing out of
 // Discord's page isn't reported as a failed login.
 const INVITE_COOKIE = "rabble_invite";
-// Also a server's own page right after the bot was added to it (see /auth/callback).
-export const SAFE_NEXT = /^(?:\/transcripts\/\d{17,20}\/\d{1,9}(\?k=[A-Za-z0-9_-]{22})?|\/pro(\?section=compare|\?back=\d{17,20})?|\/account(\?back=\d{17,20})?|\/g\/\d{17,20}\?added=1)$/;
+// Also a server's own page: right after the bot was added to it (see
+// /auth/callback), or opened from a link Rabble posted in Discord by someone
+// who wasn't logged in (public/loginReturn.js, which the site uses to build
+// the link).
+const OTHER_NEXT = /\/transcripts\/\d{17,20}\/\d{1,9}(\?k=[A-Za-z0-9_-]{22})?|\/pro(\?section=compare|\?back=\d{17,20})?|\/account(\?back=\d{17,20})?/;
+export const SAFE_NEXT = new RegExp(`^(?:${OTHER_NEXT.source}|${SERVER_PAGE.source})$`);
 const ADDED_NEXT = /^\/g\/\d{17,20}\?added=1$/;
 // Adding the bot can take a while (picking a server, reading the permissions,
 // a captcha), so that trip gets longer than a plain login's 10 minutes.
