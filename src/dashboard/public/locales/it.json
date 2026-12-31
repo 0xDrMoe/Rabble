@@ -890,7 +890,7 @@
   "birthdayRole": "Ruolo di compleanno",
   "birthdayRoleHelp": "Dato per la giornata. I ruoli con permessi di moderazione non sono elencati.",
   "birthdayTimezone": "Fuso orario",
-  "birthdayTimezoneHelp": "Per i membri che non hanno salvato il proprio fuso orario con /time set: il loro compleanno inizia a mezzanotte in questo. Cerca per città, regione o scostamento.",
+  "birthdayTimezoneHelp": "Per i membri di cui il bot non conosce il fuso orario (nessuno salvato e nessun ruolo del paese che lo indichi): il loro compleanno inizia a mezzanotte in questo. Cerca per città, regione o scostamento.",
   "tzSearch": "Cerca una città, regione o scostamento, come Rome, Pacific o +5:30",
   "tzMine": "Il mio fuso orario ({zone})",
   "tzUtc": "UTC (senza ora legale)",

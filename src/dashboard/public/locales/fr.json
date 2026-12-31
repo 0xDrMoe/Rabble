@@ -890,7 +890,7 @@
   "birthdayRole": "Rôle d'anniversaire",
   "birthdayRoleHelp": "Donné pour la journée. Les rôles avec des permissions de modération ne sont pas listés.",
   "birthdayTimezone": "Fuseau horaire",
-  "birthdayTimezoneHelp": "Pour les membres qui n'ont pas enregistré leur fuseau horaire avec /time set : leur anniversaire commence à minuit dans celui-ci. Cherchez par ville, région ou décalage.",
+  "birthdayTimezoneHelp": "Pour les membres dont le bot ne connaît pas le fuseau horaire (aucun enregistré, et pas de rôle de pays qui l'indique) : leur anniversaire commence à minuit dans celui-ci. Cherchez par ville, région ou décalage.",
   "tzSearch": "Cherchez une ville, une région ou un décalage, comme Paris, Pacific ou +5:30",
   "tzMine": "Mon fuseau horaire ({zone})",
   "tzUtc": "UTC (sans heure d’été)",

@@ -17,6 +17,19 @@
 
 export const CHANGELOG = [
   {
+    version: "3.105.0",
+    date: "2026-12-31",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "Birthdays now follow a member's country role: when their country has a single time zone, their day starts at their own midnight with nothing to set.",
+          "`/birthday set` and `/birthday show` now offer a menu to pick your time zone with one tap, so nobody has to type one.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.104.0",
     date: "2026-12-31",
     changes: [

@@ -890,7 +890,7 @@
   "birthdayRole": "Birthday role",
   "birthdayRoleHelp": "Given for the day. Roles with moderator permissions aren't listed.",
   "birthdayTimezone": "Time zone",
-  "birthdayTimezoneHelp": "For members who haven't saved their own time zone with /time set: their birthday starts at midnight in this one. Search by city, region or offset.",
+  "birthdayTimezoneHelp": "For members whose own time zone the bot can't tell (none saved, and no country role that gives one): their birthday starts at midnight in this one. Search by city, region or offset.",
   "tzSearch": "Search a city, region or offset, like London, Pacific or +5:30",
   "tzMine": "My time zone ({zone})",
   "tzUtc": "UTC (no daylight saving)",

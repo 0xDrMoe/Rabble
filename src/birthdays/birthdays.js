@@ -3,9 +3,9 @@
 // channel and gives the birthday role until their day ends. Discord has no
 // birthday feature.
 //
-// A member's day is read in their own time zone (/time set), so the role
-// arrives at their midnight and not the server's. Members who haven't saved
-// one follow the server's time zone.
+// A member's day is read in their own time zone, so the role arrives at their
+// midnight and not the server's: the one they saved, else the one their
+// country role gives, else the server's (birthdayZones.js).
 //
 // The greeting is posted once a day. The role doesn't depend on it: whoever
 // is having their birthday right now and wasn't given the role for that day
@@ -25,6 +25,7 @@ import { reportIfMissing } from "../permissions/botAccess.js";
 import { servedGuilds } from "../guilds/guildScope.js";
 import { isValidTimeZone, noTimeZones } from "../members/timeZones.js";
 import { zonedToUtc } from "../utils/timestamps.js";
+import { createBirthdayZones } from "./birthdayZones.js";
 
 // Still exported from here for the features that read it from birthdays.
 export { isValidTimeZone };
@@ -91,9 +92,6 @@ export function dayReader(now = Date.now()) {
     return today;
   };
 }
-
-// The time zone a member's birthday follows: their own, else the server's.
-export const birthdayZone = (timeZones, userId, serverTimezone = DEFAULT_TIMEZONE) => timeZones.get(userId) ?? serverTimezone;
 
 const isLeapYear = (year) => (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 
@@ -168,8 +166,19 @@ export const formatBirthday = (language, { month, day }) =>
 const mentionList = (language, userIds) =>
   new Intl.ListFormat(language, { style: "long", type: "conjunction" }).format(userIds.map((id) => `<@${id}>`));
 
-// Options: client, guildSettings, store (BirthdayStore), timeZones (TimeZoneStore), logger, forcedLanguage, now
-export function createBirthdays({ client, guildSettings, store, timeZones = noTimeZones, logger, forcedLanguage, intervalMs = CHECK_EVERY_MS, now = Date.now }) {
+// Options: client, guildSettings, store (BirthdayStore), timeZones (TimeZoneStore),
+// zones (birthdayZones.js; made from timeZones when left out), logger, forcedLanguage, now
+export function createBirthdays({
+  client,
+  guildSettings,
+  store,
+  timeZones = noTimeZones,
+  logger,
+  forcedLanguage,
+  intervalMs = CHECK_EVERY_MS,
+  now = Date.now,
+  zones = createBirthdayZones({ timeZones, now }),
+}) {
   let timer;
   let running = false;
   // "guildId:userId" -> when the role may be tried again after it failed.
@@ -187,9 +196,13 @@ export function createBirthdays({ client, guildSettings, store, timeZones = noTi
     reportIfMissing(guild, { feature: "birthdays", permissions: [PermissionFlagsBits.ManageRoles], logger });
   }
 
-  // `todayFor(userId)` is today's date where that member is.
-  async function takeBackRoles(guild, config, todayFor) {
+  // `todayFor(userId)` is today's date where that member is. `unread` are the
+  // members whose time zone couldn't be read this time: they wait for the next check.
+  async function takeBackRoles(guild, config, todayFor, unread) {
     for (const birthday of store.withRole(guild.id)) {
+      if (unread.has(birthday.userId)) {
+        continue;
+      }
       // Kept until their own day is over. Comparing the dates (not just
       // "another day") keeps the role when they move to a time zone where
       // their birthday hasn't started yet.
@@ -212,10 +225,11 @@ export function createBirthdays({ client, guildSettings, store, timeZones = noTi
   // `dates` are the [month, day] pairs celebrated somewhere right now. A
   // birthday is on once that date has started where its member is. Two things
   // can then be owed, each once for that day: the greeting and the role.
-  async function celebrate(guild, config, todayFor, dates, moment) {
+  async function celebrate(guild, config, todayFor, dates, moment, unread) {
     const roleReady = Boolean(config.roleId) && canGive(guild, config.roleId);
     const having = dates
       .flatMap(([month, day]) => store.on(guild.id, month, day))
+      .filter((birthday) => !unread.has(birthday.userId))
       .map((birthday) => ({ birthday, today: todayFor(birthday.userId) }))
       .filter(({ birthday, today }) => isBirthdayOn(birthday, today));
     const celebrated = [];
@@ -232,7 +246,8 @@ export function createBirthdays({ client, guildSettings, store, timeZones = noTi
         // Marked first, so a crash can't announce it twice.
         store.markCelebrated(guild.id, birthday.userId, today.key);
       }
-      const member = await fetchMember(guild, birthday.userId);
+      // Not asked for again when Discord just said they left the server.
+      const member = zones.hasLeft(guild, birthday.userId) ? null : await fetchMember(guild, birthday.userId);
       if (!member) {
         retryAt.set(retryKey, moment + RETRY_AFTER_MS);
         continue;
@@ -293,9 +308,17 @@ export function createBirthdays({ client, guildSettings, store, timeZones = noTi
         if (!config) {
           continue;
         }
-        const todayFor = (userId) => today(birthdayZone(timeZones, userId, config.timezone));
-        await takeBackRoles(guild, config, todayFor).catch((error) => logger.error("Taking back birthday roles crashed", { guildId: guild.id, error }));
-        await celebrate(guild, config, todayFor, dates, moment).catch((error) => logger.error("Celebrating birthdays crashed", { guildId: guild.id, error }));
+        // A country role can say when a member's day starts, so the roles of
+        // everyone this check can touch must be known first: whoever holds the
+        // birthday role, and whoever's date is today somewhere.
+        const touched = [...store.withRole(guild.id), ...dates.flatMap(([month, day]) => store.on(guild.id, month, day))].map((birthday) => birthday.userId);
+        const unread = await zones.load(guild, touched).catch((error) => {
+          logger.warn("Couldn't read members' roles for their birthday time zone", { guildId: guild.id, error });
+          return new Set(touched);
+        });
+        const todayFor = (userId) => today(zones.read(guild, userId, config.timezone).zone);
+        await takeBackRoles(guild, config, todayFor, unread).catch((error) => logger.error("Taking back birthday roles crashed", { guildId: guild.id, error }));
+        await celebrate(guild, config, todayFor, dates, moment, unread).catch((error) => logger.error("Celebrating birthdays crashed", { guildId: guild.id, error }));
       }
     } finally {
       running = false;

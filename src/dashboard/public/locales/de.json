@@ -890,7 +890,7 @@
   "birthdayRole": "Geburtstagsrolle",
   "birthdayRoleHelp": "Wird für den Tag vergeben. Rollen mit Moderationsrechten werden nicht angezeigt.",
   "birthdayTimezone": "Zeitzone",
-  "birthdayTimezoneHelp": "Für Mitglieder, die keine eigene Zeitzone mit /time set gespeichert haben: Ihr Geburtstag beginnt um Mitternacht in dieser. Suche nach Stadt, Region oder Versatz.",
+  "birthdayTimezoneHelp": "Für Mitglieder, deren eigene Zeitzone der Bot nicht kennt (keine gespeichert und keine Länderrolle, die sie verrät): Ihr Geburtstag beginnt um Mitternacht in dieser. Suche nach Stadt, Region oder Versatz.",
   "tzSearch": "Stadt, Region oder Versatz suchen, z. B. Berlin, Pacific oder +5:30",
   "tzMine": "Meine Zeitzone ({zone})",
   "tzUtc": "UTC (ohne Sommerzeit)",

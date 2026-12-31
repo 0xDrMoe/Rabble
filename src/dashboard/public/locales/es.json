@@ -890,7 +890,7 @@
   "birthdayRole": "Rol de cumpleaños",
   "birthdayRoleHelp": "Se da durante el día. No aparecen los roles con permisos de moderación.",
   "birthdayTimezone": "Zona horaria",
-  "birthdayTimezoneHelp": "Para los miembros que no han guardado su zona horaria con /time set: su cumpleaños empieza a medianoche en esta. Busca por ciudad, región o desfase.",
+  "birthdayTimezoneHelp": "Para los miembros cuya zona horaria el bot no puede saber (no guardaron ninguna y su rol de país no la indica): su cumpleaños empieza a medianoche en esta. Busca por ciudad, región o desfase.",
   "tzSearch": "Busca una ciudad, región o desfase, como Madrid, Pacific o +5:30",
   "tzMine": "Mi zona horaria ({zone})",
   "tzUtc": "UTC (sin horario de verano)",
