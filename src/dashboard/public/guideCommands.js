@@ -1941,12 +1941,12 @@ export const COMMAND_PARTS = [
         tone: "pink",
         page: "birthdays",
         related: "birthdays",
-        summary: "Members save their birthday, and on the day the bot posts a greeting and gives a birthday role.",
+        summary: "Members save their birthday, and when their day starts in their own time zone the bot posts a greeting and gives a birthday role.",
         who: "Everyone for `set`, `remove` (their own), `show` and `upcoming`. Admins (**Manage Server**) for `setup`, `off` and removing someone else's.",
         usages: [
           {
             usage: "/birthday set month day",
-            what: "Saves your birthday. The year is never asked or kept.",
+            what: "Saves your birthday. The year is never asked or kept. The answer says whose midnight your day starts at: yours if you saved a time zone with `/time set`, else the server's.",
             options: [
               ["month", "The month, 1 to 12."],
               ["day", "The day of the month, 1 to 31. Dates that don't exist, like 31 April, are refused."],
@@ -1972,8 +1972,8 @@ export const COMMAND_PARTS = [
             what: "Turns birthday greetings on, or changes them. Options you leave out stay as they are. **Admins.**",
             options: [
               ["channel", "Where to post the greetings."],
-              ["role", "A role members get for their birthday, taken off the next day. It must be below the bot's."],
-              ["timezone", "The server's time zone, which decides when the day starts, like `Europe/London`. Start typing to pick. UTC by default."],
+              ["role", "A role members get for their birthday, taken off when their day ends. It must be below the bot's."],
+              ["timezone", "The server's time zone, like `Europe/London`. It decides when the day starts for members who haven't saved their own with `/time set`. Start typing to pick. UTC by default."],
               ["message", "The greeting, up to 1000 characters. `{user}` is the member (or members), `{server}` the server. Type `\\n` for a new line."],
             ],
           },
@@ -1985,7 +1985,9 @@ export const COMMAND_PARTS = [
         ],
         example: ["/birthday set month:3 day:15", "/birthday setup channel:#general role:@Birthday timezone:America/New_York"],
         tips: [
-          "Everyone with a birthday that day shares one greeting.",
+          "The greeting and the role arrive at midnight in the member's own time zone (`/time set`), and the role comes off at their next midnight. Without a saved time zone, the server's is used.",
+          "Members whose day starts at the same time share one greeting.",
+          "`/birthday upcoming` marks a birthday as today while it is that member's day.",
           "29 February birthdays are celebrated on the 28th in other years.",
           "Members who leave are forgotten.",
         ],
@@ -3669,7 +3671,7 @@ export const COMMAND_PARTS = [
         icon: "clock",
         tone: "green",
         related: "reminders",
-        summary: "Saves your time zone so other members can see your local time before they ping you, and so times you type are read in it.",
+        summary: "Saves your time zone so other members can see your local time before they ping you, so times you type are read in it, and so your birthday starts at your own midnight.",
         who: "Everyone.",
         usages: [
           {
@@ -3687,6 +3689,7 @@ export const COMMAND_PARTS = [
         example: ["/time set timezone:America/Toronto", "/time show member:@Moe"],
         tips: [
           "`/remind set at:18:30` and `/timestamp` read times in your zone, and `/userinfo` shows your local time.",
+          "Your birthday (`/birthday set`) starts at midnight in your zone: that is when the greeting and the birthday role arrive. Without a saved zone, the server's is used.",
           "Daylight saving is handled for you: save the city's zone, not a fixed offset.",
         ],
       },

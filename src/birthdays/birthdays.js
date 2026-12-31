@@ -1,7 +1,11 @@
 // Birthdays: members save their birthday with /birthday (month and day, no
-// year). When the day starts in the server's time zone, the bot posts a
-// greeting in the birthday channel and gives the birthday role for the day.
-// Discord has no birthday feature.
+// year). When their day starts, the bot posts a greeting in the birthday
+// channel and gives the birthday role until their day ends. Discord has no
+// birthday feature.
+//
+// A member's day is read in their own time zone (/time set), so the role
+// arrives at their midnight and not the server's. Members who haven't saved
+// one follow the server's time zone.
 //
 // Settings (Setting.BIRTHDAYS): { channelId, roleId, message, timezone }. It's
 // on when a channel or a role is set. Members born on 29 February are
@@ -14,24 +18,20 @@ import { Setting } from "../settings/guildSettings.js";
 import { fillVariables } from "../dashboard/public/variables.js";
 import { reportIfMissing } from "../permissions/botAccess.js";
 import { servedGuilds } from "../guilds/guildScope.js";
+import { isValidTimeZone, noTimeZones } from "../members/timeZones.js";
+
+// Still exported from here for the features that read it from birthdays.
+export { isValidTimeZone };
 
 export const MAX_BIRTHDAY_MESSAGE_LENGTH = 1000;
 export const DEFAULT_TIMEZONE = "UTC";
 // How often the bot checks for a new day.
 const CHECK_EVERY_MS = 5 * 60 * 1000;
 const DAYS_IN_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-
-export function isValidTimeZone(timezone) {
-  if (typeof timezone !== "string" || !timezone || timezone.length > 64) {
-    return false;
-  }
-  try {
-    new Intl.DateTimeFormat("en", { timeZone: timezone });
-    return true;
-  } catch {
-    return false;
-  }
-}
+const HOUR_MS = 60 * 60 * 1000;
+// Clocks run from 12 hours behind UTC to 14 hours ahead, so the UTC date at
+// these three moments covers every date that is "today" somewhere.
+const WORLD_CLOCK_OFFSETS_MS = [-12 * HOUR_MS, 0, 14 * HOUR_MS];
 
 // Whether a month and day exist in some year (29 February counts).
 export const isValidDate = (month, day) =>
@@ -64,6 +64,23 @@ export function todayIn(timezone, now = Date.now()) {
   return { year, month, day, key: `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}` };
 }
 
+// Reads today's date in any time zone at one moment, working each zone out
+// only once: `const today = dayReader(now); today("Europe/Berlin")`.
+export function dayReader(now = Date.now()) {
+  const days = new Map();
+  return (timezone) => {
+    let today = days.get(timezone);
+    if (!today) {
+      today = todayIn(timezone, now);
+      days.set(timezone, today);
+    }
+    return today;
+  };
+}
+
+// The time zone a member's birthday follows: their own, else the server's.
+export const birthdayZone = (timeZones, userId, serverTimezone = DEFAULT_TIMEZONE) => timeZones.get(userId) ?? serverTimezone;
+
 const isLeapYear = (year) => (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 
 // The [month, day] pairs celebrated today: 29 February moves to the 28th in other years.
@@ -73,6 +90,21 @@ export function datesCelebrated({ year, month, day }) {
     dates.push([2, 29]);
   }
   return dates;
+}
+
+// Whether `today` (from todayIn) is the day a saved birthday is celebrated.
+export const isBirthdayOn = (birthday, today) => datesCelebrated(today).some(([month, day]) => month === birthday.month && day === birthday.day);
+
+// Every [month, day] that is being celebrated somewhere in the world right
+// now, so the check only reads the birthdays that can be due.
+export function datesCelebratedAnywhere(now = Date.now()) {
+  const dates = new Map();
+  for (const offset of WORLD_CLOCK_OFFSETS_MS) {
+    for (const [month, day] of datesCelebrated(todayIn("UTC", now + offset))) {
+      dates.set(`${month}-${day}`, [month, day]);
+    }
+  }
+  return [...dates.values()];
 }
 
 // Days from today until the next birthday (0 = today), for sorting what's coming up.
@@ -96,16 +128,20 @@ export const formatBirthday = (language, { month, day }) =>
 const mentionList = (language, userIds) =>
   new Intl.ListFormat(language, { style: "long", type: "conjunction" }).format(userIds.map((id) => `<@${id}>`));
 
-// Options: client, guildSettings, store (BirthdayStore), logger, forcedLanguage, now
-export function createBirthdays({ client, guildSettings, store, logger, forcedLanguage, intervalMs = CHECK_EVERY_MS, now = Date.now }) {
+// Options: client, guildSettings, store (BirthdayStore), timeZones (TimeZoneStore), logger, forcedLanguage, now
+export function createBirthdays({ client, guildSettings, store, timeZones = noTimeZones, logger, forcedLanguage, intervalMs = CHECK_EVERY_MS, now = Date.now }) {
   let timer;
   let running = false;
 
   const fetchMember = (guild, userId) => guild.members.fetch(userId).catch(() => null);
 
-  async function takeBackRoles(guild, config, today) {
+  // `todayFor(userId)` is today's date where that member is.
+  async function takeBackRoles(guild, config, todayFor) {
     for (const birthday of store.withRole(guild.id)) {
-      if (birthday.roleGivenOn === today.key) {
+      // Kept until their own day is over. Comparing the dates (not just
+      // "another day") keeps the role when they move to a time zone where
+      // their birthday hasn't started yet.
+      if (todayFor(birthday.userId).key <= birthday.roleGivenOn) {
         continue;
       }
       store.markRole(guild.id, birthday.userId, null);
@@ -121,12 +157,15 @@ export function createBirthdays({ client, guildSettings, store, logger, forcedLa
     }
   }
 
-  async function celebrate(guild, config, today) {
-    const due = datesCelebrated(today)
+  // `dates` are the [month, day] pairs celebrated somewhere right now. A
+  // birthday is due once that date has started where its member is.
+  async function celebrate(guild, config, todayFor, dates) {
+    const due = dates
       .flatMap(([month, day]) => store.on(guild.id, month, day))
-      .filter((birthday) => birthday.celebratedOn !== today.key);
+      .map((birthday) => ({ birthday, today: todayFor(birthday.userId) }))
+      .filter(({ birthday, today }) => isBirthdayOn(birthday, today) && birthday.celebratedOn !== today.key);
     const celebrated = [];
-    for (const birthday of due) {
+    for (const { birthday, today } of due) {
       // Marked first, so a crash can't announce it twice.
       store.markCelebrated(guild.id, birthday.userId, today.key);
       const member = await fetchMember(guild, birthday.userId);
@@ -160,21 +199,24 @@ export function createBirthdays({ client, guildSettings, store, logger, forcedLa
     });
   }
 
-  // Checks every server for a new day. Never runs twice at once.
+  // Checks every server for members whose day started or ended. Never runs twice at once.
   async function sweep() {
     if (running) {
       return;
     }
     running = true;
     try {
+      const moment = now();
+      const today = dayReader(moment);
+      const dates = datesCelebratedAnywhere(moment);
       for (const guild of servedGuilds(client)) {
         const config = birthdaySettings(guildSettings, guild.id);
         if (!config) {
           continue;
         }
-        const today = todayIn(config.timezone, now());
-        await takeBackRoles(guild, config, today).catch((error) => logger.error("Taking back birthday roles crashed", { guildId: guild.id, error }));
-        await celebrate(guild, config, today).catch((error) => logger.error("Celebrating birthdays crashed", { guildId: guild.id, error }));
+        const todayFor = (userId) => today(birthdayZone(timeZones, userId, config.timezone));
+        await takeBackRoles(guild, config, todayFor).catch((error) => logger.error("Taking back birthday roles crashed", { guildId: guild.id, error }));
+        await celebrate(guild, config, todayFor, dates).catch((error) => logger.error("Celebrating birthdays crashed", { guildId: guild.id, error }));
       }
     } finally {
       running = false;

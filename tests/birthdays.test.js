@@ -2,10 +2,14 @@ import { PermissionFlagsBits, PermissionsBitField } from "discord.js";
 import { describe, expect, it, vi } from "vitest";
 import {
   birthdaySettings,
+  birthdayZone,
   createBirthdays,
   datesCelebrated,
+  datesCelebratedAnywhere,
+  dayReader,
   daysUntil,
   formatBirthday,
+  isBirthdayOn,
   isValidDate,
   isValidTimeZone,
   todayIn,
@@ -13,6 +17,7 @@ import {
 import { BirthdayStore } from "../src/birthdays/birthdayStore.js";
 import { buildBirthdayCommandData, createBirthdayCommand } from "../src/commands/birthday.js";
 import { Status } from "../src/logs/actionLog.js";
+import { TimeZoneStore } from "../src/members/timeZones.js";
 import { GuildSettings, Setting } from "../src/settings/guildSettings.js";
 
 const GUILD_ID = "900000000000000001";
@@ -22,6 +27,8 @@ const ALICE = "300000000000000001";
 const BOB = "300000000000000002";
 const logger = { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() };
 const at = (iso) => Date.parse(iso);
+// Members' own time zones (/time set), like TimeZoneStore: { [userId]: zone }.
+const zonesOf = (zones = {}) => ({ get: (userId) => zones[userId] ?? null, set: (userId, zone) => (zones[userId] = zone) });
 
 describe("dates", () => {
   it("checks dates and time zones", () => {
@@ -45,6 +52,41 @@ describe("dates", () => {
       [2, 29],
     ]);
     expect(datesCelebrated({ year: 2028, month: 2, day: 28 })).toEqual([[2, 28]]);
+  });
+
+  it("knows whether a date is someone's birthday", () => {
+    expect(isBirthdayOn({ month: 3, day: 15 }, { year: 2026, month: 3, day: 15 })).toBe(true);
+    expect(isBirthdayOn({ month: 3, day: 15 }, { year: 2026, month: 3, day: 16 })).toBe(false);
+    expect(isBirthdayOn({ month: 2, day: 29 }, { year: 2027, month: 2, day: 28 })).toBe(true);
+    expect(isBirthdayOn({ month: 2, day: 29 }, { year: 2028, month: 2, day: 28 })).toBe(false);
+  });
+
+  it("lists every date that is today somewhere in the world", () => {
+    // 11:00 UTC: still the 14th far west, already the 16th far east.
+    expect(datesCelebratedAnywhere(at("2026-03-15T11:00:00Z"))).toEqual([
+      [3, 14],
+      [3, 15],
+      [3, 16],
+    ]);
+    expect(datesCelebratedAnywhere(at("2026-03-15T13:00:00Z"))).toEqual([
+      [3, 15],
+      [3, 16],
+    ]);
+    // 29 February rides along with the 28th in a year without one.
+    expect(datesCelebratedAnywhere(at("2027-02-28T13:00:00Z"))).toEqual([
+      [2, 28],
+      [2, 29],
+      [3, 1],
+    ]);
+  });
+
+  it("reads today's date where a member is: their own time zone, else the server's", () => {
+    const today = dayReader(at("2026-03-15T03:00:00Z"));
+    const zones = zonesOf({ [ALICE]: "Asia/Tokyo" });
+    expect(today(birthdayZone(zones, ALICE, "America/Toronto")).key).toBe("2026-03-15");
+    expect(today(birthdayZone(zones, BOB, "America/Toronto")).key).toBe("2026-03-14");
+    expect(today("America/Toronto")).toBe(today("America/Toronto"));
+    expect(birthdayZone(zones, BOB)).toBe("UTC");
   });
 
   it("counts the days until the next birthday", () => {
@@ -104,7 +146,7 @@ function fakeGuild(memberIds) {
   return { guild, members, send };
 }
 
-function setup({ settings = { channelId: CHANNEL_ID, roleId: ROLE_ID, message: null, timezone: "UTC" }, memberIds = [ALICE, BOB] } = {}) {
+function setup({ settings = { channelId: CHANNEL_ID, roleId: ROLE_ID, message: null, timezone: "UTC" }, memberIds = [ALICE, BOB], zones = {}, timeZones = zonesOf(zones) } = {}) {
   const guildSettings = new GuildSettings();
   if (settings) {
     guildSettings.set(GUILD_ID, Setting.BIRTHDAYS, settings);
@@ -116,10 +158,17 @@ function setup({ settings = { channelId: CHANNEL_ID, roleId: ROLE_ID, message: n
     client: { guilds: { cache: new Map([[GUILD_ID, guild]]) } },
     guildSettings,
     store,
+    timeZones,
     logger,
     now: () => now,
   });
-  return { guildSettings, store, members, send, birthdays, setNow: (iso) => (now = at(iso)) };
+  const hasRole = (userId) => members.get(userId).roles.cache.has(ROLE_ID);
+  // Moves the clock and runs the check.
+  const sweepAt = async (iso) => {
+    now = at(iso);
+    await birthdays.sweep();
+  };
+  return { guildSettings, store, members, send, birthdays, zones, hasRole, sweepAt, setNow: (iso) => (now = at(iso)) };
 }
 
 describe("the birthday check", () => {
@@ -154,6 +203,90 @@ describe("the birthday check", () => {
     setNow("2026-03-15T04:30:00Z");
     await birthdays.sweep();
     expect(send).toHaveBeenCalledWith(expect.objectContaining({ content: `Happy birthday <@${ALICE}> from Rumbleverse!` }));
+  });
+
+  it("starts a member's birthday at midnight in their own time zone, and ends it at their next midnight", async () => {
+    // The server runs on UTC. Alice saved Tokyo (9 hours ahead), Bob saved nothing.
+    const { store, send, hasRole, sweepAt } = setup({ zones: { [ALICE]: "Asia/Tokyo" } });
+    store.set({ guildId: GUILD_ID, userId: ALICE, month: 3, day: 15 });
+    store.set({ guildId: GUILD_ID, userId: BOB, month: 3, day: 15 });
+
+    await sweepAt("2026-03-14T14:59:00Z");
+    expect(send).not.toHaveBeenCalled();
+    expect(hasRole(ALICE)).toBe(false);
+
+    // Midnight in Tokyo: only Alice.
+    await sweepAt("2026-03-14T15:01:00Z");
+    expect(hasRole(ALICE)).toBe(true);
+    expect(hasRole(BOB)).toBe(false);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenLastCalledWith({ content: `🎂 Happy birthday, <@${ALICE}>! Have a great day!`, allowedMentions: { users: [ALICE] } });
+    expect(store.get(GUILD_ID, ALICE)).toMatchObject({ celebratedOn: "2026-03-15", roleGivenOn: "2026-03-15" });
+
+    // Midnight on the server: Bob, and Alice isn't greeted again.
+    await sweepAt("2026-03-15T00:01:00Z");
+    expect(hasRole(BOB)).toBe(true);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ allowedMentions: { users: [BOB] } }));
+
+    // Alice's day ends first, Bob's at the server's next midnight.
+    await sweepAt("2026-03-15T14:59:00Z");
+    expect(hasRole(ALICE)).toBe(true);
+    await sweepAt("2026-03-15T15:01:00Z");
+    expect(hasRole(ALICE)).toBe(false);
+    expect(hasRole(BOB)).toBe(true);
+    await sweepAt("2026-03-16T00:01:00Z");
+    expect(hasRole(BOB)).toBe(false);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the role through the server's midnight for a member whose day started later", async () => {
+    // Los Angeles is 7 hours behind UTC in March. Saved the way /time set saves it.
+    const timeZones = new TimeZoneStore();
+    timeZones.set(ALICE, "America/Los_Angeles");
+    const { store, send, hasRole, sweepAt } = setup({ timeZones });
+    store.set({ guildId: GUILD_ID, userId: ALICE, month: 3, day: 15 });
+
+    await sweepAt("2026-03-15T00:01:00Z");
+    expect(hasRole(ALICE)).toBe(false);
+    await sweepAt("2026-03-15T07:01:00Z");
+    expect(hasRole(ALICE)).toBe(true);
+    await sweepAt("2026-03-16T00:01:00Z");
+    expect(hasRole(ALICE)).toBe(true);
+    await sweepAt("2026-03-16T07:01:00Z");
+    expect(hasRole(ALICE)).toBe(false);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("reaches members at both ends of the world's clocks", async () => {
+    // 11:00 UTC on the 15th is the 16th on Kiritimati (14 hours ahead) and still the 14th 12 hours behind.
+    const { store, hasRole, sweepAt } = setup({ zones: { [ALICE]: "Pacific/Kiritimati", [BOB]: "Etc/GMT+12" } });
+    store.set({ guildId: GUILD_ID, userId: ALICE, month: 3, day: 16 });
+    store.set({ guildId: GUILD_ID, userId: BOB, month: 3, day: 14 });
+    await sweepAt("2026-03-15T11:00:00Z");
+    expect(hasRole(ALICE)).toBe(true);
+    expect(hasRole(BOB)).toBe(true);
+    await sweepAt("2026-03-15T12:01:00Z");
+    expect(hasRole(ALICE)).toBe(true);
+    expect(hasRole(BOB)).toBe(false);
+  });
+
+  it("never greets twice or takes the role early when a member changes time zone on their birthday", async () => {
+    const { store, send, zones, hasRole, sweepAt } = setup({ zones: { [ALICE]: "Asia/Tokyo" } });
+    store.set({ guildId: GUILD_ID, userId: ALICE, month: 3, day: 15 });
+    await sweepAt("2026-03-14T15:01:00Z");
+    expect(hasRole(ALICE)).toBe(true);
+
+    // In Los Angeles it is still the 14th: the role stays, and the 15th there doesn't greet again.
+    zones[ALICE] = "America/Los_Angeles";
+    await sweepAt("2026-03-14T16:00:00Z");
+    expect(hasRole(ALICE)).toBe(true);
+    await sweepAt("2026-03-15T07:01:00Z");
+    expect(hasRole(ALICE)).toBe(true);
+    expect(send).toHaveBeenCalledTimes(1);
+    await sweepAt("2026-03-16T07:01:00Z");
+    expect(hasRole(ALICE)).toBe(false);
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it("celebrates 29 February birthdays on the 28th, and skips members who left", async () => {
@@ -233,6 +366,41 @@ describe("/birthday", () => {
     const bob = { id: BOB };
     expect((await command.execute(interactionFor({ subcommand: "remove", options: { user: bob } }))).key).toBe("birthdayNeedsManageGuild");
     expect((await command.execute(interactionFor({ subcommand: "remove", options: { user: bob }, manage: true }))).status).toBe(Status.SUCCESS);
+  });
+
+  it("says whose midnight the birthday starts at when it is saved", async () => {
+    const guildSettings = new GuildSettings();
+    guildSettings.set(GUILD_ID, Setting.BIRTHDAYS, { channelId: CHANNEL_ID, roleId: ROLE_ID, message: null, timezone: "America/Toronto" });
+    const timeZones = zonesOf();
+    const command = createBirthdayCommand({ guildSettings, store: new BirthdayStore(), timeZones });
+    const saved = "🎂 Saved: March 15. The server will celebrate you that day.";
+
+    const first = interactionFor({ subcommand: "set", options: { month: 3, day: 15 } });
+    expect((await command.execute(first)).key).toBe("birthdaySaved");
+    expect(first.reply.mock.calls[0][0].content).toBe(
+      `${saved}\nYour day starts at midnight in the server's time zone (America/Toronto). To use your own, save it with \`/time set\`.`,
+    );
+
+    timeZones.set(ALICE, "Europe/Berlin");
+    const second = interactionFor({ subcommand: "set", options: { month: 3, day: 15 } });
+    await command.execute(second);
+    expect(second.reply.mock.calls[0][0].content).toBe(`${saved}\nYour day starts at midnight in your time zone (Europe/Berlin).`);
+  });
+
+  it("marks a birthday as today while it is that member's day", async () => {
+    const store = new BirthdayStore();
+    store.set({ guildId: GUILD_ID, userId: ALICE, month: 1, day: 1 });
+    store.set({ guildId: GUILD_ID, userId: BOB, month: 1, day: 1 });
+    // 16:00 UTC on 31 December is already 1 January in Tokyo.
+    const command = createBirthdayCommand({
+      guildSettings: new GuildSettings(),
+      store,
+      timeZones: zonesOf({ [ALICE]: "Asia/Tokyo" }),
+      now: () => at("2026-12-31T16:00:00Z"),
+    });
+    const interaction = interactionFor({ subcommand: "upcoming" });
+    await command.execute(interaction);
+    expect(interaction.reply.mock.calls[0][0].content).toBe(`**Upcoming birthdays**\n• January 1: <@${ALICE}> 🎂 today\n• January 1: <@${BOB}>`);
   });
 
   it("lists upcoming birthdays, soonest first", async () => {
