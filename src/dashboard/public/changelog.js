@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "3.102.1",
+    date: "2026-12-31",
+    changes: [
+      {
+        title: "Fixed",
+        items: ["Fixed an issue where a member could go without the birthday role for the rest of their birthday."],
+      },
+    ],
+  },
+  {
     version: "3.102.0",
     date: "2026-12-31",
     changes: [

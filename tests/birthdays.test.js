@@ -136,14 +136,17 @@ function fakeGuild(memberIds) {
       return [id, member];
     }),
   );
+  // The birthday role as Discord describes it: `editable` is whether the bot can give it.
+  const role = { id: ROLE_ID, editable: true };
   const guild = {
     id: GUILD_ID,
     name: "Rumbleverse",
     preferredLocale: "en-US",
     channels: { cache: new Map([[CHANNEL_ID, { id: CHANNEL_ID, isTextBased: () => true, send }]]) },
+    roles: { cache: new Map([[ROLE_ID, role]]) },
     members: { fetch: vi.fn(async (id) => members.get(id) ?? Promise.reject(new Error("Unknown Member"))) },
   };
-  return { guild, members, send };
+  return { guild, members, send, role };
 }
 
 function setup({ settings = { channelId: CHANNEL_ID, roleId: ROLE_ID, message: null, timezone: "UTC" }, memberIds = [ALICE, BOB], zones = {}, timeZones = zonesOf(zones) } = {}) {
@@ -152,7 +155,7 @@ function setup({ settings = { channelId: CHANNEL_ID, roleId: ROLE_ID, message: n
     guildSettings.set(GUILD_ID, Setting.BIRTHDAYS, settings);
   }
   const store = new BirthdayStore();
-  const { guild, members, send } = fakeGuild(memberIds);
+  const { guild, members, send, role } = fakeGuild(memberIds);
   let now = at("2026-03-15T00:01:00Z");
   const birthdays = createBirthdays({
     client: { guilds: { cache: new Map([[GUILD_ID, guild]]) } },
@@ -168,7 +171,7 @@ function setup({ settings = { channelId: CHANNEL_ID, roleId: ROLE_ID, message: n
     now = at(iso);
     await birthdays.sweep();
   };
-  return { guildSettings, store, members, send, birthdays, zones, hasRole, sweepAt, setNow: (iso) => (now = at(iso)) };
+  return { guildSettings, store, guild, members, send, role, birthdays, zones, hasRole, sweepAt, setNow: (iso) => (now = at(iso)) };
 }
 
 describe("the birthday check", () => {
@@ -287,6 +290,102 @@ describe("the birthday check", () => {
     await sweepAt("2026-03-16T07:01:00Z");
     expect(hasRole(ALICE)).toBe(false);
     expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives the role back, without a second greeting, to a member whose birthday it still is where they are", async () => {
+    // The server runs on UTC, so Alice was greeted when 30 December started there and lost the
+    // role when it ended. In Toronto it is still the evening of the 30th.
+    const { store, send, hasRole, sweepAt } = setup({ zones: { [ALICE]: "America/Toronto" } });
+    store.set({ guildId: GUILD_ID, userId: ALICE, month: 12, day: 30 });
+    store.markCelebrated(GUILD_ID, ALICE, "2026-12-30");
+
+    await sweepAt("2026-12-31T03:30:00Z");
+    expect(hasRole(ALICE)).toBe(true);
+    expect(store.get(GUILD_ID, ALICE).roleGivenOn).toBe("2026-12-30");
+    expect(send).not.toHaveBeenCalled();
+
+    // Midnight in Toronto ends it.
+    await sweepAt("2026-12-31T05:01:00Z");
+    expect(hasRole(ALICE)).toBe(false);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("gives the role to members already greeted today once a role is picked", async () => {
+    const { guildSettings, store, send, hasRole, sweepAt } = setup({ settings: { channelId: CHANNEL_ID, roleId: null, message: null, timezone: "UTC" } });
+    store.set({ guildId: GUILD_ID, userId: ALICE, month: 3, day: 15 });
+    await sweepAt("2026-03-15T00:01:00Z");
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(hasRole(ALICE)).toBe(false);
+
+    guildSettings.set(GUILD_ID, Setting.BIRTHDAYS, { channelId: CHANNEL_ID, roleId: ROLE_ID, message: null, timezone: "UTC" });
+    await sweepAt("2026-03-15T09:00:00Z");
+    expect(hasRole(ALICE)).toBe(true);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives the role once a member saves their time zone on their birthday", async () => {
+    // The server runs on Toronto time, where it is still the 14th. Alice is in Berlin, on the 15th.
+    const { store, send, zones, hasRole, sweepAt } = setup({ settings: { channelId: CHANNEL_ID, roleId: ROLE_ID, message: null, timezone: "America/Toronto" } });
+    store.set({ guildId: GUILD_ID, userId: ALICE, month: 3, day: 15 });
+    await sweepAt("2026-03-15T01:00:00Z");
+    expect(hasRole(ALICE)).toBe(false);
+
+    zones[ALICE] = "Europe/Berlin";
+    await sweepAt("2026-03-15T01:05:00Z");
+    expect(hasRole(ALICE)).toBe(true);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("doesn't put the role back when someone took it off during the day", async () => {
+    const { store, members, hasRole, sweepAt } = setup();
+    store.set({ guildId: GUILD_ID, userId: ALICE, month: 3, day: 15 });
+    await sweepAt("2026-03-15T00:01:00Z");
+    await members.get(ALICE).roles.remove(ROLE_ID);
+    await sweepAt("2026-03-15T00:06:00Z");
+    expect(hasRole(ALICE)).toBe(false);
+    expect(members.get(ALICE).roles.add).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks Discord for nothing while the role can't be given, and gives it once it can", async () => {
+    const { store, members, send, role, hasRole, sweepAt } = setup();
+    store.set({ guildId: GUILD_ID, userId: ALICE, month: 3, day: 15 });
+    role.editable = false;
+    await sweepAt("2026-03-15T00:01:00Z");
+    await sweepAt("2026-03-15T00:06:00Z");
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(members.get(ALICE).roles.add).not.toHaveBeenCalled();
+
+    // Staff move the role below the bot's: the next check gives it, without greeting again.
+    role.editable = true;
+    await sweepAt("2026-03-15T00:11:00Z");
+    expect(hasRole(ALICE)).toBe(true);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits half an hour before trying again when Discord refuses the role", async () => {
+    const { store, members, hasRole, sweepAt } = setup();
+    store.set({ guildId: GUILD_ID, userId: ALICE, month: 3, day: 15 });
+    const add = members.get(ALICE).roles.add;
+    add.mockRejectedValueOnce(new Error("Two factor is required for this operation"));
+    await sweepAt("2026-03-15T00:01:00Z");
+    await sweepAt("2026-03-15T00:06:00Z");
+    await sweepAt("2026-03-15T00:26:00Z");
+    expect(add).toHaveBeenCalledTimes(1);
+    expect(hasRole(ALICE)).toBe(false);
+
+    await sweepAt("2026-03-15T00:31:00Z");
+    expect(add).toHaveBeenCalledTimes(2);
+    expect(hasRole(ALICE)).toBe(true);
+  });
+
+  it("looks for a member who can't be found only every half hour", async () => {
+    const { store, guild, sweepAt } = setup({ memberIds: [BOB] });
+    store.set({ guildId: GUILD_ID, userId: ALICE, month: 3, day: 15 });
+    await sweepAt("2026-03-15T00:01:00Z");
+    await sweepAt("2026-03-15T00:06:00Z");
+    expect(guild.members.fetch).toHaveBeenCalledTimes(1);
+    await sweepAt("2026-03-15T00:31:00Z");
+    expect(guild.members.fetch).toHaveBeenCalledTimes(2);
   });
 
   it("celebrates 29 February birthdays on the 28th, and skips members who left", async () => {

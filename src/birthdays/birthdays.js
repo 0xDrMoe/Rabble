@@ -7,6 +7,11 @@
 // arrives at their midnight and not the server's. Members who haven't saved
 // one follow the server's time zone.
 //
+// The greeting is posted once a day. The role doesn't depend on it: whoever
+// is having their birthday right now and wasn't given the role for that day
+// gets it at the next check, also when the role was picked, fixed or their
+// time zone saved later in the day.
+//
 // Settings (Setting.BIRTHDAYS): { channelId, roleId, message, timezone }. It's
 // on when a channel or a role is set. Members born on 29 February are
 // celebrated on the 28th in other years.
@@ -29,6 +34,10 @@ export const DEFAULT_TIMEZONE = "UTC";
 const CHECK_EVERY_MS = 5 * 60 * 1000;
 const DAYS_IN_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const HOUR_MS = 60 * 60 * 1000;
+// How long to wait before trying again for a member Discord wouldn't give the
+// role to (or who couldn't be found), so a lasting problem costs two requests
+// an hour and not one at every check.
+const RETRY_AFTER_MS = 30 * 60 * 1000;
 // Clocks run from 12 hours behind UTC to 14 hours ahead, so the UTC date at
 // these three moments covers every date that is "today" somewhere.
 const WORLD_CLOCK_OFFSETS_MS = [-12 * HOUR_MS, 0, 14 * HOUR_MS];
@@ -132,8 +141,20 @@ const mentionList = (language, userIds) =>
 export function createBirthdays({ client, guildSettings, store, timeZones = noTimeZones, logger, forcedLanguage, intervalMs = CHECK_EVERY_MS, now = Date.now }) {
   let timer;
   let running = false;
+  // "guildId:userId" -> when the role may be tried again after it failed.
+  const retryAt = new Map();
 
   const fetchMember = (guild, userId) => guild.members.fetch(userId).catch(() => null);
+
+  // Whether the bot can give the role right now: it exists and sits below the
+  // bot's highest role, with Manage Roles. Asked before every try, so a role
+  // it can't give costs no request.
+  const canGive = (guild, roleId) => Boolean(guild.roles?.cache.get(roleId)?.editable);
+
+  function reportRoleProblem(guild, error = undefined) {
+    logger.warn("Couldn't give the birthday role; check it's below the bot's role", { guildId: guild.id, error });
+    reportIfMissing(guild, { feature: "birthdays", permissions: [PermissionFlagsBits.ManageRoles], logger });
+  }
 
   // `todayFor(userId)` is today's date where that member is.
   async function takeBackRoles(guild, config, todayFor) {
@@ -158,29 +179,51 @@ export function createBirthdays({ client, guildSettings, store, timeZones = noTi
   }
 
   // `dates` are the [month, day] pairs celebrated somewhere right now. A
-  // birthday is due once that date has started where its member is.
-  async function celebrate(guild, config, todayFor, dates) {
-    const due = dates
+  // birthday is on once that date has started where its member is. Two things
+  // can then be owed, each once for that day: the greeting and the role.
+  async function celebrate(guild, config, todayFor, dates, moment) {
+    const roleReady = Boolean(config.roleId) && canGive(guild, config.roleId);
+    const having = dates
       .flatMap(([month, day]) => store.on(guild.id, month, day))
       .map((birthday) => ({ birthday, today: todayFor(birthday.userId) }))
-      .filter(({ birthday, today }) => isBirthdayOn(birthday, today) && birthday.celebratedOn !== today.key);
+      .filter(({ birthday, today }) => isBirthdayOn(birthday, today));
     const celebrated = [];
-    for (const { birthday, today } of due) {
-      // Marked first, so a crash can't announce it twice.
-      store.markCelebrated(guild.id, birthday.userId, today.key);
-      const member = await fetchMember(guild, birthday.userId);
-      if (!member) {
+    let roleProblemSaid = false;
+    for (const { birthday, today } of having) {
+      const retryKey = `${guild.id}:${birthday.userId}`;
+      const greet = birthday.celebratedOn !== today.key;
+      const roleOwed = Boolean(config.roleId) && birthday.roleGivenOn !== today.key;
+      const giveRole = roleOwed && roleReady && !(retryAt.get(retryKey) > moment);
+      if (!greet && !giveRole) {
         continue;
       }
-      celebrated.push(member.id);
-      if (config.roleId) {
+      if (greet) {
+        // Marked first, so a crash can't announce it twice.
+        store.markCelebrated(guild.id, birthday.userId, today.key);
+      }
+      const member = await fetchMember(guild, birthday.userId);
+      if (!member) {
+        retryAt.set(retryKey, moment + RETRY_AFTER_MS);
+        continue;
+      }
+      if (greet) {
+        celebrated.push(member.id);
+      }
+      if (giveRole) {
         try {
-          await member.roles.add(config.roleId, "Happy birthday!");
+          if (!member.roles.cache.has(config.roleId)) {
+            await member.roles.add(config.roleId, "Happy birthday!");
+          }
           store.markRole(guild.id, member.id, today.key);
+          retryAt.delete(retryKey);
         } catch (error) {
-          logger.warn("Couldn't give the birthday role; check it's below the bot's role", { guildId: guild.id, error });
-          reportIfMissing(guild, { feature: "birthdays", permissions: [PermissionFlagsBits.ManageRoles], logger });
+          retryAt.set(retryKey, moment + RETRY_AFTER_MS);
+          reportRoleProblem(guild, error);
         }
+      } else if (greet && roleOwed && !roleReady && !roleProblemSaid) {
+        // Said once per check, when the greeting goes out. The role follows by itself once it can be given.
+        roleProblemSaid = true;
+        reportRoleProblem(guild);
       }
     }
     if (celebrated.length === 0 || !config.channelId) {
@@ -209,6 +252,11 @@ export function createBirthdays({ client, guildSettings, store, timeZones = noTi
       const moment = now();
       const today = dayReader(moment);
       const dates = datesCelebratedAnywhere(moment);
+      for (const [key, time] of retryAt) {
+        if (time <= moment) {
+          retryAt.delete(key);
+        }
+      }
       for (const guild of servedGuilds(client)) {
         const config = birthdaySettings(guildSettings, guild.id);
         if (!config) {
@@ -216,7 +264,7 @@ export function createBirthdays({ client, guildSettings, store, timeZones = noTi
         }
         const todayFor = (userId) => today(birthdayZone(timeZones, userId, config.timezone));
         await takeBackRoles(guild, config, todayFor).catch((error) => logger.error("Taking back birthday roles crashed", { guildId: guild.id, error }));
-        await celebrate(guild, config, todayFor, dates).catch((error) => logger.error("Celebrating birthdays crashed", { guildId: guild.id, error }));
+        await celebrate(guild, config, todayFor, dates, moment).catch((error) => logger.error("Celebrating birthdays crashed", { guildId: guild.id, error }));
       }
     } finally {
       running = false;
