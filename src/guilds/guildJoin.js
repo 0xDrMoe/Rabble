@@ -89,12 +89,16 @@ export function introEmbed({ language, dashboardUrl, countriesOff, updatesOn = f
     .setDescription(lines.join("\n\n"));
 }
 
-// Open dashboard and Read the guide, when the dashboard is set up.
+// Open dashboard and Read the guide, when the dashboard is set up. The
+// dashboard button asks for the welcome a new server gets (?added=1): the
+// quick setup opens by itself until the server has started setting up, and
+// someone who isn't logged in yet logs in and lands back on this server
+// (dashboard/public/loginReturn.js).
 function joinButtons({ language, dashboardUrl, guildId }) {
   if (!dashboardUrl) {
     return [];
   }
-  const row = dashboardButtonRow(`${dashboardUrl}/g/${guildId}`, translate(language, "dashboardOpen"));
+  const row = dashboardButtonRow(`${dashboardUrl}/g/${guildId}?added=1`, translate(language, "dashboardOpen"));
   row.addComponents(new ButtonBuilder().setURL(`${dashboardUrl}/guide`).setLabel(translate(language, "joinGuideButton")).setEmoji("📖").setStyle(ButtonStyle.Link));
   return [row];
 }

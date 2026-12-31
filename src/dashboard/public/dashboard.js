@@ -26,6 +26,7 @@ import { createLayoutBoards } from "./layoutBoard.js";
 import { GRID_COLUMNS } from "./layoutModel.js";
 import { createSaveState } from "./saveState.js";
 import { canTick, countItems, emptiedCategories, FEATURE_PAGE, outOfRoom, planItems, suggestedItems, toggleItem } from "./templateSelection.js";
+import { setupStarted, setupSteps } from "./setupSteps.js";
 import {
   aiReady, api, ApiError, automationOn, AUTOMOD_RULES, canManageGuild, card, CHANNEL, channelLabel, channelPrefix, closeMenus, currentUrl, DAY_MS,
   discordPermissionLabel, earlyStageNote, failed, field, fillPermissionSlot, filterKeys, formatCount, formatDate, formatDuration, formatMoney, formatNumber,
@@ -11245,12 +11246,16 @@ async function loadOverview(guildId, tries) {
 }
 
 export async function showOverview(guildId) {
-  const justAdded = new URLSearchParams(location.search).get("added") === "1";
-  const [data, stats] = await loadOverview(guildId, justAdded ? 3 : 1);
-  if (justAdded) {
+  const arrived = new URLSearchParams(location.search).get("added") === "1";
+  const [data, stats] = await loadOverview(guildId, arrived ? 3 : 1);
+  if (arrived) {
     history.replaceState(null, "", `/g/${guildId}`);
     state.lastUrl = currentUrl();
   }
+  // The welcome and the quick setup greet a server that hasn't started. The
+  // hello message's button in Discord points here as well, and it stays in
+  // the channel long after: a server that is set up just gets its Overview.
+  const justAdded = arrived && !setupStarted(data.settings);
   const { guild } = data;
   const casesLink = (params = {}) => {
     const query = new URLSearchParams(params);
@@ -11986,16 +11991,7 @@ function updatesOffer(data) {
 // step is done; folded to one line once the rest are skipped.
 function setupCard(data, { open = false } = {}) {
   const { settings, guild } = data;
-  const steps = [
-    { id: "logs", key: "setupLogs", done: Boolean(settings.logsChannelId), page: "logging" },
-    { id: "serverLog", key: "setupServerLog", done: Boolean(settings.serverLogChannelId), page: "logging" },
-    { id: "modLog", key: "setupModLog", done: Boolean(settings.modLogChannelId || settings.logsChannelId), page: "moderation" },
-    { id: "modRole", key: "setupModRole", done: (settings.modRoleIds ?? []).length > 0, page: "moderation" },
-    { id: "country", key: "setupCountry", done: Boolean(settings.countryChannelId), page: "country" },
-    { id: "dashboard", key: "setupDashboard", done: (settings.dashboardRoleIds ?? []).length > 0, page: "access" },
-    { id: "automod", key: "setupAutomod", done: Boolean(settings.automod?.enabled), page: "automod" },
-    { id: "welcome", key: "setupWelcome", done: Boolean(settings.welcomeChannelId), page: "welcome" },
-  ];
+  const steps = setupSteps(settings);
   const skipped = new Set(settings.setupSkipped ?? []);
   steps.forEach((step) => (step.skipped = !step.done && skipped.has(step.id)));
   const done = steps.filter((step) => step.done).length;

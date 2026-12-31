@@ -4,7 +4,7 @@
   "topLogin": "Iniciar sesión",
   "topHome": "Página de inicio",
   "loginTitle": "Panel de Rabble",
-  "loginIntro": "Inicia sesión con Discord para gestionar el bot en los servidores donde tienes Gestionar servidor.",
+  "serverLoginIntro": "Inicia sesión con Discord para abrir el panel de este servidor. Volverás directamente a esta página.",
   "loginButton": "Iniciar sesión con Discord",
   "loginFailed": "No se pudo iniciar sesión. Inténtalo de nuevo.",
   "serversRefresh": "Actualizar lista",

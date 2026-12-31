@@ -17,6 +17,19 @@
 
 export const CHANGELOG = [
   {
+    version: "3.100.4",
+    date: "2026-12-31",
+    changes: [
+      {
+        title: "Fixed",
+        items: [
+          "Fixed an issue where a link from Discord to a server's dashboard didn't lead there for someone who wasn't logged in. Logging in now ends on the page the link pointed to.",
+          "Fixed the setup message's dashboard button not opening the quick setup on a server that hasn't started setting up.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.100.3",
     date: "2026-12-30",
     changes: [

@@ -4,7 +4,7 @@
   "topLogin": "Se connecter",
   "topHome": "Page d'accueil",
   "loginTitle": "Tableau de bord Rabble",
-  "loginIntro": "Connectez-vous avec Discord pour gérer le bot sur les serveurs où vous avez Gérer le serveur.",
+  "serverLoginIntro": "Connectez-vous avec Discord pour ouvrir le tableau de bord de ce serveur. Vous reviendrez directement sur cette page.",
   "loginButton": "Se connecter avec Discord",
   "loginFailed": "La connexion n'a pas fonctionné. Veuillez réessayer.",
   "serversRefresh": "Actualiser la liste",

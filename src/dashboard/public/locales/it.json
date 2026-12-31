@@ -4,7 +4,7 @@
   "topLogin": "Accedi",
   "topHome": "Pagina iniziale",
   "loginTitle": "Pannello di Rabble",
-  "loginIntro": "Accedi con Discord per gestire il bot nei server in cui hai Gestire il server.",
+  "serverLoginIntro": "Accedi con Discord per aprire il pannello di questo server. Tornerai direttamente a questa pagina.",
   "loginButton": "Accedi con Discord",
   "loginFailed": "L'accesso non è riuscito. Riprova.",
   "serversRefresh": "Aggiorna elenco",
