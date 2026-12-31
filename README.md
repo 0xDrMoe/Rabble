@@ -759,6 +759,11 @@ Everyone can use these. Each posts a card in the channel, or only to you with `p
 
 A vote on either list gives the same **Voter** badge on rank cards for 7 days (cosmetic only). Only the voter's Discord user ID, the time and a count are kept; lists are sent the server count and nothing else. `<DASHBOARD_URL>/vote` and the Vote button in `/botinfo` open `VOTE_URL`, or `DBL_VOTE_URL` when that is the only one set.
 
+**Discord's App Directory.** The listing is filled in by hand in the Developer Portal (**Discovery**). Two things there depend on this repository, and `tests/listing.test.js` watches both:
+
+- **Pictures.** The listing's Media field takes addresses, not uploads, so its pictures are in `src/dashboard/public/listing/` and are served at `<DASHBOARD_URL>/listing/<name>.png` (1600 by 900, 16:9). Change the listing before renaming or removing one.
+- **Words in commands.** Discord checks every command's names and descriptions, in every language, against a word list, and a hit takes the listing down. It names the command but not the word. Words it has refused are in `REFUSED_WORDS` in that test; add to the list when it names a command again.
+
 ### Fun commands
 
 | Command | What it does |
