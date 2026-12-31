@@ -17,6 +17,20 @@
 
 export const CHANGELOG = [
   {
+    version: "3.106.1",
+    date: "2026-12-31",
+    changes: [
+      {
+        title: "Changed",
+        items: [
+          "Rabble news by DM is now turned on and off in the dashboard's account menu only. /mydata no longer has a button for it, and a news DM simply says that you can change it on the dashboard.",
+          "The note for people who added Rabble to their own account now links to the news page.",
+          "The Privacy Policy now says where Rabble news is turned off.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.106.0",
     date: "2026-12-31",
     changes: [

@@ -4,12 +4,11 @@
 // gets into an account can read or wipe what is kept about it.
 // Anyone can use it; only they see the answer.
 
-import { ActionRowBuilder, MessageFlags, SlashCommandBuilder } from "discord.js";
+import { MessageFlags, SlashCommandBuilder } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
-import { noAccountPrefs } from "../members/accountPrefs.js";
 import { HOLD_DAYS } from "../members/privacyRequests.js";
-import { createNewsButtons, newsButton } from "../news/newsButtons.js";
+import { createNewsButtons } from "../news/newsButtons.js";
 import { withDescription } from "./moderation.js";
 import { worksAnywhere } from "./anywhere.js";
 
@@ -20,10 +19,10 @@ export function buildMyDataCommandData() {
 }
 
 // Options: contact (LEGAL_CONTACT: where requests go), forcedLanguage, privacyUrl,
-// accountPrefs (members/accountPrefs.js): adds the Rabble news on/off button.
+// accountPrefs (members/accountPrefs.js): lets the Rabble news buttons posted
+// before 3.106.1 keep answering. The command itself has none: news is turned on
+// and off on the dashboard only (Moe's rule).
 export function createMyDataCommand({ contact, forcedLanguage, privacyUrl, accountPrefs = null }) {
-  const prefs = accountPrefs ?? noAccountPrefs;
-
   async function execute(interaction) {
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const userId = interaction.user.id;
@@ -34,9 +33,7 @@ export function createMyDataCommand({ contact, forcedLanguage, privacyUrl, accou
       translate(language, "myDataWhen", { days: HOLD_DAYS }),
       ...(privacyUrl ? ["", translate(language, "myDataPrivacy", { url: privacyUrl })] : []),
     ];
-    // Rabble news by DM: the button offers the opposite of their choice.
-    const components = accountPrefs ? [new ActionRowBuilder().addComponents(newsButton(!prefs.newsOn(userId), language))] : [];
-    await interaction.reply({ content: lines.join("\n").slice(0, 2000), components, allowedMentions: { parse: [] }, flags: MessageFlags.Ephemeral });
+    await interaction.reply({ content: lines.join("\n").slice(0, 2000), components: [], allowedMentions: { parse: [] }, flags: MessageFlags.Ephemeral });
     return result(Status.SUCCESS, "myDataTitle");
   }
 
@@ -44,7 +41,7 @@ export function createMyDataCommand({ contact, forcedLanguage, privacyUrl, accou
     name: COMMAND_NAME,
     data: buildMyDataCommandData(),
     execute,
-    // The Rabble news buttons ride along (news/newsButtons.js).
-    componentPrefixes: accountPrefs ? createNewsButtons({ prefs, forcedLanguage }).componentPrefixes : {},
+    // Older Rabble news buttons ride along (news/newsButtons.js).
+    componentPrefixes: accountPrefs ? createNewsButtons({ prefs: accountPrefs, forcedLanguage }).componentPrefixes : {},
   };
 }

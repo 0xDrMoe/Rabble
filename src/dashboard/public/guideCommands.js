@@ -3761,7 +3761,6 @@ export const COMMAND_PARTS = [
         tips: [
           "We answer within 30 days. A deletion is held for 14 days, then it is permanent.",
           "Moderation cases, tickets and payment records can stay after a deletion; the **Privacy Policy** says which and why.",
-          "The button turns **Rabble news** by DM on or off for you. It is off unless you turn it on.",
         ],
       },
     ],

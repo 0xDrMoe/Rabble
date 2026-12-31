@@ -8,8 +8,8 @@
 //
 // It is only ever shown right after the person used Rabble themselves, and
 // only to them: never a DM, never to anyone in a server that has Rabble.
-// The note also offers Rabble news by DM (news/newsButtons.js), which stays
-// off unless they press it.
+// The note also links to the news page, which says how to get Rabble news by
+// DM: in the dashboard's account menu, where it's turned off too.
 //
 // In between notes, a command refused for needing a server still gets one
 // plain line saying why, without the buttons: "can only be used inside a
@@ -18,7 +18,6 @@
 import { ActionRowBuilder, ApplicationIntegrationType, ButtonBuilder, ButtonStyle, MessageFlags, PermissionFlagsBits } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { Status } from "../logs/actionLog.js";
-import { newsButton } from "../news/newsButtons.js";
 import { AddSource, addLink } from "../dashboard/public/addSources.js";
 import { inviteLink } from "./invite.js";
 
@@ -52,8 +51,8 @@ export function installNudgeMessage({ interaction, language, dashboardUrl, newsO
     new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(addToServerLink(interaction, dashboardUrl)).setLabel(text("installNudgeAdd")).setEmoji("🦋"),
   );
   // Someone who already gets the news isn't asked again.
-  if (!newsOn) {
-    row.addComponents(newsButton(true, language));
+  if (!newsOn && dashboardUrl) {
+    row.addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(`${dashboardUrl.replace(/\/+$/, "")}/news`).setLabel(text("installNudgeNews")).setEmoji("🔔"));
   }
   return { content: lines.join("\n"), components: [row], allowedMentions: { parse: [] } };
 }
