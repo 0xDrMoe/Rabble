@@ -1,6 +1,9 @@
+import { readFileSync } from "node:fs";
 import { MessageFlags } from "discord.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMyDataCommand } from "../src/commands/myData.js";
+import { pageBody } from "../src/dashboard/prerender.js";
+import { pageMeta } from "../src/dashboard/public/pageMeta.js";
 import { SUPPORTED_LANGUAGES, translate } from "../src/i18n/i18n.js";
 import { AccountPrefStore } from "../src/members/accountPrefs.js";
 import { createPersonalData } from "../src/members/personalData.js";
@@ -374,5 +377,35 @@ describe("news on the dashboard", () => {
     expect(new NewsStore(db).published()).toHaveLength(1);
     // The master dashboard counts it.
     expect((await send(cookies, "GET", "/api/dev/overview")).json().news).toMatchObject({ onSite: 1, subscribers: 0, sending: true });
+  });
+});
+
+// The home page names the newest post over its headline (landingNews in
+// public/app.js), and its top bar links to the news page.
+describe("news on the home page", () => {
+  const shell = readFileSync(new URL("../src/dashboard/public/app.js", import.meta.url), "utf8");
+  const between = (from, to) => shell.slice(shell.indexOf(from), shell.indexOf(to, shell.indexOf(from)));
+
+  it("names the newest post and leads to the news page, and shows nothing while there is no news", () => {
+    const link = between("function landingNews(", "// A made-up Discord message");
+    expect(link).toMatch(/const \[newest\] = posts;\s+if \(!newest\) \{\s+return null;/);
+    expect(link).toContain('href: "/news"');
+    // A post's title is a developer's words: set as text, in the direction it's written.
+    expect(link).toContain('dir: "auto" }, newest.title');
+    expect(link).not.toContain("innerHTML");
+  });
+
+  it("has News in the home page's top bar and in the text for readers without scripts", () => {
+    const landing = between("function showLanding(", "// --- Pro ---");
+    expect(landing).toContain('href: "/news" }, t("navNews")');
+    expect(pageBody(pageMeta("/"))).toContain('<a href="/news">News</a>');
+  });
+
+  it("reads the news before the page is drawn, so nothing moves once it's there", () => {
+    const home = between("async function showHome(", "async function route(");
+    expect(home).toMatch(/const \[posts\] = await Promise\.all\(\[loadNews\(\), loadMeQuietly\(\)\]\);/);
+    expect(home).toContain("showLanding(failedLogin, posts)");
+    // News that can't be read is an empty list, never an error that stops the page.
+    expect(between("async function loadNews(", "// The newest post this browser")).toMatch(/catch \{\s+return \[\];/);
   });
 });

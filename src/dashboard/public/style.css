@@ -8618,6 +8618,76 @@ a.tk-row:hover {
   }
 }
 
+/* Over the headline: whether the bot is online, then the newest news. The row
+   wraps, so on a phone the news sits under the status. It takes the column's
+   width and no more, so a long title is cut short instead of widening the page. */
+.landing-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-self: stretch;
+  gap: 8px 10px;
+  min-width: 0;
+}
+
+/* Nothing to say (the status couldn't be read and there is no news): no gap either. */
+.landing-pills:empty {
+  display: none;
+}
+
+/* The newest news: a tag, the post's title on one line, and an arrow to the news page. */
+.landing-news {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  padding-block: 3px;
+  padding-inline: 4px 8px;
+  border: 1px solid color-mix(in srgb, var(--brand-pink) 30%, var(--border));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  backdrop-filter: blur(8px);
+  font-size: 0.82rem;
+  font-weight: 650;
+  color: var(--text);
+  text-decoration: none;
+  transition: border-color 0.15s ease;
+}
+
+.landing-news:hover,
+.landing-news:focus-visible {
+  border-color: var(--brand-pink);
+}
+
+.landing-news-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.landing-news .icon {
+  flex: none;
+  color: var(--muted);
+  transition: transform 0.15s ease;
+}
+
+.landing-news:hover .icon,
+.landing-news:focus-visible .icon {
+  color: var(--brand-pink);
+  transform: translateX(2px);
+}
+
+:dir(rtl) .landing-news .icon {
+  transform: scaleX(-1);
+}
+
+:dir(rtl) .landing-news:hover .icon,
+:dir(rtl) .landing-news:focus-visible .icon {
+  transform: scaleX(-1) translateX(2px);
+}
+
 /* A Discord-style window, gently floating, with the bot's messages popping in. */
 .landing-art {
   position: relative;
@@ -9334,6 +9404,7 @@ a.tk-row:hover {
   }
 
   .landing-actions,
+  .landing-pills,
   .landing-points {
     justify-content: center;
   }
@@ -17157,6 +17228,7 @@ p.blueprint-note {
   /* Filter chips sit in tight rows, so they stop a little short of 44px. */
   .legend-chip,
   .chip-link,
+  .landing-news,
   .meter-row {
     min-height: 40px;
   }

@@ -128,7 +128,7 @@ function landing() {
   return [
     tag("h1", escapeHtml(`${SITE_NAME}: ${text("landingLead")}`)),
     tag("p", escapeHtml(text("landingTagline"))),
-    tag("p", `${link("/guide", text("landingOpenGuide"))} · ${link("/pro", text("landingNavPricing"))} · ${link("/status", "Status")} · ${link("/changelog", "Changelog")}`),
+    tag("p", `${link("/guide", text("landingOpenGuide"))} · ${link("/pro", text("landingNavPricing"))} · ${link("/news", text("navNews"))} · ${link("/status", "Status")} · ${link("/changelog", "Changelog")}`),
     list(PROMISES.map((key) => `${tag("strong", escapeHtml(text(`${key}_title`)))}: ${escapeHtml(text(`${key}_text`))}`)),
     tag("h2", escapeHtml(text("landingFeaturesTitle"))),
     tag("p", escapeHtml(text("landingFeaturesIntro"))),
