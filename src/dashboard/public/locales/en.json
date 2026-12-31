@@ -4127,7 +4127,7 @@
   "newSource_servers": "Dashboard server list",
   "newSource_bot": "A button the bot posted in Discord",
   "newSource_direct": "Invite link with no source",
-  "newSource_none": "Not through the site (Discord's own link)",
+  "newSource_none": "Not through the site",
   "quickOpen": "Quick setup",
   "quickTitle": "Set up {name}",
   "quickIntro": "Five quick questions cover the basics. Leave any of them as it is, and change everything later on its own page.",

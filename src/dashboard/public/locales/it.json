@@ -4127,7 +4127,7 @@
   "newSource_servers": "Elenco dei server della dashboard",
   "newSource_bot": "Un pulsante pubblicato dal bot in Discord",
   "newSource_direct": "Link di invito senza origine",
-  "newSource_none": "Non dal sito (link di Discord)",
+  "newSource_none": "Non dal sito",
   "quickOpen": "Configurazione rapida",
   "quickTitle": "Configura {name}",
   "quickIntro": "Cinque domande rapide coprono le basi. Lascia com'è quello che vuoi e cambia tutto più tardi nella sua pagina.",

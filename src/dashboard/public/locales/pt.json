@@ -4127,7 +4127,7 @@
   "newSource_servers": "Lista de servidores do painel",
   "newSource_bot": "Um botão que o bot publicou no Discord",
   "newSource_direct": "Link de convite sem origem",
-  "newSource_none": "Sem passar pelo site (link do próprio Discord)",
+  "newSource_none": "Sem passar pelo site",
   "quickOpen": "Configuração rápida",
   "quickTitle": "Configurar {name}",
   "quickIntro": "Cinco perguntas rápidas tratam do essencial. Deixe qualquer uma como está e mude tudo depois na página correspondente.",

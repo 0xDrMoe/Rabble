@@ -4127,7 +4127,7 @@
   "newSource_servers": "Liste des serveurs du tableau de bord",
   "newSource_bot": "Un bouton publié par le bot dans Discord",
   "newSource_direct": "Lien d'invitation sans origine",
-  "newSource_none": "Sans passer par le site (lien propre à Discord)",
+  "newSource_none": "Sans passer par le site",
   "quickOpen": "Configuration rapide",
   "quickTitle": "Configurer {name}",
   "quickIntro": "Cinq questions rapides couvrent l'essentiel. Laissez-en une telle quelle et changez tout plus tard sur sa page.",

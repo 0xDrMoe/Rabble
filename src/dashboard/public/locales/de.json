@@ -4127,7 +4127,7 @@
   "newSource_servers": "Serverliste im Dashboard",
   "newSource_bot": "Eine Schaltfläche, die der Bot in Discord gepostet hat",
   "newSource_direct": "Einladungslink ohne Quelle",
-  "newSource_none": "Nicht über die Website (Discords eigener Link)",
+  "newSource_none": "Nicht über die Website",
   "quickOpen": "Schnelleinrichtung",
   "quickTitle": "{name} einrichten",
   "quickIntro": "Fünf kurze Fragen decken die Grundlagen ab. Lass jede so, wie sie ist, und ändere später alles auf der jeweiligen Seite.",
