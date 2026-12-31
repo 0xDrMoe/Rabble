@@ -890,7 +890,7 @@
   "birthdayRole": "Cargo de aniversário",
   "birthdayRoleHelp": "Dado durante o dia. Cargos com permissões de moderação não aparecem.",
   "birthdayTimezone": "Fuso horário",
-  "birthdayTimezoneHelp": "Para os membros que não salvaram o próprio fuso horário com /time set: o aniversário deles começa à meia-noite neste. Pesquise por cidade, região ou diferença.",
+  "birthdayTimezoneHelp": "Para os membros cujo fuso horário o bot não consegue saber (nenhum salvo e nenhum cargo de país que o indique): o aniversário deles começa à meia-noite neste. Pesquise por cidade, região ou diferença.",
   "tzSearch": "Pesquise uma cidade, região ou diferença, como Sao Paulo, Pacific ou +5:30",
   "tzMine": "Meu fuso horário ({zone})",
   "tzUtc": "UTC (sem horário de verão)",

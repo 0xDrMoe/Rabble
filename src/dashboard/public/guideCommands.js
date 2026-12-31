@@ -1946,7 +1946,7 @@ export const COMMAND_PARTS = [
         usages: [
           {
             usage: "/birthday set month day",
-            what: "Saves your birthday. The year is never asked or kept. The answer says whose midnight your day starts at: yours if you saved a time zone with `/time set`, else the server's.",
+            what: "Saves your birthday. The year is never asked or kept. The answer says whose midnight your day starts at: your saved time zone, else your country role's when that country has a single time zone, else the server's. When it is the server's, menus under the answer let you pick the time it is for you now, and that one tap saves your time zone.",
             options: [
               ["month", "The month, 1 to 12."],
               ["day", "The day of the month, 1 to 31. Dates that don't exist, like 31 April, are refused."],
@@ -1959,7 +1959,7 @@ export const COMMAND_PARTS = [
           },
           {
             usage: "/birthday show [user]",
-            what: "Shows a saved birthday.",
+            what: "Shows a saved birthday. For your own, it also says which time zone your day follows, with the same menus as `/birthday set` when the bot can't tell yours.",
             options: [["user", "Whose birthday. Leave it out for yours."]],
           },
           {
@@ -1973,7 +1973,7 @@ export const COMMAND_PARTS = [
             options: [
               ["channel", "Where to post the greetings."],
               ["role", "A role members get for their birthday, taken off when their day ends. It must be below the bot's."],
-              ["timezone", "The server's time zone, like `Europe/London`. It decides when the day starts for members who haven't saved their own with `/time set`. Start typing to pick. UTC by default."],
+              ["timezone", "The server's time zone, like `Europe/London`. It decides when the day starts for members whose own time zone the bot can't tell: none saved, and no country role that gives one. Start typing to pick. UTC by default."],
               ["message", "The greeting, up to 1000 characters. `{user}` is the member (or members), `{server}` the server. Type `\\n` for a new line."],
             ],
           },

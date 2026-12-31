@@ -1182,7 +1182,7 @@ const FEATURE_PARTS = [
         commands: [
           ["/birthday set month day", "Saves your birthday. The year is never asked or kept."],
           ["/birthday remove [user]", "Forgets yours. Someone else's needs an admin."],
-          ["/birthday show [user]", "Shows a saved birthday."],
+          ["/birthday show [user]", "Shows a saved birthday. For your own, also which time zone your day follows."],
           ["/birthday upcoming", "The next 10 birthdays in the server, and when each one starts, shown in your own time."],
           ["/birthday setup [channel] [role] [timezone] [message]", "Turns it on or changes it. **Admins.**"],
           ["/birthday off", "Turns it off. Saved birthdays are kept. **Admins.**"],
@@ -1190,7 +1190,8 @@ const FEATURE_PARTS = [
         example: ["/birthday set month:3 day:15", "/birthday setup channel:#general role:@Birthday timezone:America/New_York"],
         tips: [
           "**Send test** on the **Birthdays** page (or `/test birthday`) posts the birthday message for you, without giving the role.",
-          "A member's day starts at midnight in their own time zone, the one they saved with `/time set`. Members who haven't saved one follow the server's time zone (`timezone`, or **Time zone** on the page).",
+          "A member's day starts at midnight in their own time zone. The bot uses the first it has: the one they saved, then the one their country role gives when that country has a single time zone (Germany, Japan, most countries), then the server's (`timezone`, or **Time zone** on the page).",
+          "Nobody has to type a time zone. When the bot can't tell a member's, `/birthday set` and `/birthday show` put menus under the answer: the member picks the time it is for them now, and that one tap saves their time zone, the same one `/time set` saves.",
           "Members whose day starts at the same time share one greeting.",
           "The bot checks every 5 minutes. The greeting is posted once, and the role goes to anyone whose birthday it still is: a member who saves their time zone on the day, or a role picked or fixed later, is caught at the next check.",
           "The role comes off when their day ends. 29 February birthdays are celebrated on the 28th in other years. Members who leave are forgotten.",

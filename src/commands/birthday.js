@@ -7,16 +7,17 @@
 //   /birthday setup [channel] [role] [timezone] [message]   turn it on or change it (Manage Server)
 //   /birthday off                              turn it off (Manage Server)
 //
-// A member's birthday starts at midnight in their own time zone (/time set),
-// or the server's when they haven't saved one. See birthdays/birthdays.js for
-// the greeting and the role.
+// A member's birthday starts at midnight in their own time zone: the one they
+// saved, else the one their country role gives, else the server's
+// (birthdays/birthdayZones.js). A member the bot can't tell it for gets menus
+// under /birthday set and /birthday show to pick it with one tap
+// (birthdayZoneMenu.js). See birthdays/birthdays.js for the greeting and the role.
 
 import { replyText } from "../messages/replies.js";
 import { ChannelType, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import {
   birthdaySettings,
   birthdayStart,
-  birthdayZone,
   dayReader,
   DEFAULT_TIMEZONE,
   daysUntil,
@@ -25,9 +26,11 @@ import {
   isValidTimeZone,
   MAX_BIRTHDAY_MESSAGE_LENGTH,
 } from "../birthdays/birthdays.js";
+import { createBirthdayZones, readBirthdayZone, ZoneSource } from "../birthdays/birthdayZones.js";
 import { roleProblem } from "../community/rolePanels.js";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
+import { createBirthdayZoneMenu, zoneMenuRows } from "./birthdayZoneMenu.js";
 import { variableRefusal } from "./commandHelpers.js";
 import { noTimeZones } from "../members/timeZones.js";
 import { Setting } from "../settings/guildSettings.js";
@@ -37,6 +40,9 @@ const UPCOMING_COUNT = 10;
 // At most this many birthdays get their exact start worked out for one list
 // (it only matters when very many share the next dates).
 const START_TIMES_WORKED_OUT = 100;
+// How long /birthday upcoming waits for Discord to send the roles of members
+// the bot hasn't seen. Past that, they are listed by the server's time zone.
+const ROLES_WAIT_MS = 2500;
 // Discord shows this in each reader's own time: <t:1767225600:f>.
 const timestamp = (ms, style) => `<t:${Math.floor(ms / 1000)}:${style}>`;
 const POST_PERMISSIONS = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages];
@@ -89,8 +95,11 @@ export function buildBirthdayCommandData() {
     .toJSON();
 }
 
-// Options: guildSettings, store (BirthdayStore; only needed to run the command), timeZones (TimeZoneStore), forcedLanguage, now
-export function createBirthdayCommand({ guildSettings, store, timeZones = noTimeZones, forcedLanguage, now = Date.now }) {
+// Options: guildSettings, store (BirthdayStore; only needed to run the command), timeZones (TimeZoneStore),
+// zones (birthdays/birthdayZones.js; made from timeZones when left out), forcedLanguage, now
+export function createBirthdayCommand({ guildSettings, store, timeZones = noTimeZones, forcedLanguage, now = Date.now, zones = createBirthdayZones({ timeZones, now }) }) {
+  const zoneMenu = createBirthdayZoneMenu({ timeZones, forcedLanguage, now });
+
   async function setup(interaction, answer) {
     const guild = interaction.guild;
     const saved = guildSettings.get(guild.id, Setting.BIRTHDAYS) ?? {};
@@ -133,11 +142,23 @@ export function createBirthdayCommand({ guildSettings, store, timeZones = noTime
   async function execute(interaction) {
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const text = (key, values) => translate(language, key, values);
-    // `note` is one more line under the answer.
-    const answer = async (status, key, values = {}, note = null) => {
+    // `note` is one more line under the answer, `components` the menus under that.
+    const answer = async (status, key, values = {}, { note = null, components = [] } = {}) => {
       const content = [replyText(status, key, text(key, values)), note].filter(Boolean).join("\n");
-      await interaction.reply({ content, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+      await interaction.reply({ content, components, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
       return result(status, key, values);
+    };
+    // For the member's own birthday: the line that says whose midnight their
+    // day starts at, and the menus to pick their time zone when the bot can't tell.
+    const ownZone = (serverTimezone) => {
+      const reading = readBirthdayZone({ timeZones, userId: interaction.user.id, member: interaction.member, serverTimezone, now: now() });
+      const note =
+        reading.source === ZoneSource.OWN
+          ? text("birthdayZoneOwn", { zone: reading.zone })
+          : reading.source === ZoneSource.COUNTRY
+            ? text("birthdayZoneCountry", { zone: reading.zone, role: `<@&${reading.role.id}>` })
+            : text("birthdayZonePick", { zone: reading.zone });
+      return { note, components: zoneMenuRows(reading, { language, now: now() }) };
     };
     if (!interaction.inCachedGuild()) {
       return answer(Status.REFUSED, "guildOnly");
@@ -158,10 +179,7 @@ export function createBirthdayCommand({ guildSettings, store, timeZones = noTime
         if (!config) {
           return answer(Status.SUCCESS, "birthdaySavedOff", { date });
         }
-        // Says whose midnight their day starts at, and how to make it their own.
-        const ownZone = timeZones.get(interaction.user.id);
-        const note = ownZone ? text("birthdayZoneOwn", { zone: ownZone }) : text("birthdayZoneServer", { zone: config.timezone });
-        return answer(Status.SUCCESS, "birthdaySaved", { date }, note);
+        return answer(Status.SUCCESS, "birthdaySaved", { date }, ownZone(config.timezone));
       }
       case "remove": {
         const user = interaction.options.getUser("user");
@@ -180,26 +198,35 @@ export function createBirthdayCommand({ guildSettings, store, timeZones = noTime
         if (!birthday) {
           return answer(Status.SUCCESS, "birthdayNotSaved", { user: `<@${userId}>` });
         }
-        return answer(Status.SUCCESS, "birthdayShow", { user: `<@${userId}>`, date: formatBirthday(language, birthday) });
+        const own = userId === interaction.user.id && config ? ownZone(config.timezone) : undefined;
+        return answer(Status.SUCCESS, "birthdayShow", { user: `<@${userId}>`, date: formatBirthday(language, birthday) }, own);
       }
       case "upcoming": {
         // Counted from today's date where each member is, so "today" shows while it is their day.
         const today = dayReader(now());
         const serverZone = config?.timezone ?? DEFAULT_TIMEZONE;
-        const byDays = store
-          .all(guildId)
-          .map((birthday) => {
-            const zone = birthdayZone(timeZones, birthday.userId, serverZone);
-            return { ...birthday, zone, days: daysUntil(birthday, today(zone)) };
-          })
-          .sort((a, b) => a.days - b.days);
-        if (byDays.length === 0) {
+        const saved = store.all(guildId);
+        if (saved.length === 0) {
           return answer(Status.SUCCESS, "birthdayUpcomingEmpty");
         }
+        const count = Math.min(UPCOMING_COUNT, saved.length);
+        const ranked = () =>
+          saved
+            .map((birthday) => {
+              const zone = zones.read(interaction.guild, birthday.userId, serverZone).zone;
+              return { ...birthday, zone, days: daysUntil(birthday, today(zone)) };
+            })
+            .sort((a, b) => a.days - b.days);
+        // A country role can move a member's day by up to a day either way, so
+        // the roles of everyone who can be among the next ones are read first.
+        const rough = ranked();
+        const near = rough.filter((birthday) => birthday.days <= rough[count - 1].days + 1).slice(0, START_TIMES_WORKED_OUT);
+        await zones.load(interaction.guild, near.map((birthday) => birthday.userId), { timeMs: ROLES_WAIT_MS }).catch(() => {});
+        const byDays = ranked();
         // Fewer days always means an earlier start, so only the birthdays that
         // can be among the next ones get their start worked out. It is when
         // the greeting and the role arrive: midnight where the member is.
-        const lastDays = byDays[Math.min(UPCOMING_COUNT, byDays.length) - 1].days;
+        const lastDays = byDays[count - 1].days;
         const next = byDays
           .filter((birthday) => birthday.days <= lastDays)
           .slice(0, START_TIMES_WORKED_OUT)
@@ -249,5 +276,5 @@ export function createBirthdayCommand({ guildSettings, store, timeZones = noTime
     await interaction.respond(choices);
   }
 
-  return { name: COMMAND_NAME, data: buildBirthdayCommandData(), execute, autocomplete };
+  return { name: COMMAND_NAME, data: buildBirthdayCommandData(), execute, autocomplete, componentPrefixes: zoneMenu.componentPrefixes };
 }

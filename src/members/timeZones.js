@@ -1,7 +1,7 @@
 // Each person's own time zone, set with /time set. It's one per person (not
 // per server), so /time shows their local time anywhere, /remind set at reads
 // "18:30" in it, /timestamp uses it by default, /userinfo shows it and their
-// birthday (birthdays/birthdays.js) starts at midnight in it.
+// birthday (birthdays/birthdayZones.js) starts at midnight in it.
 
 import { openDatabase } from "../storage/database.js";
 
