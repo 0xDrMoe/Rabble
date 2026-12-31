@@ -17,6 +17,25 @@
 
 export const CHANGELOG = [
   {
+    version: "3.101.0",
+    date: "2026-12-31",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "Fix permissions: when Rabble was added to a server without its permissions, one button gives them. It's in the setup message, in /checkup, on the dashboard's Server checkup, and in a private note to people who manage the server, at most once a week.",
+        ],
+      },
+      {
+        title: "Changed",
+        items: [
+          "The setup message is half as long and asks for one thing: open the dashboard and answer five quick questions.",
+          "/checkup now says first when Rabble is missing the permissions it asks for.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.100.4",
     date: "2026-12-31",
     changes: [

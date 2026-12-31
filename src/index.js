@@ -38,6 +38,7 @@ import { createEventScheduler } from "./events/eventScheduler.js";
 import { EventStore } from "./events/eventStore.js";
 import { createInteractionHandler } from "./interactionHandler.js";
 import { createInstallNudge } from "./guilds/installNudge.js";
+import { createPermissionRepair } from "./guilds/permissionRepair.js";
 import { AccountPrefStore } from "./members/accountPrefs.js";
 import { createMessageOptOut } from "./members/messageOptOut.js";
 import { createChannelNews } from "./news/channelNews.js";
@@ -698,7 +699,10 @@ async function start() {
   // Someone who added the bot to their own account is shown "Add Rabble to a
   // server" after a command, at most once a week. A custom bot is one server's own.
   const installNudge = isCustom ? null : createInstallNudge({ prefs: accountPrefs, dashboardUrl: config.dashboardUrl, forcedLanguage, logger });
-  const handleInteraction = createInteractionHandler({ commands, logger, forcedLanguage, actionLog, guildSettings, installNudge });
+  // Someone who manages a server that got Rabble without its permissions is shown
+  // the one-press repair after a command, at most once a week.
+  const permissionRepair = isCustom ? null : createPermissionRepair({ prefs: accountPrefs, dashboardUrl: config.dashboardUrl, forcedLanguage, logger });
+  const handleInteraction = createInteractionHandler({ commands, logger, forcedLanguage, actionLog, guildSettings, installNudge, permissionRepair });
   const guardCountryChannel = createCountryChannelGuard({ guildSettings, logger, actionLog, botDeletions });
 
   // If the /country channel is deleted, allow any channel again instead of

@@ -33,7 +33,10 @@ const SETUP_PERMISSIONS = PermissionFlagsBits.Administrator | PermissionFlagsBit
 // ackOptions: options for guardAcknowledgement (tests).
 // installNudge (guilds/installNudge.js): after a command from someone who added
 // the bot to their own account, suggests adding it to a server, now and then.
-export function createInteractionHandler({ commands, logger, forcedLanguage, actionLog = noActionLog, guildSettings, now = Date.now, ackOptions = {}, installNudge = null }) {
+// permissionRepair (guilds/permissionRepair.js): after a command from someone
+// who manages a server that got the bot without its permissions, offers the
+// one-press repair, now and then.
+export function createInteractionHandler({ commands, logger, forcedLanguage, actionLog = noActionLog, guildSettings, now = Date.now, ackOptions = {}, installNudge = null, permissionRepair = null }) {
   const perUser = createRateLimiter({ limit: ACTIONS_PER_WINDOW, windowMs: ACTIONS_WINDOW_MS, now });
 
   // True (after telling them) when this person is going too fast.
@@ -182,6 +185,7 @@ export function createInteractionHandler({ commands, logger, forcedLanguage, act
     await warnAboutNewProblems(interaction, before);
     await offerPro(interaction, outcome);
     await installNudge?.after(interaction, outcome);
+    await permissionRepair?.after(interaction);
   }
 
   async function handleComponent(interaction) {
