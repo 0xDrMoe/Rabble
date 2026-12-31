@@ -304,8 +304,9 @@ async function start() {
   const calendars = createCalendars({ store: new EventStore(db), guildSettings, logger, forcedLanguage: config.forcedLanguage });
   // Scheduled and repeating messages (/schedule).
   const scheduledMessages = new ScheduledMessageStore(db);
-  // Members' birthdays (/birthday).
+  // Members' birthdays (/birthday), which start at midnight in their own time zone (/time set).
   const birthdayStore = new BirthdayStore(db);
+  const timeZones = new TimeZoneStore(db);
   // When members joined and left, for the dashboard's member history.
   const memberEvents = new MemberEventStore(db);
   const leftNames = new LeftNameStore(db);
@@ -683,7 +684,7 @@ async function start() {
     dehoist,
     legalContact: process.env.LEGAL_CONTACT?.trim() || DEFAULT_LEGAL_CONTACT,
     accountPrefs,
-    timeZones: new TimeZoneStore(db),
+    timeZones,
     remapChannel: createChannelRemap({ database: db, guildSettings }),
     colors,
     quotes,
@@ -833,7 +834,7 @@ async function start() {
       scheduledMessageScheduler = createScheduledMessageScheduler({ client: readyClient, store: scheduledMessages, logger });
       scheduledMessageScheduler.start();
       birthdays?.stop();
-      birthdays = createBirthdays({ client: readyClient, guildSettings, store: birthdayStore, logger, forcedLanguage });
+      birthdays = createBirthdays({ client: readyClient, guildSettings, store: birthdayStore, timeZones, logger, forcedLanguage });
       birthdays.start();
       leveling.startVoiceXp(readyClient);
       voiceTime.start(readyClient);

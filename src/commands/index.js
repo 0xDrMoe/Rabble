@@ -261,7 +261,7 @@ export function createCommands({
     createTimestampCommand({ forcedLanguage, timeZones }),
     createTimeCommand({ timeZones, forcedLanguage }),
     createMyDataCommand({ contact: legalContact, forcedLanguage, privacyUrl: dashboardUrl ? `${dashboardUrl}/privacy` : undefined, accountPrefs }),
-    createBirthdayCommand({ guildSettings, store: birthdays, forcedLanguage }),
+    createBirthdayCommand({ guildSettings, store: birthdays, timeZones, forcedLanguage }),
     ...createLevelCommands({ levels, leveling, guildSettings, forcedLanguage, logger, featureUse }),
     ...createMusicCommands({ guildSettings, forcedLanguage, logger, music, playlists: musicPlaylists }),
     // Right-click apps: Report message, User info, Moderation history.
