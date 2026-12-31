@@ -337,6 +337,7 @@ describe("dashboard", () => {
       ping: 42,
       uptime: { percent: 100, days: expect.any(Array) },
       inviteUrl: expect.stringContaining(`client_id=${config.clientId}`),
+      accountInstall: false,
       partnerApply: null,
       supportServer: false,
       voteLink: false,
