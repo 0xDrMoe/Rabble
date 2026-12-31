@@ -2326,6 +2326,15 @@ function showLanding(failedLogin = false) {
     h("a", { class: "button big landing-step-action", href: dashboardHref }, icon("home"), t("landingDashboard")),
     h("a", { class: "button big landing-step-action", href: "/guide" }, icon("book"), t("landingOpenGuide")),
   ];
+  // For someone with no server to add it to. Hidden until the stats call says
+  // the bot can be added to an account (User Install in the Developer Portal).
+  const accountInstall = h(
+    "p",
+    { class: "landing-account", hidden: true },
+    h("a", { href: "/invite/account", target: "_blank", rel: "noopener" }, t("landingAccountLink")),
+    " ",
+    t("landingAccountText"),
+  );
   const status = h("span", { class: "landing-status" }, t("loading"));
   const stats = h("div", { class: "landing-stats", "aria-busy": "true" }, Array.from({ length: 6 }, () => h("span", { class: "sk sk-stat" })));
   const statsBand = h("section", { class: "landing-stats-band reveal", "aria-label": t("landingStatsTitle") }, stats);
@@ -2348,6 +2357,7 @@ function showLanding(failedLogin = false) {
         h("p", { class: "landing-tagline" }, t("landingTagline")),
         failedLogin ? h("p", { class: "landing-error", role: "alert" }, t("loginFailed")) : null,
         h("div", { class: "landing-actions" }, invites[0], login()),
+        accountInstall,
         h(
           "ul",
           { class: "landing-points" },
@@ -2482,6 +2492,7 @@ function showLanding(failedLogin = false) {
         link.href = data.inviteUrl;
         link.hidden = false;
       }
+      accountInstall.hidden = !data.accountInstall;
       status.replaceWith(landingStatus(data));
       stats.replaceChildren(...landingStats(data));
       stats.removeAttribute("aria-busy");
