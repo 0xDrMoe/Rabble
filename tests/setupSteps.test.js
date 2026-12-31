@@ -70,9 +70,10 @@ describe("the welcome on the Overview", () => {
   });
 });
 
-describe("the hello message's link in its text", () => {
-  it("stays the plain server page, which a login now comes back to", () => {
-    const url = "https://rabble.example.com/g/900000000000000001";
-    expect(introEmbed({ language: "en", dashboardUrl: url, countriesOff: false }).toJSON().description).toContain(`${url}\n`);
+describe("the hello message's way to the dashboard", () => {
+  it("is the button alone: the text names it and carries no address of its own", () => {
+    const text = introEmbed({ language: "en", dashboardUrl: "https://rabble.example.com", countriesOff: false }).toJSON().description;
+    expect(text).toContain("**Open dashboard**");
+    expect(text).not.toMatch(/https?:\/\//);
   });
 });

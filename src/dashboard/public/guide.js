@@ -41,7 +41,8 @@ const FEATURE_PARTS = [
         summary: "The few things to do once, after Rabble joins a server. The **Setup** card on the Overview page ticks them off as you go, and you can skip the ones you don't need.",
         who: "Admins (Manage Server).",
         steps: [
-          "**Open the dashboard.** When Rabble joins, it posts a setup message with an **Open dashboard** button. `/dashboard` gives anyone the same link later, and the dashboard only shows what they may manage.",
+          "**Open the dashboard.** When Rabble joins, it posts a setup message with an **Open dashboard** button. Five quick questions there cover the basics. `/dashboard` gives anyone the same link later, and the dashboard only shows what they may manage.",
+          "**Does the setup message say Rabble was added without its permissions?** Press **Fix permissions** under it and confirm on Discord's page. Nothing else in your server changes. `/checkup` and the Overview's **Server checkup** have the same button.",
           "**Starting from scratch?** The **Templates** page adds the channels, roles and features of a whole server in one go. Then carry on below.",
           "**Check the bot's role.** Drag it above every role it should give or take (country roles, autoroles, level rewards, the quarantine role) in *Server Settings → Roles*. The bot can never manage a role at or above its own.",
           "**Pick who can moderate** on the **Permissions** page. The **Simple** tab sets the mod role, staff role and dashboard access in one step (*One staff team* suits most servers). You can also use `/settings mod-role` and `/settings staff-role`. A server can have up to 5 mod roles and up to 5 staff roles: add more on the **Moderation** page.",
@@ -229,7 +230,7 @@ const FEATURE_PARTS = [
           "The account menu (top right) sets the language, style (clean, or the game-style Rumble look), theme, accent colour and spacing for your browser.",
           "**Everything you change here is posted in the logs channel with your name**, and listed on the Activity page.",
           "Logins last 7 days. Log out on shared computers.",
-          "The Overview's **Server checkup** lists what stops features working: permissions Rabble's role is missing, what each switched-on feature can't do for lack of a permission (server-wide or in its channel), roles it's set to give that sit above its own role, and channels in the settings that were deleted. Each one links to the page that fixes it.",
+          "The Overview's **Server checkup** lists what stops features working: permissions Rabble's role is missing, what each switched-on feature can't do for lack of a permission (server-wide or in its channel), roles it's set to give that sit above its own role, and channels in the settings that were deleted. Each one links to the page that fixes it, and **Fix** next to missing permissions adds Rabble again with all of them in one press.",
           "Every page also warns at the top when something switched on there is missing a permission, and saving a change that needs one Rabble doesn't have says so straight away. **Check again** reloads the warning after you fix it in Discord.",
           "Automod, Leveling and Anti-nuke (owner only) have a switch right on their Overview tile.",
           "Click any of the Overview's **Latest cases** to open that case: who, why, when, the DM result, and Edit reason or Delete. The case number on the **Cases** page and in a member's history opens the same window, and **Copy link** gives a link straight to it.",
@@ -1551,6 +1552,7 @@ const FEATURE_PARTS = [
         commands: [["/checkup", "Lists, per feature that's switched on, the permissions Rabble lacks server-wide or in the channel it uses, and roles it's set to give that sit above its own."]],
         example: ["/checkup"],
         tips: [
+          "**Added without its permissions?** Some links add Rabble with none of its own. `/checkup` then says so first, with a **Fix permissions** button: press it and confirm on Discord's page, and nothing else in the server changes. People with Manage Server also get a private note about it after a command, at most once a week.",
           "After a setup command, button or form that switches on something Rabble can't do yet, you get a private note listing what's missing.",
           "When a feature has to skip something (a welcome message, a level reward, a raid kick) because of a missing permission, Rabble posts a warning in the logs channel (else the mod-log), at most once a day for the same thing.",
           "**Optional** ones still work without it, only less well: Manage Webhooks makes busy logs faster, View Audit Log adds who did it.",

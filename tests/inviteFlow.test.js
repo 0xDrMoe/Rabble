@@ -32,7 +32,8 @@ describe("Add to Discord through the site", () => {
 
   it("lands on the new server's dashboard, logged in", async () => {
     const forgetBotGuilds = vi.fn();
-    const dash = await proDashboard({ discordExtra: { inviteUrl, forgetBotGuilds } });
+    const forgetGuild = vi.fn();
+    const dash = await proDashboard({ discordExtra: { inviteUrl, forgetBotGuilds, forgetGuild } });
     const { begin, state, cookies } = await start(dash, `/invite?guild=${G1}`);
     expect(begin.statusCode).toBe(302);
     expect(begin.headers.location).toBe(inviteUrl(state, INVITE_PERMISSIONS, G1));
@@ -40,6 +41,8 @@ describe("Add to Discord through the site", () => {
     expect(callback.headers.location).toBe(`/g/${G1}?added=1`);
     expect(cookieOf(callback, "rabble_session")).toBeDefined();
     expect(forgetBotGuilds).toHaveBeenCalledOnce();
+    // Added again to give the bot its permissions: the page it lands on reads the server's roles afresh.
+    expect(forgetGuild).toHaveBeenCalledExactlyOnceWith(G1);
     // The site's buttons point at /invite.
     const me = (await dash.send({ rabble_session: cookieOf(callback, "rabble_session") }, "GET", "/api/me")).json();
     expect(me.inviteUrl).toBe(`${ORIGIN}/invite`);
@@ -78,8 +81,9 @@ describe("Add to Discord through the site", () => {
 
   it("still reaches the new server's dashboard when the trip back can't be trusted", async () => {
     const forgetBotGuilds = vi.fn();
+    const forgetGuild = vi.fn();
     const exchangeCode = vi.fn(async () => ({ accessToken: "token", expiresInSeconds: 3600 }));
-    const dash = await proDashboard({ discordExtra: { inviteUrl, forgetBotGuilds, exchangeCode } });
+    const dash = await proDashboard({ discordExtra: { inviteUrl, forgetBotGuilds, forgetGuild, exchangeCode } });
     // The browser came back without the cookies from /invite (another browser,
     // or they ran out): the code isn't used, and a fresh login is started that
     // ends on the server's page.
@@ -94,6 +98,8 @@ describe("Add to Discord through the site", () => {
     const session = cookieOf(callback, "rabble_session");
     expect(session).toBeDefined();
     expect(forgetBotGuilds).toHaveBeenCalledTimes(2);
+    // Once when Discord said where the bot went, once when the fresh login ended there.
+    expect(forgetGuild.mock.calls).toEqual([[G1], [G1]]);
 
     // The same trip arriving a second time, now logged in: straight to the
     // server's page, and the login is kept.

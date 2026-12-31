@@ -11447,7 +11447,7 @@ export async function showOverview(guildId) {
 
   // Everything under the header can be arranged (Edit layout). The widths are
   // the ones the page's own layout gives each card on a wide screen.
-  const checkup = stats.checkup ? checkupCard(stats.checkup, guildId) : null;
+  const checkup = stats.checkup ? checkupCard(stats.checkup, guildId, { canRepair: manage && !data.devView }) : null;
   // Fresh from Add to Discord: the basics in one pass, before anything else.
   if (justAdded && manage && !data.devView) {
     queueMicrotask(() => openQuickSetup(data, () => route()));
@@ -11670,13 +11670,20 @@ function permissionSlot(data, pageId) {
 
 // Things that stop features working: missing permissions, roles above the
 // bot's, channels that were deleted (dashboard/checkup.js).
-function checkupCard(checkup, guildId) {
+// `canRepair`: the person may add Rabble to this server again, which gives it
+// the permissions it is missing in one press (GET /invite?guild=, which ends
+// back on this page). Not for a developer looking at someone else's server.
+function checkupCard(checkup, guildId, { canRepair = false } = {}) {
   if (!checkup.checked) {
     return null;
   }
   const problems = [
     checkup.missingPermissions.length > 0
-      ? { text: t("checkupPermissions", { permissions: checkup.missingPermissions.map(discordPermissionLabel).join(", ") }), help: t("checkupPermissionsHelp") }
+      ? {
+          text: t("checkupPermissions", { permissions: checkup.missingPermissions.map(discordPermissionLabel).join(", ") }),
+          help: t(canRepair ? "checkupPermissionsHelp" : "checkupPermissionsByHand"),
+          href: canRepair ? `/invite?guild=${guildId}` : null,
+        }
       : null,
     ...checkup.rolesTooHigh.map((role) => ({
       text: t("checkupRole", { role: `@${role.name}`, use: t(`checkupUse_${role.use}`) }),

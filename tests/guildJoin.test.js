@@ -1,7 +1,8 @@
-import { ChannelType } from "discord.js";
+import { ChannelType, PermissionFlagsBits, PermissionsBitField } from "discord.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { COUNTRY_COMMANDS, createGuildJoinHandler, pickIntroChannel, RECENT_JOIN_MS } from "../src/guilds/guildJoin.js";
+import { COUNTRY_COMMANDS, createGuildJoinHandler, introEmbed, pickIntroChannel, RECENT_JOIN_MS } from "../src/guilds/guildJoin.js";
 import { useGuildScope } from "../src/guilds/guildScope.js";
+import { INVITE_PERMISSIONS } from "../src/guilds/invite.js";
 import { translate } from "../src/i18n/i18n.js";
 import { turnUpdatesOff } from "../src/news/updatesChoice.js";
 import { GuildSettings, Setting } from "../src/settings/guildSettings.js";
@@ -15,23 +16,41 @@ function fakeChannel(id, { canSend = true, position = 0, type = ChannelType.Guil
   return { id, type, rawPosition: position, permissionsFor: () => ({ has: () => canSend }), send: vi.fn(async () => ({})) };
 }
 
-function fakeGuild({ systemChannel = null, channels = [], joinedTimestamp = NOW - 1000 } = {}) {
+const BOT_ID = "100000000000000020";
+const bits = (...names) => names.reduce((all, name) => all | PermissionFlagsBits[name], 0n);
+// Added from the site: every permission Rabble asks for.
+const ALL = BigInt(INVITE_PERMISSIONS);
+// Added with none of its own: what @everyone has in a server nobody changed.
+const BARE = bits("ViewChannel", "SendMessages", "EmbedLinks", "AttachFiles", "ReadMessageHistory");
+
+function fakeGuild({ systemChannel = null, channels = [], joinedTimestamp = NOW - 1000, permissions = ALL } = {}) {
   return {
     id: GUILD_ID,
     preferredLocale: "en-US",
     memberCount: 42,
     joinedTimestamp,
     systemChannel,
-    members: { me: { id: "bot" } },
+    client: { user: { id: BOT_ID } },
+    members: { me: { id: BOT_ID, permissions: new PermissionsBitField(permissions) } },
     channels: { cache: new Map(channels.map((channel) => [channel.id, channel])) },
   };
 }
 
-function handler(guildSettings = new GuildSettings()) {
+const SITE = "https://rabble.example.com";
+
+function handler(guildSettings = new GuildSettings(), dashboardUrl = SITE) {
   return {
     guildSettings,
-    join: createGuildJoinHandler({ guildSettings, logger, dashboardUrl: "https://rabble.example.com", now: () => NOW }),
+    join: createGuildJoinHandler({ guildSettings, logger, dashboardUrl, now: () => NOW }),
   };
+}
+
+// The hello message a server gets, as Discord would show it.
+async function hello({ dashboardUrl = SITE, ...server } = {}) {
+  const channel = fakeChannel("1");
+  await handler(new GuildSettings(), dashboardUrl).join.guildJoined(fakeGuild({ systemChannel: channel, ...server }));
+  const sent = channel.send.mock.calls[0][0];
+  return { text: sent.embeds[0].data.description, urls: sent.components.flatMap((row) => row.toJSON().components.map((button) => button.url)), labels: sent.components.flatMap((row) => row.toJSON().components.map((button) => button.label)) };
 }
 
 describe("pickIntroChannel", () => {
@@ -64,21 +83,29 @@ describe("guildJoined", () => {
     expect(Object.values(rules).every((rule) => rule.disabled)).toBe(true);
 
     const { embeds, allowedMentions } = channel.send.mock.calls[0][0];
-    const text = embeds[0].data.description;
     expect(embeds[0].data.title).toBe("Thanks for adding Rabble!");
-    expect(text).toContain(`https://rabble.example.com/g/${GUILD_ID}`);
-    expect(text).toContain("/country");
+    expect(embeds[0].data.description).toContain("press **Open dashboard** below");
     expect(allowedMentions).toEqual({ parse: [] });
   });
 
   it("keeps the settings of a server that had the bot before", async () => {
-    const { guildSettings, join } = handler();
+    // With no dashboard, where the message itself says that the country commands are off.
+    const { guildSettings, join } = handler(new GuildSettings(), null);
     await guildSettings.set(GUILD_ID, Setting.LOGS_CHANNEL, "200000000000000001");
     const channel = fakeChannel("1");
     await join.guildJoined(fakeGuild({ systemChannel: channel }));
 
     expect(guildSettings.get(GUILD_ID, Setting.COMMAND_RULES)).toBeUndefined();
     expect(channel.send.mock.calls[0][0].embeds[0].data.description).not.toContain("/country");
+  });
+
+  it("notes how many permissions the bot arrived without", async () => {
+    logger.info.mockClear();
+    await hello({ permissions: BARE });
+    expect(logger.info).toHaveBeenCalledWith("Added to a server", expect.objectContaining({ guild: GUILD_ID, missingPermissions: new PermissionsBitField(ALL & ~BARE).toArray().length }));
+    logger.info.mockClear();
+    await hello();
+    expect(logger.info).toHaveBeenCalledWith("Added to a server", expect.objectContaining({ missingPermissions: 0 }));
   });
 
   it("does nothing when a server it joined long ago comes back online", async () => {
@@ -88,6 +115,77 @@ describe("guildJoined", () => {
 
     expect(channel.send).not.toHaveBeenCalled();
     expect(guildSettings.all(GUILD_ID)).toEqual({});
+  });
+});
+
+describe("what the setup message asks for", () => {
+  afterEach(() => useGuildScope(null));
+  const words = (text) => text.split(/\s+/).filter(Boolean).length;
+
+  it("is one thing: open the dashboard", async () => {
+    const { text, urls, labels } = await hello();
+    expect(text).toContain("**Start here:** press **Open dashboard** below and answer five quick questions.");
+    // The button it names is really there, under that name.
+    expect(labels).toEqual(["Open dashboard", "Read the guide"]);
+    expect(urls).toEqual([`${SITE}/g/${GUILD_ID}?added=1`, `${SITE}/guide`]);
+    // No list of commands to work through, and nothing about what is off.
+    expect(text).not.toContain("1. ");
+    expect(text).not.toContain("/country");
+    expect(text).not.toContain("permissions");
+  });
+
+  it("stays short", async () => {
+    const { text } = await hello();
+    // It was 206 words. Half of what is left is the paragraph about Rabble updates.
+    expect(words(text)).toBeLessThan(110);
+    expect(words(text.replace(translate("en", "joinUpdatesOn"), ""))).toBeLessThan(50);
+  });
+
+  it("lists the commands to start with where there is no dashboard", async () => {
+    const { text, urls } = await hello({ dashboardUrl: null });
+    expect(text).toContain("**Quick setup**\n1. Pick where moderation cases go:");
+    expect(text).toContain("/country");
+    expect(text).not.toContain("Open dashboard");
+    expect(urls).toEqual([]);
+  });
+
+  it("opens with the repair when the bot was added without its permissions", async () => {
+    const { text, urls, labels } = await hello({ permissions: BARE });
+    expect(text.startsWith(translate("en", "joinNoPermissions"))).toBe(true);
+    expect(labels).toEqual(["Fix permissions", "Open dashboard", "Read the guide"]);
+    expect(urls[0]).toBe(`${SITE}/invite?guild=${GUILD_ID}`);
+    // One press, not twelve permissions to give by hand to a role that doesn't exist.
+    expect(text).not.toContain("Manage Roles");
+    expect(text).not.toContain("My role");
+    expect(words(text)).toBeLessThan(140);
+  });
+
+  it("names a few permissions that were left out, with the same button", async () => {
+    const { text, urls } = await hello({ permissions: ALL & ~bits("ManageRoles", "BanMembers") });
+    expect(text).toContain("My role is missing permissions I asked for:** Ban Members, Manage Roles.");
+    expect(text).not.toContain(translate("en", "joinNoPermissions"));
+    expect(urls).toEqual([`${SITE}/invite?guild=${GUILD_ID}`, `${SITE}/g/${GUILD_ID}?added=1`, `${SITE}/guide`]);
+  });
+
+  it("sends a server's own bot to Discord under its own ID, not to the site that adds Rabble", async () => {
+    useGuildScope(() => true, { custom: true });
+    const { urls } = await hello({ permissions: BARE });
+    expect(urls[0]).toBe(`https://discord.com/oauth2/authorize?client_id=${BOT_ID}&scope=bot+applications.commands&permissions=${INVITE_PERMISSIONS}&guild_id=${GUILD_ID}`);
+  });
+
+  it("names every missing permission when there is no button to press", () => {
+    const missing = ["Kick Members", "Ban Members", "Manage Roles", "Manage Channels"];
+    const text = introEmbed({ language: "en", dashboardUrl: SITE, missing }).data.description;
+    expect(text).toContain("Kick Members, Ban Members, Manage Roles, Manage Channels");
+    expect(text).not.toContain("Fix permissions");
+  });
+
+  it("says the same in every language, naming that language's own buttons", () => {
+    for (const language of ["en", "es", "de", "fr", "pt", "it", "ar"]) {
+      const text = introEmbed({ language, dashboardUrl: SITE, missing: Array.from({ length: 12 }, () => "x"), canRepair: true }).data.description;
+      expect(text, language).toContain(`**${translate(language, "dashboardOpen")}**`);
+      expect(text, language).toContain(`**${translate(language, "repairButton")}**`);
+    }
   });
 });
 

@@ -391,6 +391,7 @@ const INVITE_COOKIE = "rabble_invite";
 const OTHER_NEXT = /\/transcripts\/\d{17,20}\/\d{1,9}(\?k=[A-Za-z0-9_-]{22})?|\/pro(\?section=compare|\?back=\d{17,20})?|\/account(\?back=\d{17,20})?/;
 export const SAFE_NEXT = new RegExp(`^(?:${OTHER_NEXT.source}|${SERVER_PAGE.source})$`);
 const ADDED_NEXT = /^\/g\/\d{17,20}\?added=1$/;
+const DISCORD_ID_IN_PATH = /\d{17,20}/;
 // Adding the bot can take a while (picking a server, reading the permissions,
 // a captcha), so that trip gets longer than a plain login's 10 minutes.
 const INVITE_MINUTES = 60;
@@ -895,6 +896,14 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     return reply.header("Cache-Control", "no-store").redirect(discord.inviteUrl(state, INVITE_PERMISSIONS, guildId));
   });
 
+  // The bot was just added to a server (or added again, to give it its
+  // permissions): what the dashboard kept about its servers and about this
+  // one is out of date, and the page the person lands on must not show it.
+  function botJustAdded(guildId) {
+    discord.forgetBotGuilds?.();
+    discord.forgetGuild?.(guildId);
+  }
+
   // The trip back from Discord couldn't be trusted or finished (see `reason`).
   // When Discord says which server the bot was just added to, that isn't the
   // end of the road: the bot IS in the server, so the person still belongs on
@@ -910,7 +919,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       // Still logged in from before (the same trip arriving twice, say): no error to show.
       return reply.redirect(loggedIn ? "/servers" : "/?login=failed");
     }
-    discord.forgetBotGuilds?.();
+    botJustAdded(guildId);
     const page = `/g/${guildId}?added=1`;
     return loggedIn ? reply.redirect(page) : beginLogin(reply, page);
   }
@@ -961,13 +970,13 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     // plain login. The page itself checks they may manage that server.
     const addedTo = inviting && DISCORD_ID.test(request.query?.guild_id ?? "") ? request.query.guild_id : null;
     if (addedTo) {
-      discord.forgetBotGuilds?.();
+      botJustAdded(addedTo);
       logger.info("Bot added through the site", { userId: user.id, guildId: addedTo });
       return reply.redirect(`/g/${addedTo}?added=1`);
     }
     const target = next.valid && SAFE_NEXT.test(next.value ?? "") ? next.value : "/servers";
     if (ADDED_NEXT.test(target)) {
-      discord.forgetBotGuilds?.();
+      botJustAdded(target.match(DISCORD_ID_IN_PATH)?.[0]);
     }
     return reply.redirect(target);
   });

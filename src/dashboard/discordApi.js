@@ -351,6 +351,15 @@ export function createDiscordApi({ config, fetch = globalThis.fetch, rest, logge
 
     // The bot was just added somewhere: read its server list again.
     forgetBotGuilds: () => botGuilds.forget("all"),
+    // The bot was just added to this server, or added again to get its
+    // permissions: its roles there, the server's roles and the channels it
+    // can see may all have changed, and the page it lands on shows them.
+    forgetGuild: (guildId) => {
+      guilds.forget(guildId);
+      channels.forget(guildId);
+      botMembers.forget(guildId);
+      members.forget(`${guildId}:${config.clientId}`);
+    },
 
     // Swaps the code Discord sent back for an access token.
     async exchangeCode(code) {

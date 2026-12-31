@@ -98,20 +98,34 @@ describe("setup message", () => {
     expect(missingInvitePermissions({ permissions: { has: (bit) => bit === PermissionFlagsBits.Administrator } })).toEqual([]);
   });
 
-  it("posts a checklist with clickable commands, missing permissions and buttons", async () => {
+  const inviteBits = Object.values(PermissionFlagsBits).filter((bit) => (BigInt(INVITE_PERMISSIONS) & bit) === bit);
+
+  it("posts clickable commands, the missing permissions and buttons", async () => {
     rememberCommands(COMMANDS);
-    const { guild, channel } = fakeGuild([PermissionFlagsBits.SendMessages]);
+    const { guild, channel } = fakeGuild(inviteBits.filter((bit) => bit !== PermissionFlagsBits.ManageRoles));
     const join = createGuildJoinHandler({ guildSettings: new GuildSettings(), logger, dashboardUrl: "https://rabble.example.com", now: () => MONDAY });
     await join.guildJoined(guild);
     const sent = channel.send.mock.calls[0][0];
     const text = sent.embeds[0].data.description;
+    expect(text).toContain("</guide:11>");
+    expect(text).toContain("My role is missing permissions I asked for:** Manage Roles.");
+    const buttons = sent.components[0].toJSON().components;
+    expect(buttons.map((button) => button.url ?? button.custom_id)).toEqual([
+      `https://rabble.example.com/invite?guild=${GUILD_ID}`,
+      `https://rabble.example.com/g/${GUILD_ID}?added=1`,
+      "https://rabble.example.com/guide",
+    ]);
+  });
+
+  it("posts a checklist with clickable commands where there is no dashboard", async () => {
+    rememberCommands(COMMANDS);
+    const { guild, channel } = fakeGuild(inviteBits);
+    const join = createGuildJoinHandler({ guildSettings: new GuildSettings(), logger, now: () => MONDAY });
+    await join.guildJoined(guild);
+    const text = channel.send.mock.calls[0][0].embeds[0].data.description;
     expect(text).toContain("**Quick setup**");
     expect(text).toContain("1. Pick where moderation cases go: </settings mod-log-channel:22>");
     expect(text).toContain("</guide:11>");
-    expect(text).toContain("My role is missing permissions I asked for:");
-    expect(text).toContain("Manage Roles");
-    const buttons = sent.components[0].toJSON().components;
-    expect(buttons.map((button) => button.url ?? button.custom_id)).toEqual([`https://rabble.example.com/g/${GUILD_ID}?added=1`, "https://rabble.example.com/guide"]);
   });
 });
 

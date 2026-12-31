@@ -3330,12 +3330,12 @@ export const COMMAND_PARTS = [
         usages: [
           {
             usage: "/checkup",
-            what: "Lists the missing permissions privately, with a button to the dashboard.",
+            what: "Lists the missing permissions privately, with a button to the dashboard. When Rabble was added without its permissions, it says so first and adds a **Fix permissions** button.",
             options: [],
           },
         ],
         example: ["/checkup"],
-        tips: ["Run it again after fixing a permission in Discord to check it worked."],
+        tips: ["**Fix permissions** adds Rabble again with the permissions it asks for. Confirm on Discord's page, and nothing else in the server changes.", "Run it again after fixing a permission in Discord to check it worked."],
       },
       {
         id: "cmduserinfo",
