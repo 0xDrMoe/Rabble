@@ -24,6 +24,7 @@ import { fillVariables } from "../dashboard/public/variables.js";
 import { reportIfMissing } from "../permissions/botAccess.js";
 import { servedGuilds } from "../guilds/guildScope.js";
 import { isValidTimeZone, noTimeZones } from "../members/timeZones.js";
+import { zonedToUtc } from "../utils/timestamps.js";
 
 // Still exported from here for the features that read it from birthdays.
 export { isValidTimeZone };
@@ -34,6 +35,7 @@ export const DEFAULT_TIMEZONE = "UTC";
 const CHECK_EVERY_MS = 5 * 60 * 1000;
 const DAYS_IN_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const HOUR_MS = 60 * 60 * 1000;
+const QUARTER_HOUR_MS = 15 * 60 * 1000;
 // How long to wait before trying again for a member Discord wouldn't give the
 // role to (or who couldn't be found), so a lasting problem costs two requests
 // an hour and not one at every check.
@@ -60,6 +62,9 @@ export function birthdaySettings(guildSettings, guildId) {
   };
 }
 
+// "2026-10-16" for a date. Keys sort the way the dates do.
+const dateKey = ({ year, month, day }) => `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+
 // Today's date in a time zone: { year, month, day, key: "2026-10-16" }.
 export function todayIn(timezone, now = Date.now()) {
   const parts = Object.fromEntries(
@@ -70,7 +75,7 @@ export function todayIn(timezone, now = Date.now()) {
   const year = Number(parts.year);
   const month = Number(parts.month);
   const day = Number(parts.day);
-  return { year, month, day, key: `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}` };
+  return { year, month, day, key: dateKey({ year, month, day }) };
 }
 
 // Reads today's date in any time zone at one moment, working each zone out
@@ -116,18 +121,44 @@ export function datesCelebratedAnywhere(now = Date.now()) {
   return [...dates.values()];
 }
 
-// Days from today until the next birthday (0 = today), for sorting what's coming up.
-export function daysUntil(birthday, today) {
+// The date a birthday is next celebrated, today included: { year, month, day }.
+// 29 February is the 28th in a year without one.
+export function nextBirthdayDate(birthday, today) {
   const start = Date.UTC(today.year, today.month - 1, today.day);
-  for (const year of [today.year, today.year + 1, today.year + 2, today.year + 3, today.year + 4]) {
+  for (const year of [today.year, today.year + 1]) {
     const day = birthday.month === 2 && birthday.day === 29 && !isLeapYear(year) ? 28 : birthday.day;
-    const date = Date.UTC(year, birthday.month - 1, day);
-    if (date >= start) {
-      return Math.round((date - start) / 86_400_000);
+    if (Date.UTC(year, birthday.month - 1, day) >= start) {
+      return { year, month: birthday.month, day };
     }
   }
-  return 366;
+  return { year: today.year + 1, month: birthday.month, day: birthday.day };
 }
+
+// Days from today until the next birthday (0 = today), for sorting what's coming up.
+export function daysUntil(birthday, today) {
+  const next = nextBirthdayDate(birthday, today);
+  return Math.round((Date.UTC(next.year, next.month - 1, next.day) - Date.UTC(today.year, today.month - 1, today.day)) / 86_400_000);
+}
+
+// The first moment (in ms) of a date in a time zone. That is midnight, except
+// where the clocks jump over midnight that day: there the date starts at the
+// jump. Midnight read as a clock time can land on the wrong side of such a
+// jump, so the answer is walked to the edge of the date.
+export function startOfDay(date, timezone) {
+  const key = dateKey(date);
+  let start = zonedToUtc(date, timezone);
+  for (let step = 0; step < 12 && todayIn(timezone, start).key < key; step += 1) {
+    start += QUARTER_HOUR_MS;
+  }
+  for (let step = 0; step < 12 && todayIn(timezone, start - QUARTER_HOUR_MS).key >= key; step += 1) {
+    start -= QUARTER_HOUR_MS;
+  }
+  return start;
+}
+
+// The moment (in ms) a birthday next starts, or started today, where its
+// member is: when the greeting and the role arrive.
+export const birthdayStart = (birthday, timezone, today = todayIn(timezone)) => startOfDay(nextBirthdayDate(birthday, today), timezone);
 
 // "15 March" in the reader's language.
 export const formatBirthday = (language, { month, day }) =>

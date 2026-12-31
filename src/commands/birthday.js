@@ -3,7 +3,7 @@
 //   /birthday set month:<1-12> day:<1-31>     save your birthday (no year)
 //   /birthday remove [user]                    forget yours (someone else's needs Manage Server)
 //   /birthday show [user]                      see a saved birthday
-//   /birthday upcoming                         the next birthdays in this server
+//   /birthday upcoming                         the next birthdays in this server, and when each one starts
 //   /birthday setup [channel] [role] [timezone] [message]   turn it on or change it (Manage Server)
 //   /birthday off                              turn it off (Manage Server)
 //
@@ -15,6 +15,7 @@ import { replyText } from "../messages/replies.js";
 import { ChannelType, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import {
   birthdaySettings,
+  birthdayStart,
   birthdayZone,
   dayReader,
   DEFAULT_TIMEZONE,
@@ -33,6 +34,11 @@ import { Setting } from "../settings/guildSettings.js";
 
 const COMMAND_NAME = "birthday";
 const UPCOMING_COUNT = 10;
+// At most this many birthdays get their exact start worked out for one list
+// (it only matters when very many share the next dates).
+const START_TIMES_WORKED_OUT = 100;
+// Discord shows this in each reader's own time: <t:1767225600:f>.
+const timestamp = (ms, style) => `<t:${Math.floor(ms / 1000)}:${style}>`;
 const POST_PERMISSIONS = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages];
 const TIME_ZONES = ["UTC", ...Intl.supportedValuesOf("timeZone").filter((zone) => zone !== "UTC")];
 
@@ -180,20 +186,37 @@ export function createBirthdayCommand({ guildSettings, store, timeZones = noTime
         // Counted from today's date where each member is, so "today" shows while it is their day.
         const today = dayReader(now());
         const serverZone = config?.timezone ?? DEFAULT_TIMEZONE;
-        const next = store
+        const byDays = store
           .all(guildId)
-          .map((birthday) => ({ ...birthday, days: daysUntil(birthday, today(birthdayZone(timeZones, birthday.userId, serverZone))) }))
-          .sort((a, b) => a.days - b.days)
-          .slice(0, UPCOMING_COUNT);
-        if (next.length === 0) {
+          .map((birthday) => {
+            const zone = birthdayZone(timeZones, birthday.userId, serverZone);
+            return { ...birthday, zone, days: daysUntil(birthday, today(zone)) };
+          })
+          .sort((a, b) => a.days - b.days);
+        if (byDays.length === 0) {
           return answer(Status.SUCCESS, "birthdayUpcomingEmpty");
         }
-        const lines = next.map(
-          (birthday) =>
-            `• ${formatBirthday(language, birthday)}: <@${birthday.userId}>${birthday.days === 0 ? ` 🎂 ${text("birthdayToday")}` : ""}`,
-        );
+        // Fewer days always means an earlier start, so only the birthdays that
+        // can be among the next ones get their start worked out. It is when
+        // the greeting and the role arrive: midnight where the member is.
+        const lastDays = byDays[Math.min(UPCOMING_COUNT, byDays.length) - 1].days;
+        const next = byDays
+          .filter((birthday) => birthday.days <= lastDays)
+          .slice(0, START_TIMES_WORKED_OUT)
+          .map((birthday) => ({ ...birthday, startsAt: birthdayStart(birthday, birthday.zone, today(birthday.zone)) }))
+          .sort((a, b) => a.startsAt - b.startsAt)
+          .slice(0, UPCOMING_COUNT);
+        const lines = next.map((birthday) => {
+          const when =
+            birthday.days === 0
+              ? `🎂 ${text("birthdayToday")}`
+              : `· ${text("birthdayStarts", { time: timestamp(birthday.startsAt, "f"), relative: timestamp(birthday.startsAt, "R") })}`;
+          return `• ${formatBirthday(language, birthday)}: <@${birthday.userId}> ${when}`;
+        });
+        // The date is the member's own; the time next to it is the reader's.
+        const note = next.some((birthday) => birthday.days > 0) ? `-# ${text("birthdayUpcomingNote")}` : null;
         await interaction.reply({
-          content: [text("birthdayUpcomingTitle"), ...lines].join("\n").slice(0, 2000),
+          content: [text("birthdayUpcomingTitle"), ...lines, note].filter(Boolean).join("\n").slice(0, 2000),
           flags: MessageFlags.Ephemeral,
           allowedMentions: { parse: [] },
         });
