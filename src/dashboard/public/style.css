@@ -1663,6 +1663,63 @@ a.stat:hover {
   transform: translateY(-50%);
 }
 
+/* The Overview's "Suggested for this server" card (featureSuggestions in
+   dashboard.js): up to three features side by side, each with what it does,
+   why it fits this server, and its two buttons at the bottom. */
+.suggestions > .help {
+  margin: 4px 0 0;
+}
+
+.suggestion-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+  gap: 10px;
+}
+
+.suggestion {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
+  align-items: start;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--tone, var(--accent)) 30%, var(--border));
+  border-radius: var(--radius-sm);
+  background: linear-gradient(120deg, color-mix(in srgb, var(--tone, var(--accent)) 8%, var(--surface)), var(--surface) 80%);
+}
+
+.suggestion-text {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.suggestion-text strong {
+  overflow-wrap: anywhere;
+}
+
+.suggestion-text p {
+  margin: 0;
+  font-size: 0.92rem;
+  overflow-wrap: anywhere;
+}
+
+.suggestion-text .suggestion-why {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.suggestion-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .checkup-list {
   list-style: none;
   margin: 8px 0 0;

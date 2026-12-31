@@ -183,6 +183,9 @@ import { AiPolicyReviews } from "../ai/policyReviews.js";
 import { AiFlagStore, createFlagReporter } from "../ai/flagStore.js";
 import { ProFunnel } from "../plans/proFunnel.js";
 import { createPlanUsage } from "./planUsage.js";
+import { createSuggestions } from "./suggestions.js";
+import { MAX_SHOWN, SUGGESTION_IDS, SuggestionStep } from "./public/featureSuggestions.js";
+import { SuggestionCounts } from "../stats/suggestionCounts.js";
 import { createTicketAssistant, DEFAULT_BOT_MONTHLY_LIMIT } from "../ai/ticketAssistant.js";
 import { QuoteStore } from "../quotes/quoteStore.js";
 
@@ -603,6 +606,15 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   const formFeeds = new FormFeedStore(db);
   // How close a server is to its plan's limits, for the Overview's usage meters.
   const planUsage = createPlanUsage({ guildSettings, feeds, formFeeds, scheduledMessages, applications, economy, logger });
+  // Which features fit a server, for the suggestions on its Overview (suggestions.js).
+  const { suggestionsFor } = createSuggestions({ guildSettings, applications, economy, levels, cases: store, audits: db, logger });
+  // How often each suggestion was shown, opened and hidden, as counts (stats/suggestionCounts.js).
+  const suggestionCounts = new SuggestionCounts(db);
+  try {
+    suggestionCounts.prune();
+  } catch (error) {
+    logger.warn("Couldn't clear old suggestion counts", { error });
+  }
   const botStats = new BotStatsStore(db);
   // Outages and their timelines, for /status and the Developer page.
   const incidents = new IncidentStore(db);
@@ -1108,7 +1120,9 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
 
   // The session, server and access level for /api/guilds/:id routes, or
   // undefined after replying 401, 403 or 404. `manage` routes need Access.MANAGE.
-  async function requireGuild(request, reply, { manage = false, page = false } = {}) {
+  // `settle: false`: a write that goes by nothing Discord says (a count), so
+  // it needn't ask Discord for the server again first.
+  async function requireGuild(request, reply, { manage = false, page = false, settle = true } = {}) {
     const session = requireSession(request, reply, { page });
     if (!session) {
       return undefined;
@@ -1147,7 +1161,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     // Pages are shown what Discord said a moment ago (discordApi.js keeps it
     // for a few minutes). A change is checked against what Discord says now:
     // who owns the server, and which roles and channels exist.
-    if (!READ_METHODS.has(request.method) && typeof discord.settleGuild === "function") {
+    if (settle && !READ_METHODS.has(request.method) && typeof discord.settleGuild === "function") {
       await discord.settleGuild(guildId).catch(() => {});
     }
     return { session, guildId, access };
@@ -1463,10 +1477,14 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   // "**What happened** and where"; `lines` are the Activity page's lines. In
   // Discord, `sections` ([{ label, lines }], one per setting) become fields and
   // `notes` the description; without sections the lines are the description.
-  async function logAction(guildId, session, summary, lines = [], undo = null, { sections, notes = [] } = {}) {
+  // `setsUp: false`: a change that isn't setting the server up, like turning a
+  // suggestion down, so it doesn't count as that (stats/serverGrowth.js).
+  async function logAction(guildId, session, summary, lines = [], undo = null, { sections, notes = [], setsUp = true } = {}) {
     try {
       activity.add({ guildId, userId: session.userId, userName: session.username, summary, lines, undo });
-      serverGrowth.setUp(guildId);
+      if (setsUp) {
+        serverGrowth.setUp(guildId);
+      }
     } catch (error) {
       logger.warn("Couldn't save a dashboard change", { guildId, error });
     }
@@ -1586,7 +1604,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   // The Developer section's routes (developer.js): bot developers only.
   // Incidents: the public list, the developers' controls and the outage watcher (routes/incidents.js).
   registerIncidentRoutes(app, { incidents, botStats, botHealth, developers, devActions, requireSession, logger });
-  registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, serverGrowth, feeds, devActions, incidents, plans, applications: proApplications, news, accountPrefs, aiFlags, aiPolicies, funnel: proFunnel, featureUse, logger });
+  registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, serverGrowth, feeds, devActions, incidents, plans, applications: proApplications, news, accountPrefs, aiFlags, aiPolicies, funnel: proFunnel, featureUse, suggestionCounts, logger });
 
   // The bot's member in a server, for what Rabble may do there, or null when
   // Discord didn't say. Kept for a while like a server's details, unless `fresh`.
@@ -1749,14 +1767,43 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     return { plan: planJson(guildId, session) };
   });
 
-  // Top commands (30 days) and the server checkup, for the Overview.
+  // Top commands (30 days), the server checkup and the features that fit
+  // this server, for the Overview.
   async function overviewExtras(guildId) {
     const [guild, channels, me] = await Promise.all([discord.guild(guildId), discord.channels(guildId), botMemberOf(guildId)]);
     return {
       commandUsage: commandUsage.top(guildId, { days: STATS_DAYS }),
       checkup: serverCheckup({ guildId, guild, channels, me, settings: guildSettings.all(guildId), botId: discord.clientId }),
+      // [{ id, why, values }], best first, hidden ones included: the page
+      // leaves those out and can bring them back (public/featureSuggestions.js).
+      suggestions: suggestionsFor(guildId, guild),
     };
   }
+
+  // The Overview says which suggestions it showed, and which one was opened.
+  // Counted per suggestion and day, never who or which server
+  // (stats/suggestionCounts.js). Only what this server is really being
+  // suggested counts.
+  app.post("/api/guilds/:id/suggestions/count", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (request, reply) => {
+    const access = await requireGuild(request, reply, { manage: true, settle: false });
+    if (!access) {
+      return reply;
+    }
+    const { step, ids } = request.body ?? {};
+    const known = Array.isArray(ids) && ids.length > 0 && ids.length <= MAX_SHOWN && ids.every((id) => SUGGESTION_IDS.includes(id));
+    if (!known || ![SuggestionStep.SHOWN, SuggestionStep.OPENED].includes(step)) {
+      return reply.code(400).send({ error: "bad-suggestion" });
+    }
+    // Without Discord's answer fewer fit, so fewer count: never a wrong one.
+    const guild = await discord.guild(access.guildId).catch(() => null);
+    const fitting = new Set(suggestionsFor(access.guildId, guild).map((suggestion) => suggestion.id));
+    for (const id of new Set(ids)) {
+      if (fitting.has(id)) {
+        suggestionCounts.count(id, step);
+      }
+    }
+    return { ok: true };
+  });
 
   // What each switched-on feature can't do because the bot lacks a permission
   // (server-wide or in the channel it uses), for the warning on every page.
@@ -1836,7 +1883,15 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     const { lines, sections, notes, undo } = await saveSettings(guildId, guild, changes, channels);
     if (lines.length > 0) {
       logger.info("Dashboard settings change", { guildId, userId: session.userId, settings: Object.keys(changes) });
-      await logAction(guildId, session, "**Settings changed**", lines, undo, { sections, notes });
+      // Turning suggestions down is a change like any other, but not setting the server up.
+      const setsUp = Object.keys(undo).some((setting) => setting !== Setting.SUGGESTIONS_HIDDEN);
+      await logAction(guildId, session, "**Settings changed**", lines, undo, { sections, notes, setsUp });
+    }
+    // Each suggestion (or "all") hidden just now, for the Developer page's counts.
+    const hidden = undo[Setting.SUGGESTIONS_HIDDEN];
+    if (hidden) {
+      const before = new Set(hidden.before ?? []);
+      (hidden.after ?? []).filter((id) => !before.has(id)).forEach((id) => suggestionCounts.count(id, SuggestionStep.HIDDEN));
     }
     return { settings: settingsJson(guildId) };
   });

@@ -46,6 +46,7 @@ import { checkCardLook, describeCardLook, InvalidCardLook } from "../images/card
 import { checkCalendars, describeCalendars, InvalidCalendars } from "../events/options.js";
 import { OLD_UPDATES_OFF } from "../news/updatesChoice.js";
 import { Setting } from "../settings/guildSettings.js";
+import { HIDE_ALL, HIDEABLE, suggestionOf } from "./public/featureSuggestions.js";
 import { variableError } from "./public/variables.js";
 import { ceilingFor, exceedsLimit, limitFor, Plan, PLAN_LIMITS, proRaises } from "./public/planLimits.js";
 
@@ -156,6 +157,7 @@ export const SETTING_RULES = Object.freeze({
   [Setting.CALENDARS]: { kind: "calendars", types: POSTING_CHANNELS, label: "Event calendars" },
   [Setting.CHANNEL_AUTOMATION]: { kind: "channelAutomation", label: "Channel automation" },
   [Setting.SETUP_SKIPPED]: { kind: "setupSteps", label: "Skipped setup steps" },
+  [Setting.SUGGESTIONS_HIDDEN]: { kind: "suggestions", label: "Hidden feature suggestions" },
   [Setting.LOG_ROUTES]: { kind: "logRoutes", types: POSTING_CHANNELS, label: "Log channels per log type" },
   // Only the owner or whoever added the bot may change these (checked by the dashboard route).
   [Setting.COMMAND_RULES]: { kind: "commandRules", types: IGNORABLE_CHANNELS, label: "Command permissions", permissionsOnly: true },
@@ -214,6 +216,14 @@ function checkValue(setting, value, { guildId, channels, roles, colors = [], pla
       }
       const steps = SETUP_STEPS.filter((step) => value.includes(step));
       return steps.length > 0 ? steps : null;
+    }
+    case "suggestions": {
+      if (!Array.isArray(value) || !value.every((id) => HIDEABLE.includes(id))) {
+        throw new InvalidSetting(setting, "Unknown feature suggestion.");
+      }
+      // "Hide all" covers the rest, so it is saved alone.
+      const hidden = value.includes(HIDE_ALL) ? [HIDE_ALL] : HIDEABLE.filter((id) => value.includes(id));
+      return hidden.length > 0 ? hidden : null;
     }
     case "teamRoles":
     case "roles": {
@@ -767,6 +777,16 @@ export function checkSettingChanges(changes, server) {
 }
 
 // "<@&123>", "<#456>", "<@&1>, <@&2>", "Edited messages, Members joining" or "none", for the log entry.
+// Which feature suggestions a server hid, by name ("Applications, Economy").
+function describeHiddenSuggestions(value) {
+  const hidden = Array.isArray(value) ? value : [];
+  if (hidden.includes(HIDE_ALL)) {
+    return "all of them";
+  }
+  const names = hidden.map((id) => suggestionOf(id)?.label).filter(Boolean);
+  return names.length > 0 ? names.join(", ") : "*none*";
+}
+
 export function describeValue(setting, value) {
   if (SETTING_RULES[setting]?.kind === "countryRoles") {
     return describeCountryOptions(value);
@@ -782,6 +802,9 @@ export function describeValue(setting, value) {
   }
   if (SETTING_RULES[setting]?.kind === "ticketAi") {
     return describeTicketAi(value);
+  }
+  if (SETTING_RULES[setting]?.kind === "suggestions") {
+    return describeHiddenSuggestions(value);
   }
   if (SETTING_RULES[setting]?.kind === "onByDefault") {
     return value === false ? "off" : "on";
@@ -900,7 +923,7 @@ export function describeValue(setting, value) {
 
 // Settings that are one value (a channel, a role, some text, on or off): their
 // change is "before → after". Every other setting lists only what changed in it.
-const WHOLE_VALUE_KINDS = new Set(["role", "givableRole", "channel", "text", "flag", "onByDefault", "nativePermissions", "preset"]);
+const WHOLE_VALUE_KINDS = new Set(["role", "givableRole", "channel", "text", "flag", "onByDefault", "nativePermissions", "preset", "suggestions"]);
 
 // What a saved value means when compared, so unset and the defaults compare equal.
 const NORMALIZE = {

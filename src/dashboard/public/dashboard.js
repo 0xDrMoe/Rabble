@@ -28,6 +28,7 @@ import { GRID_COLUMNS } from "./layoutModel.js";
 import { createSaveState } from "./saveState.js";
 import { canTick, countItems, emptiedCategories, FEATURE_PAGE, outOfRoom, planItems, suggestedItems, toggleItem } from "./templateSelection.js";
 import { setupStarted, setupSteps } from "./setupSteps.js";
+import { HIDE_ALL, hiddenSuggestions, shownSuggestions, suggestionOf, SuggestionStep } from "./featureSuggestions.js";
 import {
   aiReady, api, ApiError, automationOn, AUTOMOD_RULES, canManageGuild, card, CHANNEL, channelLabel, channelPrefix, closeMenus, currentUrl, DAY_MS,
   discordPermissionLabel, earlyStageNote, failed, field, fillPermissionSlot, filterKeys, formatCount, formatDate, formatDuration, formatMoney, formatNumber,
@@ -1385,6 +1386,36 @@ function devOverviewContent(data, { requests, refresh }) {
         ),
   );
 
+  // The Overview's feature suggestions: how often each one was shown, opened
+  // and hidden (stats/suggestionCounts.js). Counts, never who or where.
+  const suggestions = data.suggestions;
+  const suggestionCount = (value, good) => h("td", { class: "num" }, good && value > 0 ? h("span", { class: "badge badge-green" }, formatNumber(value)) : formatNumber(value));
+  const suggestionsCard = card(
+    t("devSuggestTitle"),
+    "sparkles",
+    "purple",
+    h("p", { class: "help" }, t("devSuggestHelp", { days: suggestions?.days ?? 30 })),
+    !suggestions || suggestions.suggestions.every((entry) => entry.shown + entry.opened + entry.hidden === 0)
+      ? h("p", { class: "muted empty" }, t("devUpgradesNone"))
+      : [
+          h(
+            "div",
+            { class: "table-wrap" },
+            h(
+              "table",
+              { class: "table dev-suggestions" },
+              h("thead", {}, h("tr", {}, h("th", {}, t("devSuggestName")), h("th", { class: "num" }, t("devSuggestShown")), h("th", { class: "num" }, t("devSuggestOpened")), h("th", { class: "num" }, t("devSuggestHidden")))),
+              h(
+                "tbody",
+                {},
+                suggestions.suggestions.map((entry) => h("tr", {}, h("td", {}, suggestionName(entry.id)), suggestionCount(entry.shown), suggestionCount(entry.opened, true), suggestionCount(entry.hidden))),
+              ),
+            ),
+          ),
+          suggestions.hiddenAll > 0 ? h("p", { class: "help" }, t("devSuggestHiddenAll", { count: formatNumber(suggestions.hiddenAll) })) : null,
+        ],
+  );
+
   const biggestCard = card(
     t("devBiggestTitle"),
     "trophy",
@@ -1558,7 +1589,7 @@ function devOverviewContent(data, { requests, refresh }) {
     jump,
     devSection("glance", null, tiles),
     devSection("health", t("devSectionHealthHelp"), h("div", { class: "dev-grid" }, uptimeCard, incidentsCard, errorsCard)),
-    devSection("use", t("devSectionUseHelp"), h("div", { class: "dev-grid wide" }, growthCard, newServersCard, upgradesCard, commandsCard, newFeaturesCard, featureCard, biggestCard)),
+    devSection("use", t("devSectionUseHelp"), h("div", { class: "dev-grid wide" }, growthCard, newServersCard, upgradesCard, commandsCard, newFeaturesCard, suggestionsCard, featureCard, biggestCard)),
     devSection("system", t("devSectionSystemHelp"), h("div", { class: "dev-grid wide" }, processCard, maintenanceCard)),
     devSection("team", t("devSectionTeamHelp"), h("div", { class: "dev-grid" }, newsCard, requests, actionsCard)),
   ].filter(Boolean);
@@ -11502,17 +11533,20 @@ export async function showOverview(guildId) {
   if (justAdded && manage && !data.devView) {
     queueMicrotask(() => openQuickSetup(data, () => route()));
   }
-  const featureList = manage ? featuresCard(data) : null;
+  // Features that fit this server, once the welcome and the quick setup are out of the way.
+  const suggested = manage && !justAdded ? featureSuggestions(data, stats.suggestions) : NO_SUGGESTIONS;
+  const featureList = manage ? featuresCard(data, suggested.restore) : null;
   const planInfo = manage ? planCard(data) : null;
   const setup = manage && !justAdded ? setupCard(data) : null;
   const chartCard = card(t("chartTitle"), "chart", "pink", legend, chartBox);
-  const overviewCards = h("div", { class: "overview-cards" }, tiles, checkup, featureList, planInfo, setup, chartCard, lists);
+  const overviewCards = h("div", { class: "overview-cards" }, tiles, checkup, suggested.card, featureList, planInfo, setup, chartCard, lists);
   const board = layoutBoard({
     page: "overview",
     container: overviewCards,
     items: [
       { id: "tiles", element: tiles, span: 12, label: t("layoutTiles") },
       { id: "checkup", element: checkup, span: 12, label: t("checkupTitle") },
+      { id: "suggestions", element: suggested.card, span: 12, label: t("suggestTitle") },
       { id: "features", element: featureList, span: 12, label: t("featuresTitle") },
       { id: "plan", element: planInfo, span: 12, label: t("layoutPlan") },
       { id: "setup", element: setup, span: 12, label: t("setupTitle") },
@@ -11848,8 +11882,135 @@ function featureToggle(data, page, tileElement) {
   return h("label", { class: "switch feature-switch" }, input);
 }
 
-// Every feature with an on/off state, linking to its page.
-function featuresCard(data) {
+// Suggestions counted as shown since the page was loaded ("<server>:<name>"),
+// so going back and forth to an Overview counts once. In memory only.
+const suggestionsCounted = new Set();
+
+// Tells the server that suggestions were shown, or that one was opened. A
+// count per suggestion, never who or where; a count that fails is let go.
+function countSuggestions(guildId, step, ids) {
+  if (ids.length > 0) {
+    api(`/api/guilds/${guildId}/suggestions/count`, { method: "POST", body: { step, ids } }).catch(() => {});
+  }
+}
+
+// An Overview with nothing to suggest.
+const NO_SUGGESTIONS = Object.freeze({ card: null, restore: null });
+
+// What a suggestion is called: the name its own page or card goes by.
+const suggestionName = (id) => t(suggestionOf(id).name);
+
+// "Suggested for this server" on the Overview: up to three features that
+// aren't in use here and fit how the server is set up, each with the reason
+// (`fitting` comes from dashboard/suggestions.js, best first). Nothing is
+// ever posted in Discord about them.
+//
+// "Not for us" hides one and "Hide all" every one, for everyone who manages
+// the server (saved as suggestionsHidden). `restore` is the button that
+// brings them back; it sits on the Features card, since this card is gone
+// once nothing is left to show. A developer looking at someone else's server
+// sees the card, and can't hide anything.
+function featureSuggestions(data, fitting) {
+  if (!Array.isArray(fitting) || fitting.length === 0) {
+    return NO_SUGGESTIONS;
+  }
+  const { guild } = data;
+  const canAct = !data.devView;
+  const hidden = () => data.settings.suggestionsHidden ?? [];
+  const list = h("ul", { class: "suggestion-list" });
+  const hideAll = canAct ? h("button", { type: "button", class: "ghost small" }, t("suggestHideAll")) : null;
+  const card = h(
+    "section",
+    { class: "card toned tone-purple suggestions", "aria-label": t("suggestTitle") },
+    h("div", { class: "toolbar" }, h("h2", { class: "card-title grow" }, iconChip("sparkles", "purple"), t("suggestTitle")), hideAll),
+    h("p", { class: "help" }, t("suggestHelp")),
+    list,
+  );
+  const restore = canAct ? h("button", { type: "button", class: "ghost small" }, icon("sparkles", "icon small"), t("suggestShowHidden")) : null;
+
+  const save = async (ids, button, message) => {
+    setBusy(button, true);
+    try {
+      const result = await api(`/api/guilds/${guild.id}/settings`, { method: "PUT", body: { suggestionsHidden: ids } });
+      data.settings = result.settings;
+      state.cache = { guildId: guild.id, data, at: Date.now() };
+      draw();
+      toast(message);
+      // The button that was pressed may be gone: the keyboard goes on from what took its place.
+      (card.hidden ? restore : (list.querySelector("a") ?? restore))?.focus();
+    } catch (error) {
+      failed(error);
+    } finally {
+      setBusy(button, false);
+    }
+  };
+
+  const row = ({ id, why, values = {} }) => {
+    const entry = suggestionOf(id);
+    const look = PAGES.find((page) => page.id === entry.page) ?? { icon: "shieldCheck", tone: "blue" };
+    const name = suggestionName(id);
+    const nameId = `suggestion-${id}`;
+    const numbers = Object.fromEntries(Object.entries(values).map(([key, value]) => [key, typeof value === "number" ? formatNumber(value) : value]));
+    return h(
+      "li",
+      { class: `suggestion tone-${look.tone}` },
+      iconChip(look.icon, look.tone),
+      h("div", { class: "suggestion-text" }, h("strong", { id: nameId }, name), h("p", {}, t(entry.about)), h("p", { class: "suggestion-why" }, t(`suggestWhy_${id}_${why}`, numbers))),
+      h(
+        "div",
+        { class: "suggestion-actions" },
+        h(
+          "a",
+          {
+            class: "button primary small",
+            href: entry.page ? `/g/${guild.id}/${entry.page}` : guideLink(guild.id, entry.guide),
+            onclick: () => canAct && countSuggestions(guild.id, SuggestionStep.OPENED, [id]),
+          },
+          t(entry.page ? "suggestOpen" : "guideHowTo"),
+        ),
+        canAct
+          ? h(
+              "button",
+              // Read out as "Not for us, Applications": what the button says, then what it is about.
+              { type: "button", class: "ghost small", id: `${nameId}-hide`, "aria-labelledby": `${nameId}-hide ${nameId}`, onclick: (event) => save([...hidden(), id], event.currentTarget, t("suggestHiddenToast")) },
+              t("suggestHide"),
+            )
+          : null,
+      ),
+    );
+  };
+
+  function draw() {
+    const shown = shownSuggestions(fitting, hidden());
+    list.replaceChildren(...shown.map(row));
+    card.hidden = shown.length === 0;
+    if (restore) {
+      restore.hidden = hiddenSuggestions(fitting, hidden()) === 0;
+    }
+    if (!canAct) {
+      return;
+    }
+    // Counted once the card is really on the page: not while someone keeps it
+    // hidden in their own layout.
+    requestAnimationFrame(() => {
+      if (!card.isConnected || card.getClientRects().length === 0) {
+        return;
+      }
+      const fresh = shown.map(({ id }) => id).filter((id) => !suggestionsCounted.has(`${guild.id}:${id}`));
+      fresh.forEach((id) => suggestionsCounted.add(`${guild.id}:${id}`));
+      countSuggestions(guild.id, SuggestionStep.SHOWN, fresh);
+    });
+  }
+
+  hideAll?.addEventListener("click", () => save([HIDE_ALL], hideAll, t("suggestHiddenToast")));
+  restore?.addEventListener("click", () => save([], restore, t("suggestRestored")));
+  draw();
+  return { card, restore };
+}
+
+// Every feature with an on/off state, linking to its page. `extra` goes at
+// the end of its heading (the button that brings hidden suggestions back).
+function featuresCard(data, extra = null) {
   const features = PAGES.filter((page) => page.on);
   const onCount = features.filter((page) => page.on(data.settings)).length;
   return h(
@@ -11859,6 +12020,7 @@ function featuresCard(data) {
       "div",
       { class: "toolbar" },
       h("h2", { class: "card-title grow" }, iconChip("zap", "purple"), t("featuresTitle")),
+      extra,
       h("span", { class: "count-pill" }, t("featuresOn", { count: onCount, total: features.length })),
     ),
     h(

@@ -1888,6 +1888,18 @@ const MIGRATIONS = [
       ) WITHOUT ROWID;
     `);
   },
+  // 112: how often each feature suggestion on a server's Overview was shown,
+  // opened and hidden (stats/suggestionCounts.js), per day, for the Developer
+  // page. Counts only: no user, no server.
+  `
+  CREATE TABLE IF NOT EXISTS suggestion_counts (
+    day        INTEGER NOT NULL,
+    suggestion TEXT    NOT NULL,
+    step       TEXT    NOT NULL,
+    total      INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, suggestion, step)
+  ) WITHOUT ROWID;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

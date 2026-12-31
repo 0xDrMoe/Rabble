@@ -17,6 +17,20 @@
 
 export const CHANGELOG = [
   {
+    version: "3.106.0",
+    date: "2026-12-31",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "The dashboard's Overview now suggests up to three features that fit how your server is set up, each with the reason. Only people who manage the server see them, and nothing is posted in Discord.",
+          "**Not for us** hides a suggestion and **Hide all** hides them all, for everyone who manages the server. **Show hidden suggestions** on the Features card brings them back.",
+        ],
+      },
+      { title: "Changed", items: ["The Privacy Policy now says that Rabble counts how often each suggestion is shown, opened and hidden, never who or in which server."] },
+    ],
+  },
+  {
     version: "3.105.2",
     date: "2026-12-31",
     changes: [{ title: "Fixed", items: ["Fixed an issue with the wording of a few `/calendar` and `/event` options in Spanish, Italian and Portuguese."] }],
