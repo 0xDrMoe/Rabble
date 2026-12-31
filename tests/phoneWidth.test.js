@@ -80,6 +80,14 @@ describe("every screen size", () => {
     expect(phone).toMatch(/\.pro-periods \.segment \{[^}]*flex-direction:\s*column/);
   });
 
+  it("cuts a long news title short on the home page instead of widening the page", () => {
+    // The row is a grid item: without these its longest title would set the page's width.
+    expect(rule(".landing-pills")).toMatch(/justify-self:\s*stretch/);
+    expect(rule(".landing-pills")).toMatch(/min-width:\s*0/);
+    expect(rule(".landing-news")).toMatch(/max-width:\s*100%/);
+    expect(rule(".landing-news-title")).toMatch(/text-overflow:\s*ellipsis/);
+  });
+
   it("clips the home page's decorative glow at the screen edge", () => {
     expect(rule(".main:has(> .landing)")).toMatch(/overflow-x:\s*clip/);
   });
