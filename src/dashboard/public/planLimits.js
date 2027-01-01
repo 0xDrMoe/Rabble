@@ -111,11 +111,12 @@ export const LIFETIME = "lifetime";
 export const BUY_PERIODS = Object.freeze(["month", "year", LIFETIME]);
 
 // Every price, per tier and period (same rule as PRO_PRICES: keep them the
-// same as the prices in the Stripe Dashboard). A year costs ten months.
+// same as the prices in the Stripe Dashboard). A year costs ten months, and a
+// lifetime plan costs two years.
 const usd = (amount) => Object.freeze({ amount, currency: "usd" });
 export const PLAN_PRICES = Object.freeze({
-  [Tier.PRO]: Object.freeze({ month: PRO_PRICES.month, year: PRO_PRICES.year, [LIFETIME]: usd(19900) }),
-  [Tier.BRANDING]: Object.freeze({ month: usd(999), year: usd(9999), [LIFETIME]: usd(39900) }),
+  [Tier.PRO]: Object.freeze({ month: PRO_PRICES.month, year: PRO_PRICES.year, [LIFETIME]: usd(9999) }),
+  [Tier.BRANDING]: Object.freeze({ month: usd(999), year: usd(9999), [LIFETIME]: usd(19999) }),
 });
 
 export const isPlan = (value) => PLANS.includes(value);

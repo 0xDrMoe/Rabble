@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "3.111.1",
+    date: "2027-01-01",
+    changes: [
+      {
+        title: "Changed",
+        items: ["New prices for lifetime plans: $99.99 for Pro and $199.99 for Custom branding, paid once. That is about the price of two years."],
+      },
+    ],
+  },
+  {
     version: "3.111.0",
     date: "2027-01-01",
     changes: [
