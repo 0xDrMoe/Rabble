@@ -22,6 +22,7 @@ export const LogSource = Object.freeze({
   CLEANUP: "Channel cleanup",
   MODERATION: "Moderation",
   AUTOMOD: "Automod",
+  HONEYPOT: "Honeypot",
   TICKETS: "Tickets",
   DASHBOARD: "Dashboard",
   NOTICE: "Bot notice",

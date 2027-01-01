@@ -33,6 +33,7 @@ Rabble is an all-in-one Discord bot and web dashboard by Cedar Tech Solutions, m
 | [Server stats](#server-stats) | `/stats`, or the dashboard's Server stats page | Manage Server or a dashboard role that can change settings |
 | [Sticky messages](#sticky-messages) | `/sticky`, or the dashboard's Sticky messages page | Manage Messages (dashboard: Manage Server or a dashboard role that can change settings) |
 | [Media-only channels](#media-only-channels) | `/mediaonly`, or the dashboard's Automod page | Manage Channels (dashboard: Manage Server or a dashboard role that can change settings) |
+| [Honeypot](#honeypot) | `/honeypot`, or the dashboard's Honeypot page | Manage Server or a dashboard role that can change settings |
 | [Branding](#branding) | The dashboard's Branding page | Manage Server or a dashboard role that can change settings |
 | [Server templates](#server-templates) | The dashboard's Templates page | Manage Server or a dashboard role that can change settings |
 | [Settings backup](#settings-backup) | The dashboard's Backup page | Manage Server or a dashboard role that can change settings (anti-nuke: the server owner) |
@@ -625,6 +626,16 @@ When people talk, the bot waits a few seconds, deletes its last copy and posts t
 
 Other messages are deleted, with a note that deletes itself after a few seconds (at most one note per member every 30 seconds). Members with **Manage Messages** in the channel are exempt, and threads in the channel stay open for comments. Community servers can also use Discord's own **media channels** (Create Channel → Media), which are built for galleries; this is for normal text channels. Needs **Manage Channels**. The bot needs **Manage Messages** in the channel.
 
+### Honeypot
+
+`/honeypot` (or the dashboard's **Honeypot** page) sets up a trap channel nobody has a reason to post in. Spam bots and hacked accounts post in every channel they can see, so whoever posts there is removed on the spot.
+
+- **`/honeypot set [channel] [action] [minutes] [warning]`** turns it on. Without a channel, the bot makes `#do-not-post` at the top of the server. **`/honeypot off`** turns it off, **`/honeypot show`** shows the settings and how many accounts were caught.
+- **Actions:** kick and delete the account's last hour of messages in every channel (the default; the person can join again once they have their account back), ban and delete the same, or delete the message and time the member out (1 minute to 28 days, one day by default).
+- The bot keeps a warning in the channel that tells members not to post there, and posts it again if it's deleted. Turn it off with `warning:False`.
+
+Every catch is a numbered case with the bot as moderator, is posted in the mod log, and the member gets a DM saying why and what to do if their account was taken over. Staff are never caught (the mod roles, **Manage Messages** in the channel, administrators), and other bots are ignored. Channels that already have a job (Discord's rules, system and updates channels, and the bot's log, welcome, leave and country channels) can't be the honeypot. If 20 accounts are caught within 10 minutes, the honeypot pauses itself, only deletes what's posted, says so in the mod log, and carries on by itself. The bot needs **Ban Members** (or **Moderate Members** for timeouts), and **View Channel**, **Send Messages** and **Manage Messages** in the channel.
+
 ### Channel automation
 
 `/automate` (or the dashboard's **Channel automation** page) runs small jobs in chosen channels. Settings are one value, `channelAutomation` (`src/channels/automation.js`); counting scores and bump timers are in `data/bot.db` (tables `counting_state` and `bump_reminders`, migration 35).
@@ -1138,6 +1149,7 @@ src/
     sticky.js            Sticky messages: /sticky
     highlight.js         Highlights: /highlight
     mediaOnly.js         Media-only channels: /mediaonly
+    honeypot.js          Honeypot: /honeypot
     commandHelpers.js    Shared start of moderation-style commands (language, permission check)
   countries/             Country roles: country list, name matching and search
   roles/                 Country roles: find, create, assign and remove roles
@@ -1146,6 +1158,7 @@ src/
   giveaways/             Giveaways: saved in SQLite (giveawayStore.js), drawing winners (giveaways.js), ended on time (giveawayScheduler.js)
   polls/                 Polls: saved in SQLite (pollStore.js), the message and results (polls.js), closed on time (pollScheduler.js)
   tickets/               Support tickets: saved in SQLite (ticketStore.js), the panel, staff and messages (tickets.js), the panel's look and templates (panel.js), ticket types (categories.js), transcripts (transcript.js), the ticket log and history (ticketLog.js)
+  honeypot/              Honeypot: the trap channel's settings (config.js), catching whoever posts there and keeping the warning in the channel (honeypot.js)
   raid/                  Raid protection: lockdown planning and restoring, the new-account gate and join alerts (raid.js), anti-nuke (antiNuke.js)
   permissions/           Who can use what: per-command rules (commandRules.js), the premade setups (presets.js), the command list for the dashboard (catalog.js), what each feature needs from the bot and the checks for it (featureNeeds.js, apiPermissions.js for the dashboard, botAccess.js for the bot)
   tempRoles/             Temporary roles: saved in SQLite (tempRoleStore.js), taken away when due (tempRoleScheduler.js)

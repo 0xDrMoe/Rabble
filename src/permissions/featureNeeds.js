@@ -23,6 +23,7 @@ import { normalizeMilestones } from "../community/milestones.js";
 import { normalizeBoostThanks } from "../community/boostThanks.js";
 import { normalizeMediaOnly } from "../community/mediaOnly.js";
 import { normalizeStarboard } from "../community/starboard.js";
+import { ACTION_PERMISSION, CHANNEL_PERMISSIONS, normalizeHoneypot } from "../honeypot/config.js";
 import { Announce, normalizeLeveling } from "../leveling/config.js";
 import { normalizeRolePersist } from "../members/rolePersistence.js";
 import { normalizeMusic } from "../music/config.js";
@@ -166,6 +167,15 @@ export function featureNeeds(settings = {}) {
     }
     for (const channelId of normalizeMediaOnly(settings[Setting.MEDIA_ONLY]).channelIds) {
       add("automod", ["ViewChannel", "ManageMessages"], channelId);
+    }
+  });
+
+  // The honeypot removes whoever posts in its channel, and keeps a warning there.
+  safely(() => {
+    const honeypot = normalizeHoneypot(settings[Setting.HONEYPOT]);
+    if (honeypot.channelId) {
+      add("honeypot", [ACTION_PERMISSION[honeypot.action]]);
+      add("honeypot", [...CHANNEL_PERMISSIONS], honeypot.channelId);
     }
   });
 

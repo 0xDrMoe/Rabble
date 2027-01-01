@@ -43,6 +43,7 @@ import { createApplyCommand } from "./apply.js";
 import { createCoinsCommand } from "./coins.js";
 import { createHighlightCommand } from "./highlight.js";
 import { createMediaOnlyCommand } from "./mediaOnly.js";
+import { createHoneypotCommand } from "./honeypot.js";
 import { createBirthdayCommand } from "./birthday.js";
 import { createWelcomeCommand } from "./welcome.js";
 import { createTestCommand } from "./test.js";
@@ -104,6 +105,7 @@ import { createServerAuditCommands } from "./serverAudit.js";
 // messages reported with the Report message app. `music` (music/player.js)
 // plays music for /play, /radio and /music (made on first use when left out).
 // `automation` (channels/automation.js) gives /automate show the counting score.
+// `honeypot` (honeypot/honeypot.js) keeps the warning in the honeypot's channel for /honeypot.
 // `voiceTime` (voice/voiceTime.js) with `voiceTimeStore` (voice/voiceTimeStore.js)
 // runs /voicetime and the time in voice on /userinfo.
 // `featureUse` (stats/featureUse.js) counts level imports for the Developer page.
@@ -167,6 +169,7 @@ export function createCommands({
   music,
   musicPlaylists,
   automation,
+  honeypot,
   growth,
   inviteTracker,
   dehoist,
@@ -254,6 +257,7 @@ export function createCommands({
     createCoinsCommand({ store: economyStore, forcedLanguage, logger }),
     createHighlightCommand({ store: highlightStore, highlights, forcedLanguage }),
     createMediaOnlyCommand({ guildSettings, forcedLanguage }),
+    createHoneypotCommand({ guildSettings, forcedLanguage, honeypot, moderation, logger }),
     createAutomateCommand({ guildSettings, forcedLanguage, automation }),
     createInvitesCommand({ guildSettings, growth, inviteTracker, forcedLanguage }),
     createVoiceTimeCommand({ guildSettings, store: voiceTimeStore, voiceTime, forcedLanguage }),

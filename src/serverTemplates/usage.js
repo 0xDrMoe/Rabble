@@ -153,6 +153,8 @@ const PAGE_OF = Object.freeze({
   [Setting.COMMAND_RULES]: "access",
   [Setting.AUTOMOD]: "automod",
   [Setting.MEDIA_ONLY]: "automod",
+  [Setting.HONEYPOT]: "honeypot",
+  [Setting.HONEYPOT_POST]: "honeypot",
   [Setting.WELCOME_CHANNEL]: "welcome",
   [Setting.WELCOME_MESSAGE]: "welcome",
   [Setting.WELCOME_EMBED]: "welcome",

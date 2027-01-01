@@ -4325,6 +4325,23 @@ input.has-variable-problem {
   margin: 0;
 }
 
+/* The Honeypot page: the switch, the note and the link under the fields. */
+.honeypot-rest {
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+  margin-top: 16px;
+}
+
+.honeypot-rest > * {
+  margin: 0;
+}
+
+.honeypot-rest > .switch-card,
+.honeypot-rest > .tip {
+  justify-self: stretch;
+}
+
 .member-avatar {
   flex: none;
   border-radius: 50%;

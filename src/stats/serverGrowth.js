@@ -56,6 +56,7 @@ export const SETUP_COMMANDS = new Map(
     tags: ["add"],
     starboard: ["set"],
     raid: ["gate", "alert"],
+    honeypot: ["set"],
     antinuke: ["on", "limit", "punishment", "trust"],
     quarantine: ["role"],
     voice: ["setup"],
