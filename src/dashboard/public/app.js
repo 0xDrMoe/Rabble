@@ -1767,6 +1767,14 @@ async function showPartners() {
   }
 }
 
+// /honeypot: what the honeypots caught, live (honeypotPage.js, loaded when it is opened).
+async function showHoneypotNumbers() {
+  const [, { honeypotPage }] = await Promise.all([loadMeQuietly(), import("./honeypotPage.js")]);
+  const { page, start } = honeypotPage({ t, formatNumber, countUp, top: publicBar(), bottom: siteFooter(), addUrl: addHref(AddSource.HONEYPOT) });
+  show(page);
+  await start();
+}
+
 // --- Feature pages: /features and /features/<slug> (features.js) -----------------
 
 const featureCard = (page) =>
@@ -4725,6 +4733,8 @@ async function route() {
       await showChangelog();
     } else if (path === "/partners") {
       await showPartners();
+    } else if (path === "/honeypot") {
+      await showHoneypotNumbers();
     } else if (path === "/features") {
       await showFeatures();
     } else if (path.startsWith("/features/")) {

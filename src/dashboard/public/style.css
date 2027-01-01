@@ -9675,6 +9675,78 @@ a.tk-row:hover {
   gap: var(--gap);
 }
 
+/* The honeypot's live numbers (/honeypot). */
+.honeypot-head {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.honeypot-head img {
+  flex: none;
+}
+
+.honeypot-head .landing-intro {
+  margin: 6px 0 0;
+}
+
+.honeypot-page > h2 {
+  margin-bottom: 0;
+}
+
+.honeypot-numbers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap);
+}
+
+.honeypot-number {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 8px;
+}
+
+.honeypot-number strong {
+  font-size: clamp(2rem, 7vw, 3.2rem);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.honeypot-live-note {
+  margin: 0;
+}
+
+.honeypot-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.honeypot-steps h3 {
+  margin: 12px 0 4px;
+}
+
+.honeypot-steps p {
+  margin: 0;
+}
+
+@media (max-width: 720px) {
+  .honeypot-steps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .honeypot-head img {
+    width: 72px;
+    height: 72px;
+  }
+}
+
 .status-banner {
   display: flex;
   flex-wrap: wrap;

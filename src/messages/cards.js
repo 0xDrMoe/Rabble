@@ -220,6 +220,10 @@ export function card({ color = null, parts, below = [] }) {
   };
 }
 
+// Several cards in one message, top to bottom. Discord's limits are for the
+// whole message, so they share them.
+export const stacked = (...messages) => ({ ...messages[0], components: messages.flatMap((message) => message.components) });
+
 // The same message with more flags, such as MessageFlags.Ephemeral.
 export const withFlags = (message, ...flags) => ({ ...message, flags: flags.filter(Boolean).reduce((all, flag) => all | flag, message.flags ?? 0) });
 

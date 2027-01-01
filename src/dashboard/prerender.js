@@ -272,6 +272,17 @@ function news() {
   ].join("");
 }
 
+// /honeypot: what the live numbers are and how it works (the page reads the numbers itself).
+function honeypot() {
+  return [
+    tag("h1", escapeHtml(text("honeypotLiveTitle"))),
+    tag("p", escapeHtml(text("honeypotLiveIntro"))),
+    tag("h2", escapeHtml(text("honeypotLiveHow"))),
+    list([1, 2, 3].map((step) => `${tag("strong", escapeHtml(text(`honeypotLiveStep${step}_title`)))}: ${escapeHtml(text(`honeypotLiveStep${step}_text`))}`), true),
+    tag("p", `${link("/guide?topic=honeypot", "Guide")} · ${link("/invite", `Add ${SITE_NAME} to your server`)} · ${link("/", SITE_NAME)}`),
+  ].join("");
+}
+
 // /features: every feature page, with what it covers.
 function features() {
   return [
@@ -325,6 +336,8 @@ export function pageBody(meta, search = "") {
                 ? status()
                 : path === "/news"
                   ? news()
+                : path === "/honeypot"
+                  ? honeypot()
                 : path === "/features"
                   ? features()
                   : meta.feature

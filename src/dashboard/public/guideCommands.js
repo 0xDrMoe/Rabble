@@ -1397,7 +1397,7 @@ export const COMMAND_PARTS = [
               ["channel", "An empty text channel made only for this. Left out the first time, Rabble makes `#do-not-post` at the top of the server."],
               ["action", "What happens to whoever posts there. A **kick** (the default) removes the account and deletes its last hour of messages, and it can join again. A **ban** keeps it out. A **timeout** deletes the message and leaves the rest to staff."],
               ["minutes", "How long a timeout lasts, from 1 to 40320 (28 days). 1440, one day, by default."],
-              ["warning", "`True` (the default) keeps a notice in the channel telling members not to post there, with a **Global statistics** button. `False` takes it down."],
+              ["warning", "`True` (the default) keeps a notice in the channel telling members not to post there, with a button that counts the accounts caught. `False` takes it down."],
             ],
           },
           {
@@ -1416,7 +1416,7 @@ export const COMMAND_PARTS = [
           "Staff are never caught: the mod roles, anyone with Manage Messages in the channel and administrators.",
           "Every catch is a numbered case in the mod log. Undo one with `/unban` or `/untimeout`.",
           "After 20 catches within 10 minutes it pauses itself and only deletes what's posted, then carries on by itself.",
-          "The warning's **Global statistics** button shows anyone what Rabble's honeypots have caught in every server together. `/honeypot show` shows this server's own number.",
+          "The button on the warning shows anyone this server's numbers, the totals for every server with Rabble, and what a honeypot is.",
         ],
       },
       {

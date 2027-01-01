@@ -187,8 +187,10 @@ export function createCommands({
   auditHistory = null,
   roleConfirmations = createRoleConfirmations({ guildSettings, store: new RoleConfirmStore(), forcedLanguage }),
   dashboardUrl,
-  // stats/botStats.js: what the honeypots caught in every server together (/honeypot's statistics button).
+  // stats/botStats.js: what the honeypots caught in every server together (the button on a honeypot's warning).
   botStats = null,
+  // True for a server's own custom bot, which says nothing about Rabble there.
+  ownBot = false,
   // An invite to the support server (SUPPORT_INVITE_URL), linked from /guide and /help.
   supportUrl,
   memberLoader = createMemberLoader(),
@@ -259,7 +261,7 @@ export function createCommands({
     createCoinsCommand({ store: economyStore, forcedLanguage, logger }),
     createHighlightCommand({ store: highlightStore, highlights, forcedLanguage }),
     createMediaOnlyCommand({ guildSettings, forcedLanguage }),
-    createHoneypotCommand({ guildSettings, forcedLanguage, honeypot, moderation, botStats, dashboardUrl, logger }),
+    createHoneypotCommand({ guildSettings, forcedLanguage, honeypot, moderation, botStats, dashboardUrl, ownBot, logger }),
     createAutomateCommand({ guildSettings, forcedLanguage, automation }),
     createInvitesCommand({ guildSettings, growth, inviteTracker, forcedLanguage }),
     createVoiceTimeCommand({ guildSettings, store: voiceTimeStore, voiceTime, forcedLanguage }),
