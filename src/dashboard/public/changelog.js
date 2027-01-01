@@ -8,6 +8,11 @@
 // features and the last one for fixes only, and set the same version in
 // package.json (tests/changelog.test.js checks both).
 //
+// One feature, one entry (Moe's rule). Finetuning a feature that just came out
+// is not a release of its own: update the entry it already has, so it says in a
+// few short lines what the feature does now, and leave the version as it is. The
+// same goes for its update post in Discord.
+//
 // Style (Moe's rule): short and to the point, like the changelogs big
 // companies publish. Never name other bots or competitors. Keep items general:
 // one line per feature, and bug and security fixes only in broad terms
@@ -27,43 +32,15 @@ export const CHANGELOG = [
     ],
   },
   {
-    version: "3.111.0",
-    date: "2027-01-01",
-    changes: [
-      {
-        title: "Added",
-        items: [
-          "**Honeypot live numbers:** a page that shows what Rabble's honeypots have caught in every server together, updated while you watch.",
-          "The honeypot's warning counts the accounts caught in your server. Press the count for more numbers and what a honeypot is.",
-        ],
-      },
-      {
-        title: "Changed",
-        items: ["A new look for the honeypot's warning, with its own picture. Warnings already posted update by themselves."],
-      },
-    ],
-  },
-  {
-    version: "3.110.0",
-    date: "2027-01-01",
-    changes: [
-      {
-        title: "Added",
-        items: [
-          "**Honeypot statistics:** the honeypot's warning has a **Global statistics** button. It shows how many accounts Rabble's honeypots have caught in all servers together, with a link to add Rabble to your own server.",
-        ],
-      },
-    ],
-  },
-  {
     version: "3.109.0",
     date: "2027-01-01",
     changes: [
       {
         title: "Added",
         items: [
-          "**Honeypot:** a trap channel that catches spam bots and hacked accounts. Whoever posts in it is kicked, banned or timed out at once, and their recent messages are deleted. Staff are never caught.",
-          "`/honeypot` and a **Honeypot** page on the dashboard to set it up. Rabble can make the channel for you and keeps a warning in it.",
+          "**Honeypot:** a trap channel that catches spam bots and hacked accounts. Whoever posts in it is kicked, banned or timed out, and their spam is deleted.",
+          "Set it up with `/honeypot` or on the dashboard. Rabble can make the channel for you.",
+          "The warning in the channel counts the accounts caught, and a public page shows live numbers from every server.",
         ],
       },
     ],
