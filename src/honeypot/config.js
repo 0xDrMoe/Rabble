@@ -32,6 +32,10 @@ export const DEFAULT_TIMEOUT_MINUTES = 1440;
 // the server: a hacked account posts its spam in every channel within seconds.
 export const DELETE_MESSAGE_SECONDS = 60 * 60;
 
+// How the reason of every case the honeypot makes starts. Cases are counted by
+// it, and so did migration 113 (storage/database.js): never change it.
+export const CASE_REASON_START = "Honeypot · posted in ";
+
 // The Discord permission each action needs, server-wide.
 export const ACTION_PERMISSION = Object.freeze({
   [HoneypotAction.SOFTBAN]: "BanMembers",

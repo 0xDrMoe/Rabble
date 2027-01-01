@@ -2706,6 +2706,24 @@ describe("dashboard", () => {
     expect(settings.mediaOnly).toEqual({ channelIds: [TEXT_ID], allowLinks: false });
   });
 
+  it("shows the honeypots' live numbers to anyone, for the servers Rabble is in", async () => {
+    const numbers = async (server) => (await server.inject({ method: "GET", url: "/api/public/honeypot" })).json();
+    await guildSettings.set(GUILD_ID, Setting.HONEYPOT, { channelId: TEXT_ID, action: "ban" });
+    // A server that removed Rabble keeps its settings for a while, but has no honeypot.
+    await guildSettings.set("100000000000000099", Setting.HONEYPOT, { channelId: TEXT_ID, action: "ban" });
+    new BotStatsStore(db).countHoneypotCatch();
+    expect(await numbers(app)).toEqual({ caught: 1, servers: 1 });
+
+    const page = await app.inject({ method: "GET", url: "/honeypot" });
+    expect(page.statusCode).toBe(200);
+    expect(page.body).toContain("<title>Honeypot live numbers · Rabble</title>");
+    expect(page.body).toContain("How a honeypot works");
+    // The picture on the warning in Discord, which fetches it by this address.
+    const picture = await app.inject({ method: "GET", url: "/honeypot.png?v=1" });
+    expect(picture.headers["content-type"]).toBe("image/png");
+    expect(picture.headers["cache-control"]).toContain("max-age=604800");
+  });
+
   it("saves the honeypot, and refuses channels that already have a job", async () => {
     const cookies = await login();
     const url = `/api/guilds/${GUILD_ID}/settings`;

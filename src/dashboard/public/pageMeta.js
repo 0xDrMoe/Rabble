@@ -209,6 +209,11 @@ const PUBLIC_PAGES = {
     heading: `${SITE_NAME} partners`,
     description: "Communities and creators that partner with Rabble, the all-in-one Discord bot. Visit them, join their servers, or apply to become a partner.",
   },
+  "/honeypot": {
+    title: `Honeypot live numbers · ${SITE_NAME}`,
+    heading: `${SITE_NAME} honeypot: live numbers`,
+    description: "How many spam bots and hacked accounts Rabble's honeypots have caught in every Discord server together, live, and how a honeypot channel works.",
+  },
   "/terms": {
     title: `Terms of Service · ${SITE_NAME}`,
     heading: `${SITE_NAME} Terms of Service`,

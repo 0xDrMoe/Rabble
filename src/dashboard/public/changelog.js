@@ -17,6 +17,23 @@
 
 export const CHANGELOG = [
   {
+    version: "3.111.0",
+    date: "2027-01-01",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "**Honeypot live numbers:** a page that shows what Rabble's honeypots have caught in every server together, updated while you watch.",
+          "The honeypot's warning counts the accounts caught in your server. Press the count for more numbers and what a honeypot is.",
+        ],
+      },
+      {
+        title: "Changed",
+        items: ["A new look for the honeypot's warning, with its own picture. Warnings already posted update by themselves."],
+      },
+    ],
+  },
+  {
     version: "3.110.0",
     date: "2027-01-01",
     changes: [

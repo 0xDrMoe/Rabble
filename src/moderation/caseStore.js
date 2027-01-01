@@ -109,6 +109,10 @@ export class CaseStore {
         WHERE guild_id = :guildId AND ${SEARCH_FILTERS} AND case_number < :before
         ORDER BY case_number DESC LIMIT :limit`),
       countMatching: db.prepare(`SELECT COUNT(*) AS total FROM cases WHERE guild_id = :guildId AND ${SEARCH_FILTERS}`),
+      // substr() rather than LIKE, so % and _ in the start aren't wildcards.
+      startingWith: db.prepare(`
+        SELECT COUNT(*) AS total, COALESCE(SUM(created_at >= :since), 0) AS recent, MAX(created_at) AS last_at FROM cases
+        WHERE guild_id = :guildId AND substr(reason, 1, length(:start)) = :start`),
       // Dashboard overview: cases per day (counted from :offset, so days follow
       // the viewer's time zone) and action since :since, the busiest moderators
       // and members, and how many temporary bans are still running.
@@ -261,6 +265,13 @@ export class CaseStore {
   // How many cases match the same filters as searchCases.
   countMatchingCases(guildId, filters = {}) {
     return Number(this.#statements.countMatching.get(searchParameters(guildId, filters)).total);
+  }
+
+  // The cases whose reason starts with `start`, for a feature that writes its
+  // own reasons: { total, recent (since `since`), lastAt (ms, or null) }.
+  casesStartingWith(guildId, start, since = 0) {
+    const row = this.#statements.startingWith.get({ guildId, start, since });
+    return { total: Number(row.total), recent: Number(row.recent), lastAt: row.last_at === null ? null : Number(row.last_at) };
   }
 
   // For the dashboard overview. `since` is when the period starts (ms) and

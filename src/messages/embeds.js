@@ -37,6 +37,7 @@ export const MessageColor = Object.freeze({
   levels: 0xfaa61a,
   voice: 0x3ba55d,
   giveaway: 0xf1c40f,
+  honeypot: 0xf9a826,
   drop: 0xeb459e,
   dropClaimed: 0x80848e,
   starboard: 0xf1c40f,

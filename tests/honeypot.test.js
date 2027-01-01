@@ -14,9 +14,9 @@ import {
   reservedChannels,
 } from "../src/honeypot/config.js";
 import { CATCH_COOLDOWN_MS, CATCH_WINDOW_MS, createHoneypot, MAX_CATCHES, WARNING_LOOP_MS, WARNING_RETRY_MS, WARNING_VERSION, warningMessage } from "../src/honeypot/honeypot.js";
-import { addRabbleLink, honeypotServers, STATS_BUTTON_ID, statsMessage } from "../src/honeypot/stats.js";
+import { addRabbleLink, caughtHere, honeypotPicture, honeypotServers, RECENT_MS, STATS_BUTTON_ID, statsMessage } from "../src/honeypot/stats.js";
 import { SUPPORTED_LANGUAGES, translate } from "../src/i18n/i18n.js";
-import { cardSize, MAX_CARD_TEXT } from "../src/messages/cards.js";
+import { cardSize, MAX_CARD_PARTS, MAX_CARD_TEXT } from "../src/messages/cards.js";
 import { CaseAction, CaseStore } from "../src/moderation/caseStore.js";
 import { createModerationService } from "../src/moderation/moderationService.js";
 import { GuildSettings, Setting } from "../src/settings/guildSettings.js";
@@ -33,8 +33,24 @@ const NOW = 1_800_000_000_000;
 
 const SITE = "https://rabble.example";
 const LOOK = String(WARNING_VERSION);
+const DAY = 24 * 60 * 60 * 1000;
 
-const cardText = (message) => message.components[0].components.map((part) => part.content).join("\n");
+// Every text in a message, wherever it sits, top to bottom.
+function cardText(message) {
+  const texts = [];
+  const visit = (component) => {
+    if (component.type === ComponentType.TextDisplay) {
+      texts.push(component.content);
+    }
+    (component.components ?? []).forEach(visit);
+  };
+  message.components.forEach(visit);
+  return texts.join("\n");
+}
+
+// The address of every picture beside a text.
+const picturesOf = (message) =>
+  message.components.flatMap((container) => container.components ?? []).filter((part) => part.accessory?.type === ComponentType.Thumbnail).map((part) => part.accessory.media.url);
 
 // Every button in a message, wherever it sits.
 function buttonsOf(message) {
@@ -100,30 +116,50 @@ describe("the honeypot's warning", () => {
         expect(cardSize(message).text).toBeLessThan(MAX_CARD_TEXT);
         expect(cardText(message)).toContain(translate(language, `honeypotWarning_${action}`));
         expect(message.allowedMentions).toEqual({ parse: [] });
-        // One button: the statistics for every server together.
-        expect(buttonsOf(message)).toEqual([expect.objectContaining({ custom_id: STATS_BUTTON_ID, style: ButtonStyle.Secondary, label: translate(language, "honeypotStatsButton") })]);
+        // One button, which says how many were caught here.
+        expect(buttonsOf(message)).toEqual([expect.objectContaining({ custom_id: STATS_BUTTON_ID, style: ButtonStyle.Secondary, label: translate(language, "honeypotCountButton", { count: "0" }) })]);
       }
     }
   });
 
-  it("has no button when it is asked to leave it off", () => {
-    const message = warningMessage("en", "softban", { stats: false });
-    expect(buttonsOf(message)).toEqual([]);
-    expect(cardText(message)).toContain(translate("en", "honeypotWarning_softban"));
+  it("has Rabble's picture beside it and this server's count on the button", () => {
+    const message = warningMessage("en", "softban", { count: 1234, picture: honeypotPicture(SITE) });
+    expect(picturesOf(message)).toEqual([`${SITE}/honeypot.png?v=1`]);
+    expect(buttonsOf(message)[0].label).toBe("Caught here: 1,234");
+    expect(picturesOf(warningMessage("en", "softban"))).toEqual([]);
   });
 });
 
-describe("the honeypot's statistics", () => {
-  it("shows the totals, a way to add Rabble and the Guide, in every language", () => {
+describe("the honeypot's numbers", () => {
+  const here = { total: 34, recent: 5, lastAt: NOW };
+  const everywhere = { caught: 1234567, servers: 1200 };
+
+  it("shows the numbers on one card and what a honeypot is on the next, in every language", () => {
     for (const language of SUPPORTED_LANGUAGES) {
-      const message = statsMessage({ language, caught: 12, servers: 3, clientId: BOT_ID, dashboardUrl: `${SITE}/` });
+      const number = (value) => new Intl.NumberFormat(language).format(value);
+      const does = translate(language, "honeypotDoes_softban");
+      const message = statsMessage({ language, here, everywhere, does, clientId: BOT_ID, dashboardUrl: `${SITE}/` });
+      expect(message.components.map((component) => component.type)).toEqual([ComponentType.Container, ComponentType.Container]);
+      const size = cardSize(message);
+      expect(size.text).toBeLessThan(MAX_CARD_TEXT);
+      expect(size.parts).toBeLessThanOrEqual(MAX_CARD_PARTS);
       const shown = cardText(message);
-      expect(message.components[0].type).toBe(ComponentType.Container);
-      expect(cardSize(message).text).toBeLessThan(MAX_CARD_TEXT);
-      expect(shown).toContain(translate(language, "honeypotStatsCaught", { count: new Intl.NumberFormat(language).format(12) }));
-      expect(shown).toContain(translate(language, "honeypotStatsServers", { count: new Intl.NumberFormat(language).format(3) }));
-      expect(shown).toContain(translate(language, "honeypotStatsPitch"));
+      for (const line of [
+        translate(language, "honeypotStatsCaught", { count: number(34) }),
+        translate(language, "honeypotStatsWeek", { count: number(5) }),
+        translate(language, "honeypotStatsLast", { time: `<t:${NOW / 1000}:R>` }),
+        translate(language, "honeypotStatsCaught", { count: number(1234567) }),
+        translate(language, "honeypotStatsServers", { count: number(1200) }),
+        translate(language, "honeypotAboutText"),
+        translate(language, "honeypotAboutAction", { action: does }),
+        translate(language, "honeypotAboutHacked"),
+        translate(language, "honeypotStatsPitch"),
+      ]) {
+        expect(shown, language).toContain(line);
+      }
+      expect(picturesOf(message)).toEqual([`${SITE}/honeypot.png?v=1`]);
       expect(buttonsOf(message)).toEqual([
+        expect.objectContaining({ style: ButtonStyle.Link, url: `${SITE}/honeypot`, label: translate(language, "honeypotStatsLive") }),
         expect.objectContaining({ style: ButtonStyle.Link, url: `${SITE}/invite?ref=${AddSource.HONEYPOT}`, label: translate(language, "installNudgeAdd") }),
         expect.objectContaining({ style: ButtonStyle.Link, url: `${SITE}/guide?topic=honeypot`, label: translate(language, "honeypotStatsGuide") }),
       ]);
@@ -131,24 +167,55 @@ describe("the honeypot's statistics", () => {
     }
   });
 
-  it("writes large numbers the way the language does, and never a broken one", () => {
-    expect(cardText(statsMessage({ language: "en", caught: 1234567, servers: 1000, dashboardUrl: SITE }))).toContain("**1,234,567**");
-    expect(cardText(statsMessage({ language: "de", caught: 1234567, servers: 1000, dashboardUrl: SITE }))).toContain("**1.234.567**");
-    const odd = cardText(statsMessage({ language: "en", caught: -4, servers: undefined, dashboardUrl: SITE }));
-    expect(odd).toContain(translate("en", "honeypotStatsCaught", { count: "0" }));
-    expect(odd).toContain(translate("en", "honeypotStatsServers", { count: "0" }));
+  it("leaves out what there is nothing to say about, and never shows a broken number", () => {
+    const quiet = cardText(statsMessage({ language: "en", here: { total: 0, recent: 0, lastAt: null }, everywhere: { caught: -4, servers: undefined }, dashboardUrl: SITE }));
+    expect(quiet).not.toContain("Last catch");
+    expect(quiet).not.toContain("When someone posts there");
+    expect(quiet).toContain(translate("en", "honeypotStatsServers", { count: "0" }));
+    expect(quiet).not.toMatch(/NaN|undefined|null|-4/);
   });
 
   it("links straight to Discord when there is no site, and to nothing when it can't", () => {
     expect(addRabbleLink({ clientId: BOT_ID, dashboardUrl: SITE })).toBe(`${SITE}/invite?ref=honeypot`);
     const direct = addRabbleLink({ clientId: BOT_ID });
     expect(direct).toContain(`client_id=${BOT_ID}`);
-    expect(buttonsOf(statsMessage({ language: "en", caught: 1, servers: 1, clientId: BOT_ID })).map((button) => button.url)).toEqual([direct]);
+    const noSite = statsMessage({ language: "en", here, everywhere, clientId: BOT_ID });
+    expect(buttonsOf(noSite).map((button) => button.url)).toEqual([direct]);
+    expect(picturesOf(noSite)).toEqual([]);
 
-    const bare = statsMessage({ language: "en", caught: 1, servers: 1 });
+    const bare = statsMessage({ language: "en", here, everywhere });
     expect(addRabbleLink({})).toBeNull();
     expect(buttonsOf(bare)).toEqual([]);
     expect(cardText(bare)).not.toContain(translate("en", "honeypotStatsPitch"));
+  });
+
+  it("has no picture Discord couldn't fetch", () => {
+    expect(honeypotPicture("http://localhost:3080")).toBeNull();
+    expect(honeypotPicture(undefined)).toBeNull();
+  });
+
+  it("says nothing about Rabble or other servers for a server's own bot", () => {
+    const own = statsMessage({ language: "en", here, everywhere: null, does: translate("en", "honeypotDoes_ban"), clientId: BOT_ID, dashboardUrl: SITE });
+    expect(cardText(own)).toContain(translate("en", "honeypotStatsCaught", { count: "34" }));
+    expect(cardText(own)).toContain(translate("en", "honeypotAboutText"));
+    expect(cardText(own)).not.toContain("Rabble");
+    expect(buttonsOf(own)).toEqual([]);
+    expect(picturesOf(own)).toEqual([]);
+  });
+
+  it("counts a server's own catches, and nothing else, from its cases", () => {
+    const cases = new CaseStore();
+    const add = (guildId, reason, createdAt) => cases.createCase({ guildId, action: CaseAction.SOFTBAN, userId: TARGET_ID, moderatorId: BOT_ID, reason, createdAt });
+    expect(caughtHere(cases, GUILD_ID, NOW)).toEqual({ total: 0, recent: 0, lastAt: null });
+    add(GUILD_ID, 'Honeypot · posted in #do-not-post: "hi"', NOW - RECENT_MS - 1);
+    add(GUILD_ID, "Honeypot · posted in #50%_off", NOW - DAY);
+    add(GUILD_ID, "Automod · Spam", NOW);
+    add(GUILD_ID, "They said Honeypot · posted in #x", NOW);
+    add(GUILD_ID, undefined, NOW);
+    add("100000000000000009", "Honeypot · posted in #trap", NOW);
+    expect(caughtHere(cases, GUILD_ID, NOW)).toEqual({ total: 2, recent: 1, lastAt: NOW - DAY });
+    expect(caughtHere(undefined, GUILD_ID)).toEqual({ total: 0, recent: 0, lastAt: null });
+    cases.close();
   });
 
   it("counts the servers that have a honeypot switched on", async () => {
@@ -265,7 +332,7 @@ describe("the honeypot", () => {
     modLog = { post: vi.fn(async (_guild, build) => build()), postCase: vi.fn(async () => {}) };
     botDeletions = { add: vi.fn() };
     botStats = new BotStatsStore();
-    honeypot = createHoneypot({ guildSettings: settings, moderation, modLog, logger, botDeletions, botStats, now: () => time });
+    honeypot = createHoneypot({ guildSettings: settings, moderation, modLog, logger, botDeletions, botStats, dashboardUrl: SITE, now: () => time });
   });
 
   afterEach(() => store.close());
@@ -448,7 +515,7 @@ describe("the honeypot", () => {
       await honeypot.sweep([guild]);
       expect(trap.sent).toHaveLength(1);
       expect(cardText(trap.sent[0].payload)).toContain(translate("en", "honeypotWarning_softban"));
-      expect(post()).toEqual({ channelId: TRAP_ID, action: "softban", language: "en", look: LOOK, messageId: trap.sent[0].id });
+      expect(post()).toEqual({ channelId: TRAP_ID, action: "softban", language: "en", look: LOOK, count: 0, messageId: trap.sent[0].id });
       expect(buttonsOf(trap.sent[0].payload).map((button) => button.custom_id)).toEqual([STATS_BUTTON_ID]);
       await honeypot.sweep([guild]);
       await honeypot.syncWarning(guild);
@@ -469,10 +536,10 @@ describe("the honeypot", () => {
       expect(post()).toMatchObject({ action: "ban", language: "de", messageId: trap.sent[0].id });
     });
 
-    it("adds the button to a warning posted before there was one, without posting again", async () => {
+    it("brings a warning with an older look up to date, without posting again", async () => {
       await setup();
       await honeypot.syncWarning(guild);
-      const { look: _look, ...before } = post();
+      const { look: _look, count: _count, ...before } = post();
       await settings.set(GUILD_ID, Setting.HONEYPOT_POST, before);
 
       await honeypot.sweep([guild]);
@@ -480,7 +547,7 @@ describe("the honeypot", () => {
       expect(trap.edited).toHaveLength(1);
       expect(trap.edited[0].id).toBe(trap.sent[0].id);
       expect(buttonsOf(trap.edited[0].payload).map((button) => button.custom_id)).toEqual([STATS_BUTTON_ID]);
-      expect(post()).toEqual({ ...before, look: LOOK });
+      expect(post()).toEqual({ ...before, look: LOOK, count: 0 });
       // Once is enough.
       await honeypot.sweep([guild]);
       expect(trap.edited).toHaveLength(1);
@@ -495,19 +562,45 @@ describe("the honeypot", () => {
       await honeypot.sweep([guild]);
       expect(trap.deleted).toEqual([theirs]);
       expect(trap.sent).toHaveLength(1);
-      expect(post()).toEqual({ channelId: TRAP_ID, action: "softban", language: "en", look: LOOK, messageId: trap.sent[0].id });
+      expect(post()).toEqual({ channelId: TRAP_ID, action: "softban", language: "en", look: LOOK, count: 0, messageId: trap.sent[0].id });
       expect(logger.warn).not.toHaveBeenCalled();
     });
 
-    it("leaves the button off for a server's own bot, and takes it off a warning that has one", async () => {
+    it("leaves Rabble's picture off for a server's own bot, and keeps the button", async () => {
       await setup();
       await honeypot.syncWarning(guild);
-      const plain = createHoneypot({ guildSettings: settings, moderation, modLog, logger, botDeletions, statsButton: false, now: () => time });
-      await plain.sweep([guild]);
+      expect(picturesOf(trap.sent[0].payload)).toHaveLength(1);
+      const own = createHoneypot({ guildSettings: settings, moderation, modLog, logger, botDeletions, dashboardUrl: SITE, ownBot: true, now: () => time });
+      await own.sweep([guild]);
       expect(trap.sent).toHaveLength(1);
-      expect(buttonsOf(trap.edited[0].payload)).toEqual([]);
+      expect(picturesOf(trap.edited[0].payload)).toEqual([]);
+      expect(buttonsOf(trap.edited[0].payload).map((button) => button.custom_id)).toEqual([STATS_BUTTON_ID]);
       expect(post().look).toBe(`${LOOK}-plain`);
-      await plain.sweep([guild]);
+      await own.sweep([guild]);
+      expect(trap.edited).toHaveLength(1);
+    });
+
+    it("keeps the count on the button up to date, with one edit for a wave of catches", async () => {
+      await setup();
+      await honeypot.sweep([guild]);
+      for (const id of ["300000000000000061", "300000000000000062", "300000000000000063"]) {
+        await honeypot.messageCreated(fakeMessage(guild, member(id)));
+      }
+      // Catching someone never waits for the warning.
+      expect(trap.edited).toHaveLength(0);
+      const counted = vi.spyOn(store, "casesStartingWith");
+      await honeypot.sweep([guild]);
+      expect(trap.edited).toHaveLength(1);
+      expect(buttonsOf(trap.edited[0].payload)[0].label).toBe(translate("en", "honeypotCountButton", { count: "3" }));
+      expect(post().count).toBe(3);
+      // A quiet sweep asks the database nothing.
+      await honeypot.sweep([guild]);
+      expect(trap.edited).toHaveLength(1);
+      expect(counted).toHaveBeenCalledTimes(1);
+
+      // A restarted bot reads the same number from the cases.
+      const again = createHoneypot({ guildSettings: settings, moderation, modLog, logger, botDeletions, dashboardUrl: SITE, now: () => time });
+      await again.sweep([guild]);
       expect(trap.edited).toHaveLength(1);
     });
 
@@ -714,11 +807,13 @@ describe("the honeypot", () => {
       const press = (locale = "en-US") => ({ locale, guild, guildId: GUILD_ID, applicationId: BOT_ID, user: { id: "300000000000000050" }, reply: vi.fn(async () => {}) });
       const answer = (pressed) => pressed.reply.mock.calls[0][0];
 
-      it("answers only the person who pressed it, with the totals for every server", async () => {
+      it("answers only the person who pressed it, with this server's numbers and everyone's", async () => {
         await setup();
         await settings.set("100000000000000009", Setting.HONEYPOT, { channelId: OTHER_ID, action: "ban" });
         await honeypot.messageCreated(fakeMessage(guild, member()));
         await honeypot.messageCreated(fakeMessage(guild, member("300000000000000051")));
+        // Caught in another server.
+        botStats.countHoneypotCatch();
 
         const button = command.components[STATS_BUTTON_ID];
         const pressed = press();
@@ -727,18 +822,31 @@ describe("the honeypot", () => {
         const sent = answer(pressed);
         expect(sent.flags & MessageFlags.Ephemeral).toBe(MessageFlags.Ephemeral);
         expect(sent.flags & MessageFlags.IsComponentsV2).toBe(MessageFlags.IsComponentsV2);
-        expect(cardText(sent)).toContain(translate("en", "honeypotStatsCaught", { count: "2" }));
-        expect(cardText(sent)).toContain(translate("en", "honeypotStatsServers", { count: "2" }));
-        expect(buttonsOf(sent).map((link) => link.url)).toEqual([`${SITE}/invite?ref=honeypot`, `${SITE}/guide?topic=honeypot`]);
+        const shown = cardText(sent);
+        expect(shown).toContain(translate("en", "honeypotStatsCaught", { count: "2" }));
+        expect(shown).toContain(translate("en", "honeypotStatsWeek", { count: "2" }));
+        expect(shown).toContain(translate("en", "honeypotStatsCaught", { count: "3" }));
+        expect(shown).toContain(translate("en", "honeypotStatsServers", { count: "2" }));
+        expect(shown).toContain(translate("en", "honeypotAboutAction", { action: translate("en", "honeypotDoes_softban") }));
+        expect(buttonsOf(sent).map((link) => link.url)).toEqual([`${SITE}/honeypot`, `${SITE}/invite?ref=honeypot`, `${SITE}/guide?topic=honeypot`]);
         // Nobody is named, and no server either.
         expect(JSON.stringify(sent)).not.toContain(TARGET_ID);
         expect(JSON.stringify(sent)).not.toContain(GUILD_ID);
       });
 
+      it("keeps to this server on a server's own bot", async () => {
+        await setup();
+        const own = createHoneypotCommand({ guildSettings: settings, honeypot, moderation, botStats, dashboardUrl: SITE, ownBot: true, logger, now: () => time });
+        const pressed = press();
+        await own.components[STATS_BUTTON_ID].handle(pressed);
+        expect(cardText(answer(pressed))).not.toContain(translate("en", "honeypotStatsEverywhere"));
+        expect(buttonsOf(answer(pressed))).toEqual([]);
+      });
+
       it("answers in the language of whoever pressed it", async () => {
         const pressed = press("de");
         await command.components[STATS_BUTTON_ID].handle(pressed);
-        expect(cardText(answer(pressed))).toContain(translate("de", "honeypotStatsIntro"));
+        expect(cardText(answer(pressed))).toContain(translate("de", "honeypotAboutText"));
       });
 
       it("counts the servers once a minute at most", async () => {

@@ -7,8 +7,8 @@
 //   /honeypot off         turn it off
 //   /honeypot show        the settings and how many accounts it caught
 //
-// Also answers the statistics button on the warning (honeypot/stats.js): what
-// the honeypots caught in every server together, with a way to add Rabble.
+// Also answers the button on the warning (honeypot/stats.js): what was caught
+// here and in every server together, what a honeypot is, and a way to add Rabble.
 //
 // Needs Manage Server. Also on the dashboard's Honeypot page. See honeypot/honeypot.js.
 
@@ -24,7 +24,7 @@ import {
   normalizeHoneypot,
   reservedChannels,
 } from "../honeypot/config.js";
-import { honeypotServers, STATS_BUTTON_ID, statsMessage } from "../honeypot/stats.js";
+import { caughtHere, honeypotServers, STATS_BUTTON_ID, statsMessage } from "../honeypot/stats.js";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
 import { Status } from "../logs/actionLog.js";
 import { sendCard, withFlags } from "../messages/cards.js";
@@ -37,8 +37,6 @@ import { withDescription } from "./moderation.js";
 const COMMAND_NAME = "honeypot";
 // Someone posted in a picked channel this recently: worth a word of caution.
 const BUSY_MS = 14 * 24 * 60 * 60 * 1000;
-// How cases made by the honeypot start (honeypot.js), to count them.
-const CASE_REASON = "Honeypot ·";
 
 const PERMISSION_KEYS = { BanMembers: "permBanMembers", ModerateMembers: "permModerateMembers" };
 
@@ -79,8 +77,10 @@ export const SERVER_COUNT_FOR_MS = 60_000;
 //   moderation    its case store counts what the honeypot caught
 //   botStats      how many accounts the honeypots caught in every server
 //                 together (stats/botStats.js), for the statistics button
-//   dashboardUrl  the site, for the button's "Add Rabble" and Guide links
-export function createHoneypotCommand({ guildSettings, forcedLanguage, honeypot, moderation, botStats = null, dashboardUrl, logger, now = Date.now }) {
+//   dashboardUrl  the site, for the button's "Add Rabble" and other links
+//   ownBot        true for a server's own custom bot, whose button says
+//                 nothing about Rabble or other servers
+export function createHoneypotCommand({ guildSettings, forcedLanguage, honeypot, moderation, botStats = null, dashboardUrl, ownBot = false, logger, now = Date.now }) {
   // Counting the servers reads every server's settings, so it is kept a minute.
   // Only servers the bot is still in count.
   let serverCount = { at: -Infinity, total: 0 };
@@ -92,21 +92,24 @@ export function createHoneypotCommand({ guildSettings, forcedLanguage, honeypot,
     return serverCount.total;
   }
 
-  // The statistics button on the warning. Anyone may press it, and only they
-  // see the answer. Nothing is logged: it changes nothing.
+  // "they are kicked and …", in the reader's language.
+  const does = (text, config) => text(`honeypotDoes_${config.action}`, { duration: formatDuration(config.timeoutMinutes * 60_000) });
+
+  // The button on the warning. Anyone may press it, and only they see the
+  // answer. Nothing is logged: it changes nothing.
   async function showStats(interaction) {
+    const language = pickLanguage(interaction.locale, forcedLanguage);
+    const config = normalizeHoneypot(guildSettings.get(interaction.guildId, Setting.HONEYPOT));
     const message = statsMessage({
-      language: pickLanguage(interaction.locale, forcedLanguage),
-      caught: botStats?.honeypotCaught() ?? 0,
-      servers: serversWithOne(interaction.client),
+      language,
+      here: caughtHere(moderation?.store, interaction.guildId, now()),
+      everywhere: ownBot ? null : { caught: botStats?.honeypotCaught() ?? 0, servers: serversWithOne(interaction.client) },
+      does: config.channelId ? does((key, values) => translate(language, key, values), config) : null,
       clientId: interaction.applicationId,
       dashboardUrl,
     });
     await sendCard((layout) => interaction.reply(withFlags(layout, MessageFlags.Ephemeral)), message);
   }
-
-  // "they are kicked and …", in the reader's language.
-  const does = (text, config) => text(`honeypotDoes_${config.action}`, { duration: formatDuration(config.timeoutMinutes * 60_000) });
 
   async function makeChannel(guild, language, moderator) {
     return guild.channels.create({
@@ -187,7 +190,7 @@ export function createHoneypotCommand({ guildSettings, forcedLanguage, honeypot,
         if (!current.channelId) {
           return answer(Status.SUCCESS, "honeypotShowOff");
         }
-        const count = moderation?.store?.countMatchingCases?.(guild.id, { moderatorId: interaction.client.user.id, text: CASE_REASON }) ?? 0;
+        const count = caughtHere(moderation?.store, guild.id, now()).total;
         const values = {
           channel: `<#${current.channelId}>`,
           action: does(text, current),

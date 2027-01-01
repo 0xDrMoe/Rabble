@@ -124,6 +124,7 @@ import { FeedStore } from "../feeds/feedStore.js";
 import { createLiveApis } from "../feeds/liveApis.js";
 import { normalizeMediaOnly } from "../community/mediaOnly.js";
 import { discordOwnChannels, normalizeHoneypot } from "../honeypot/config.js";
+import { honeypotServers } from "../honeypot/stats.js";
 import { normalizeMusic } from "../music/config.js";
 import { apiRoleProblem, checkPanelInput, InvalidPanel, layoutOf, panelMessage, panelsOf, panelTexts } from "../community/rolePanels.js";
 import { KeyedLock } from "../utils/keyedLock.js";
@@ -279,13 +280,13 @@ const escapeHtml = (text) => text.replace(/[&<>"']/g, (char) => `&#${char.charCo
 
 // Addresses the page draws itself (public/app.js routes them). Each one is
 // named in public/pageMeta.js, for its title and link preview.
-export const PAGE_PATHS = ["/servers", "/account", "/pro", "/guide", "/status", "/news", "/changelog", "/partners", "/features", ...FEATURE_PAGES.map(featurePath), "/dev", "/dev/servers", "/dev/log", "/dev/incidents", "/dev/news", "/dev/ai", "/appeal/:guildId", "/g/:guildId", "/g/:guildId/:page"];
+export const PAGE_PATHS = ["/servers", "/account", "/pro", "/guide", "/status", "/news", "/changelog", "/partners", "/honeypot", "/features", ...FEATURE_PAGES.map(featurePath), "/dev", "/dev/servers", "/dev/log", "/dev/incidents", "/dev/news", "/dev/ai", "/appeal/:guildId", "/g/:guildId", "/g/:guildId/:page"];
 // The private channels the dashboard makes for a server that has none to
 // pick: Quick setup's for logs, and the Overview's for Rabble updates.
 const SETUP_LOG_CHANNEL = "rabble-logs";
 const SETUP_UPDATES_CHANNEL = "rabble-updates";
 const VERSIONED_ASSET = /^\/[\w./-]+\.(?:js|css|json)\?v=[0-9a-f]{12}$/;
-const LONG_LIVED_ASSET = /^\/(?:fonts\/[\w.-]+|og-image\.jpg|favicon\.svg)$/;
+const LONG_LIVED_ASSET = /^\/(?:fonts\/[\w.-]+|og-image\.jpg|favicon\.svg|honeypot\.svg|honeypot\.png\?v=\d+)$/;
 
 // The scripts in public/ import each other ("./fun.js"). Sent as they are,
 // those addresses carry no version, so a browser has to ask about every one
@@ -410,6 +411,8 @@ const GUILD_LIST_MS = 5 * 60 * 1000;
 const GUILD_REFRESH_MS = 15_000;
 // How long the landing page's public numbers are reused before they're counted again.
 const PUBLIC_STATS_MS = 2 * 60 * 1000;
+// The live honeypot numbers on /honeypot are counted again this often.
+const HONEYPOT_STATS_MS = 10 * 1000;
 // The public stats round members, commands, cases and tickets down to this.
 const PUBLIC_STATS_STEP = 100;
 const MAX_REASON_LENGTH = 512;
@@ -1619,6 +1622,20 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     };
     publicStats = { value, expiresAt: Date.now() + PUBLIC_STATS_MS };
     return value;
+  });
+
+  // The live numbers on /honeypot: the same two totals the button on a
+  // honeypot's warning shows (honeypot/stats.js), never who or where.
+  let honeypotStats = null;
+  app.get("/api/public/honeypot", { config: { rateLimit: { max: 60, timeWindow: "1 minute" } } }, async () => {
+    if (!honeypotStats || honeypotStats.expiresAt <= Date.now()) {
+      // Without Discord's list, servers that removed Rabble count too.
+      const joined = await discord.botGuildIds().catch(() => null);
+      guildSettings.reloadIfChanged();
+      const servers = honeypotServers(guildSettings, joined ? { isIn: (guildId) => joined.has(guildId) } : {});
+      honeypotStats = { value: { caught: botStats.honeypotCaught(), servers }, expiresAt: Date.now() + HONEYPOT_STATS_MS };
+    }
+    return honeypotStats.value;
   });
 
   // Buying Pro and picking its servers (routes/billing.js).
