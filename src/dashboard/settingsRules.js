@@ -19,6 +19,7 @@ import { checkLeveling, DEFAULT_LEVELING, InvalidLeveling, normalizeLeveling } f
 import { checkAntiNuke, describeAntiNuke, InvalidAntiNuke, normalizeAntiNuke } from "../raid/antiNuke.js";
 import { checkRolePersist, InvalidRolePersist, normalizeRolePersist } from "../members/rolePersistence.js";
 import { checkMediaOnly, describeMediaOnly, InvalidMediaOnly } from "../community/mediaOnly.js";
+import { checkHoneypot, describeHoneypot, InvalidHoneypot, normalizeHoneypot, RESERVED_CHANNEL_SETTINGS, reservedChannels } from "../honeypot/config.js";
 import { checkAppeals, InvalidAppeals, normalizeAppeals } from "../appeals/config.js";
 import { checkCategories, describeCategories, InvalidCategories, normalizeCategories } from "../tickets/categories.js";
 import { checkLook, describeLook, InvalidPanel, normalizeLook } from "../tickets/panel.js";
@@ -151,6 +152,7 @@ export const SETTING_RULES = Object.freeze({
   [Setting.BIRTHDAYS]: { kind: "birthdays", types: POSTING_CHANNELS, label: "Birthdays" },
   [Setting.AUTO_RESPONDERS]: { kind: "autoResponders", types: RESPONDER_CHANNELS, label: "Auto-responders" },
   [Setting.MEDIA_ONLY]: { kind: "mediaOnly", types: [ChannelType.GuildText, ChannelType.GuildAnnouncement], label: "Media-only channels" },
+  [Setting.HONEYPOT]: { kind: "honeypot", types: [ChannelType.GuildText], label: "Honeypot" },
   [Setting.MUSIC]: { kind: "music", label: "Music" },
   [Setting.COLOR_OPTIONS]: { kind: "colorOptions", types: POSTING_CHANNELS, label: "Color roles" },
   [Setting.QUOTES]: { kind: "quotes", types: POSTING_CHANNELS, label: "Quotes" },
@@ -167,7 +169,9 @@ export const SETTING_RULES = Object.freeze({
 
 // Checks one value. Returns what to save: null clears the setting, and empty
 // lists become null. Throws InvalidSetting.
-function checkValue(setting, value, { guildId, channels, roles, colors = [], plan = Plan.FREE, saved = () => null }) {
+// `discordChannelIds`: the channels Discord itself posts in (rules, system
+// messages, updates), which can't be the honeypot's.
+function checkValue(setting, value, { guildId, channels, roles, colors = [], plan = Plan.FREE, saved = () => null, discordChannelIds = [] }) {
   const rule = SETTING_RULES[setting];
   if (!rule) {
     throw new InvalidSetting(setting, "Unknown setting");
@@ -419,6 +423,23 @@ function checkValue(setting, value, { guildId, channels, roles, colors = [], pla
         }
         throw error;
       }
+    case "honeypot": {
+      // The channel it already has stays allowed, so the other options can
+      // still be changed when that channel got another job later.
+      const current = normalizeHoneypot(saved(setting)).channelId;
+      const reserved = reservedChannels(Object.fromEntries(RESERVED_CHANNEL_SETTINGS.map((name) => [name, saved(name)])), discordChannelIds);
+      try {
+        return checkHoneypot(value, {
+          isChannel: (id) => typeof id === "string" && channelOk(id, rule.types),
+          isReserved: (id) => id !== current && reserved.has(id),
+        });
+      } catch (error) {
+        if (error instanceof InvalidHoneypot) {
+          throw new InvalidSetting(setting, error.message, error.reserved ? { key: "api_honeypotReserved" } : {});
+        }
+        throw error;
+      }
+    }
     case "welcomeEmbed":
       try {
         return checkWelcomeEmbed(value);
@@ -879,6 +900,8 @@ export function describeValue(setting, value) {
       return describeAutomation(value);
     case "mediaOnly":
       return value.channelIds.length > 0 ? describeMediaOnly(value) : `none · links ${value.allowLinks ? "allowed" : "not allowed"}`;
+    case "honeypot":
+      return describeHoneypot(value);
     case "rolePersist":
       return `${value.enabled ? "given back" : "not given back"}${value.ignoredRoleIds.length > 0 ? ` · ignoring ${value.ignoredRoleIds.map((id) => `<@&${id}>`).join(", ")}` : ""}`;
     case "joinGate": {

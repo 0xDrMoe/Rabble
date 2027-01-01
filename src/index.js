@@ -74,6 +74,7 @@ import { createHighlights } from "./highlights/highlights.js";
 import { HighlightStore } from "./highlights/highlightStore.js";
 import { createRoleConfirmations, RoleConfirmStore } from "./roles/roleConfirmations.js";
 import { createMediaOnly } from "./community/mediaOnly.js";
+import { createHoneypot } from "./honeypot/honeypot.js";
 import { createChannelAutomation } from "./channels/automation.js";
 import { AutomationStore } from "./channels/automationStore.js";
 import { createTempRoleScheduler } from "./tempRoles/tempRoleScheduler.js";
@@ -576,6 +577,8 @@ async function start() {
   const automod = createAutomod({ guildSettings, moderation, modLog, logger, forcedLanguage, botDeletions });
   // Media-only channels (/mediaonly): text-only messages are deleted.
   const mediaOnly = createMediaOnly({ guildSettings, logger, forcedLanguage, botDeletions });
+  // The honeypot (/honeypot): whoever posts in the trap channel is removed.
+  const honeypot = createHoneypot({ guildSettings, moderation, modLog, logger, forcedLanguage, botDeletions });
   // Channel automation (/automate): auto-publish, auto-threads, keep-alive,
   // auto-delete, auto-slowmode, auto-reactions, counting and bump reminders.
   const automationStore = new AutomationStore(db);
@@ -680,6 +683,7 @@ async function start() {
     music,
     musicPlaylists,
     automation,
+    honeypot,
     growth,
     inviteTracker,
     dehoist,
@@ -768,6 +772,7 @@ async function start() {
   // Checks tickets for inactivity (tickets/support.js) every 5 minutes.
   let ticketSweep;
   let colorPanelSweep;
+  let honeypotSweep;
   let raidSweep;
   let livePoller;
   let trialReminders;
@@ -887,6 +892,12 @@ async function start() {
           .catch((error) => logger.error("Couldn't check tickets for inactivity", { error }));
       }, 5 * 60 * 1000);
       ticketSweep.unref();
+      // The honeypot's warning catches up with settings changed on the dashboard.
+      clearInterval(honeypotSweep);
+      honeypotSweep = setInterval(() => {
+        honeypot.sweep(servedGuilds(readyClient)).catch((error) => logger.error("Couldn't update honeypot warnings", { error }));
+      }, 20 * 1000);
+      honeypotSweep.unref();
       // Color panels catch up with colors changed on the dashboard.
       clearInterval(colorPanelSweep);
       colorPanelSweep = setInterval(() => {
@@ -1000,10 +1011,15 @@ async function start() {
     client.on(Events.MessageCreate, (message) => {
       guardCountryChannel(message).catch((error) => logger.error("Couldn't clean the /country channel", { error }));
     });
-    // Auto-responders only answer messages automod (and media-only channels) let through.
+    // Auto-responders only answer messages the honeypot, media-only channels
+    // and automod let through. The honeypot comes first: what it catches is
+    // dealt with whole, so nothing else needs to look at the message.
     client.on(
       Events.MessageCreate,
       safely("automod", async (message) => {
+        if (await honeypot.messageCreated(message)) {
+          return;
+        }
         if (await mediaOnly.messageCreated(message)) {
           return;
         }
@@ -1025,6 +1041,8 @@ async function start() {
     // The server log (/settings server-log-channel).
     client.on(Events.MessageDelete, safely("a deleted message", (message) => serverLog.messageDeleted(message)));
     client.on(Events.MessageDelete, safely("the starboard on a deletion", (message) => starboard.messageDeleted(message)));
+    // A deleted honeypot warning is posted again.
+    client.on(Events.MessageDelete, safely("a deleted honeypot warning", (message) => honeypot.messageDeleted(message)));
     // Deleting a giveaway's message cancels the giveaway, so it can't end later
     // with a stray "no winners" message.
     client.on(
@@ -1045,6 +1063,7 @@ async function start() {
           cancelGiveawayForDeletedMessage({ store: giveaways, messageId: message.id, logger });
           deletePollForDeletedMessage({ store: polls, messageId: message.id, logger });
           calendars.messageDeleted(message);
+          await honeypot.messageDeleted(message);
           await starboard.messageDeleted(message);
         }
       }),
@@ -1243,6 +1262,7 @@ async function start() {
       channelTimers.clearChannel(channel.id);
       stickies.channelDeleted(channel);
       mediaOnly.channelDeleted(channel).catch((error) => logger.error("Couldn't forget a deleted media-only channel", { error }));
+      honeypot.channelDeleted(channel).catch((error) => logger.error("Couldn't turn the honeypot off after its channel was deleted", { error }));
       statsUpdater.channelDeleted(channel).catch((error) => logger.error("Couldn't forget a deleted stats channel", { error }));
       if (channel.guildId && guildSettings.get(channel.guildId, Setting.TEMP_VOICE)?.hubChannelId === channel.id) {
         guildSettings

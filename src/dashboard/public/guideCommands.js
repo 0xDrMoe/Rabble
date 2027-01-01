@@ -1074,7 +1074,7 @@ export const COMMAND_PARTS = [
     group: "Command reference",
     icon: "shield",
     tone: "purple",
-    about: "Every setup and protection command, one page each: /settings (with automod), raid protection, anti-nuke, media-only channels, /guide, /dashboard and /test.",
+    about: "Every setup and protection command, one page each: /settings (with automod), raid protection, anti-nuke, media-only channels, the honeypot, /guide, /dashboard and /test.",
     sections: [
       {
         id: "cmdsettings",
@@ -1378,6 +1378,45 @@ export const COMMAND_PARTS = [
         ],
         example: ["/mediaonly add channel:#clips", "/mediaonly links allow:False"],
         tips: ["Staff with Manage Messages are never stopped, and threads under posts stay open for comments.", "On a Community server, Discord's own **media channels** are built for galleries."],
+      },
+      {
+        id: "cmdhoneypot",
+        command: "/honeypot",
+        title: "/honeypot",
+        icon: "userX",
+        tone: "amber",
+        page: "honeypot",
+        related: "honeypot",
+        summary: "Sets up a trap channel nobody has a reason to post in. Spam bots and hacked accounts post everywhere, so whoever posts there is removed on the spot.",
+        who: "**Manage Server**. The bot needs Ban Members (or Moderate Members for timeouts), and Manage Messages in the channel.",
+        usages: [
+          {
+            usage: "/honeypot set [channel] [action] [minutes] [warning]",
+            what: "Turns the honeypot on, or changes it. What you leave out stays as it is.",
+            options: [
+              ["channel", "An empty text channel made only for this. Left out the first time, Rabble makes `#do-not-post` at the top of the server."],
+              ["action", "What happens to whoever posts there. A **kick** (the default) removes the account and deletes its last hour of messages, and it can join again. A **ban** keeps it out. A **timeout** deletes the message and leaves the rest to staff."],
+              ["minutes", "How long a timeout lasts, from 1 to 40320 (28 days). 1440, one day, by default."],
+              ["warning", "`True` (the default) keeps a notice in the channel telling members not to post there. `False` takes it down."],
+            ],
+          },
+          {
+            usage: "/honeypot off",
+            what: "Turns the honeypot off and takes the warning down. The channel itself stays.",
+            options: [],
+          },
+          {
+            usage: "/honeypot show",
+            what: "Shows the channel, the action, whether the warning is kept and how many accounts were caught.",
+            options: [],
+          },
+        ],
+        example: ["/honeypot set", "/honeypot set action:Time them out and delete the message minutes:60", "/honeypot show"],
+        tips: [
+          "Staff are never caught: the mod roles, anyone with Manage Messages in the channel and administrators.",
+          "Every catch is a numbered case in the mod log. Undo one with `/unban` or `/untimeout`.",
+          "After 20 catches within 10 minutes it pauses itself and only deletes what's posted, then carries on by itself.",
+        ],
       },
       {
         id: "cmdguide",

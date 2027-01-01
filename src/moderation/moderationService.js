@@ -52,7 +52,9 @@ export function createModerationService({ store, modLog = noModLog, logger, forc
   };
 
   // DMs the member about an action. Returns whether it arrived; closed DMs are normal.
-  async function notify(user, guild, action, { reason, expiresAt }) {
+  // `dmNote` is one more line after the reason, already in the server's
+  // language, for an action that needs explaining (the honeypot's).
+  async function notify(user, guild, action, { reason, expiresAt, dmNote }) {
     const key = expiresAt && action === CaseAction.BAN ? "dmTempBan" : DM_MESSAGES[action];
     if (!key || user.bot) {
       return undefined;
@@ -65,6 +67,9 @@ export function createModerationService({ store, modLog = noModLog, logger, forc
       }),
     ];
     lines.push(reason ? translate(language, "dmReason", { reason }) : translate(language, "dmNoReason"));
+    if (dmNote) {
+      lines.push(dmNote);
+    }
     const appeal = action === CaseAction.BAN ? appealLink?.(guild) : null;
     if (appeal) {
       lines.push(translate(language, "dmAppeal", { url: appeal }));
@@ -111,10 +116,10 @@ export function createModerationService({ store, modLog = noModLog, logger, forc
 
     // Bans `user` (a User; `member` is their GuildMember if they're in the server).
     // With `durationMs`, they're unbanned automatically when it ends.
-    async ban({ guild, user, member, moderator, reason, durationMs, deleteMessageSeconds = 0 }) {
+    async ban({ guild, user, member, moderator, reason, durationMs, deleteMessageSeconds = 0, dmNote }) {
       const expiresAt = durationMs ? now() + durationMs : undefined;
       // DM first: once banned, they no longer share a server with the bot.
-      const dmSent = member ? await notify(user, guild, CaseAction.BAN, { reason, expiresAt }) : undefined;
+      const dmSent = member ? await notify(user, guild, CaseAction.BAN, { reason, expiresAt, dmNote }) : undefined;
       markOwnAction(guild, user.id, CaseAction.BAN);
       // The case says they left; the server log doesn't post a leave too.
       markLoggedMemberChange(guild.id, user.id);
@@ -176,8 +181,8 @@ export function createModerationService({ store, modLog = noModLog, logger, forc
 
     // Bans and immediately unbans, to delete a member's recent messages. They
     // can rejoin with an invite, like after a kick.
-    async softban({ guild, member, moderator, reason, deleteMessageSeconds }) {
-      const dmSent = await notify(member.user, guild, CaseAction.SOFTBAN, { reason });
+    async softban({ guild, member, moderator, reason, deleteMessageSeconds, dmNote }) {
+      const dmSent = await notify(member.user, guild, CaseAction.SOFTBAN, { reason, dmNote });
       markOwnAction(guild, member.id, CaseAction.BAN);
       markOwnAction(guild, member.id, CaseAction.UNBAN);
       markLoggedMemberChange(guild.id, member.id);
@@ -196,12 +201,12 @@ export function createModerationService({ store, modLog = noModLog, logger, forc
       return recordCase({ guild, action: CaseAction.KICK, user: member.user, moderator, reason, dmSent });
     },
 
-    async timeout({ guild, member, moderator, reason, durationMs }) {
+    async timeout({ guild, member, moderator, reason, durationMs, dmNote }) {
       const expiresAt = now() + durationMs;
       markOwnAction(guild, member.id, CaseAction.TIMEOUT);
       markLoggedMemberChange(guild.id, member.id);
       await member.timeout(durationMs, auditReason(moderator, reason));
-      const dmSent = await notify(member.user, guild, CaseAction.TIMEOUT, { reason, expiresAt });
+      const dmSent = await notify(member.user, guild, CaseAction.TIMEOUT, { reason, expiresAt, dmNote });
       return recordCase({
         guild,
         action: CaseAction.TIMEOUT,

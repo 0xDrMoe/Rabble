@@ -202,6 +202,7 @@ export function featuresOn(settings, { feeds = 0 } = {}) {
     ["automod", Boolean(s[Setting.AUTOMOD]?.enabled)],
     ["antinuke", Boolean(s[Setting.ANTI_NUKE]?.enabled)],
     ["raid", Boolean(s[Setting.JOIN_GATE]?.minAgeDays || s[Setting.JOIN_GATE]?.alertJoins)],
+    ["honeypot", Boolean(s[Setting.HONEYPOT]?.channelId)],
     ["logging", Boolean(s[Setting.LOGS_CHANNEL] || s[Setting.SERVER_LOG_CHANNEL] || s[Setting.MOD_LOG_CHANNEL])],
     ["tickets", Boolean(s[Setting.TICKETS]?.channelId) || list(s[Setting.TICKET_PANELS]).length > 0],
     ["ai", Boolean(s[Setting.TICKET_AI]?.enabled)],

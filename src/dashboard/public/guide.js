@@ -716,7 +716,7 @@ const FEATURE_PARTS = [
     part: "Protection",
     icon: "shield",
     tone: "purple",
-    about: "Automod, media-only channels, raid protection, anti-nuke and the log channels.",
+    about: "Automod, media-only channels, the honeypot, raid protection, anti-nuke and the log channels.",
     sections: [
       {
         id: "automod",
@@ -785,6 +785,29 @@ const FEATURE_PARTS = [
         ],
         example: ["/mediaonly add channel:#clips", "/mediaonly links allow:False"],
         tips: ["Staff with Manage Messages are exempt, and threads under posts stay open for comments."],
+      },
+      {
+        id: "honeypot",
+        title: "Honeypot",
+        icon: "userX",
+        tone: "amber",
+        page: "honeypot",
+        summary: "A trap channel nobody has a reason to post in. Spam bots and hacked accounts post in every channel they can see, so whoever posts there is removed on the spot and their spam is deleted everywhere.",
+        who: "Manage Server, with `/honeypot` or on the **Honeypot** page.",
+        commands: [
+          ["/honeypot set [channel] [action] [minutes] [warning]", "Turns the honeypot on. Without `channel`, Rabble makes one called `#do-not-post` at the top of the server. `action` is what happens to whoever posts there."],
+          ["/honeypot off", "Turns it off and takes the warning down. The channel stays."],
+          ["/honeypot show", "Shows the channel, the action and how many accounts were caught."],
+        ],
+        example: ["/honeypot set", "/honeypot set channel:#do-not-post action:Ban them and delete their last hour of messages"],
+        tips: [
+          "**Three actions.** A **kick** (the default) removes the account and deletes its last hour of messages in every channel, and the person can join again once they have their account back. A **ban** does the same and keeps them out. A **timeout** deletes the message and leaves the decision to staff.",
+          "**Use an empty channel made only for this**, near the top of the channel list and visible to everyone. Rabble keeps a warning in it, and posts it again if someone deletes it.",
+          "Staff are never caught: the mod roles, anyone with Manage Messages in the channel and administrators. Other bots are ignored.",
+          "Each catch is a numbered case with the bot as moderator, is posted in the mod log, and the person gets a DM saying why. Undo one with `/unban` or `/untimeout`.",
+          "If 20 accounts are caught within 10 minutes, the honeypot pauses itself and only deletes what's posted, in case the wrong channel was picked. It says so in the mod log and carries on by itself.",
+          "Channels that already have a job (rules, welcome messages, updates, logs) can't be the honeypot.",
+        ],
       },
       {
         id: "raid",

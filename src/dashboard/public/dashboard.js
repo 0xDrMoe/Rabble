@@ -7489,6 +7489,85 @@ export async function showStarboard(guildId) {
   });
 }
 
+// --- Honeypot ------------------------------------------------------------------
+
+// As in honeypot/config.js.
+const HONEYPOT_ACTIONS = ["softban", "ban", "timeout"];
+const HONEYPOT_DEFAULTS = { channelId: null, action: "softban", timeoutMinutes: 1440, warning: true };
+const HONEYPOT_TIMEOUT = [1, 40320];
+
+// The honeypot as the page has it, or null when no channel is picked (off).
+function readHoneypot(form) {
+  const channelId = form.querySelector("#honeypotChannelId").value;
+  if (!channelId) {
+    return null;
+  }
+  const minutes = Number(form.querySelector("#honeypotTimeout").value);
+  const [least, most] = HONEYPOT_TIMEOUT;
+  return {
+    channelId,
+    action: form.querySelector("#honeypotAction").value,
+    timeoutMinutes: Number.isInteger(minutes) && minutes >= least && minutes <= most ? minutes : HONEYPOT_DEFAULTS.timeoutMinutes,
+    warning: form.querySelector("#honeypotWarning").checked,
+  };
+}
+
+export async function showHoneypot(guildId) {
+  const data = await loadManagedGuild(guildId);
+  if (!data) {
+    return;
+  }
+  const honeypot = { ...HONEYPOT_DEFAULTS, ...(data.settings.honeypot ?? {}) };
+  // Only plain text channels: everyone can post in those.
+  const channels = data.channels.filter((channel) => channel.type === CHANNEL.TEXT).map((channel) => channelItem(channel, data.channels));
+  const [least, most] = HONEYPOT_TIMEOUT;
+  const timeout = field(
+    "honeypotTimeout",
+    "honeypotTimeoutHelp",
+    h("input", { id: "honeypotTimeout", type: "number", min: least, max: most, step: 1, value: honeypot.timeoutMinutes, required: true }),
+  );
+  // The length only matters for a timeout.
+  const action = h(
+    "select",
+    {
+      id: "honeypotAction",
+      onchange: () => {
+        timeout.hidden = action.value !== "timeout";
+      },
+    },
+    HONEYPOT_ACTIONS.map((name) => h("option", { value: name, selected: honeypot.action === name }, t(`honeypotAction_${name}`))),
+  );
+  timeout.hidden = honeypot.action !== "timeout";
+  settingsPage({
+    data,
+    pageId: "honeypot",
+    intro: t("honeypotHelp"),
+    cards: [
+      card(
+        t("sectionHoneypot"),
+        "userX",
+        "amber",
+        field("honeypotChannel", "honeypotChannelHelp", picker({ id: "honeypotChannelId", options: channels, value: honeypot.channelId, emptyLabel: t("communityOff") })),
+        h("div", { class: "rule-body" }, field("honeypotAction", "honeypotActionHelp", action), timeout),
+        h(
+          "div",
+          { class: "honeypot-rest" },
+          h(
+            "label",
+            { class: "switch-card" },
+            h("span", { class: "switch-text" }, h("strong", {}, t("honeypotWarning")), h("span", { class: "help" }, t("honeypotWarningHelp"))),
+            h("span", { class: "switch" }, h("input", { id: "honeypotWarning", type: "checkbox", role: "switch", checked: honeypot.warning, "aria-label": t("honeypotWarning") })),
+          ),
+          h("p", { class: "tip" }, icon("shieldCheck"), h("span", {}, t("honeypotSafeNote"))),
+          // Every catch is a case whose reason starts with "Honeypot".
+          h("a", { class: "button ghost small", href: `/g/${guildId}/cases?q=Honeypot` }, t("honeypotCases")),
+        ),
+      ),
+    ],
+    fields: { honeypot: readHoneypot },
+  });
+}
+
 export async function showBirthdays(guildId) {
   const data = await loadManagedGuild(guildId);
   if (!data) {

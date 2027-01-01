@@ -97,8 +97,11 @@ describe("settings backup", () => {
       [Setting.COMMAND_RULES]: { ban: { disabled: true } },
       [Setting.PERMISSION_PRESET]: "oneTeam",
       [Setting.BOT_INVITER]: "300000000000000001",
+      // The honeypot's warning is a message in one server: the bot posts a new one.
+      [Setting.HONEYPOT_POST]: { channelId: "800000000000000001", messageId: "800000000000000009", action: "softban", language: "en" },
     });
     expect(backup.settings).not.toHaveProperty(Setting.BOT_INVITER);
+    expect(backup.settings).not.toHaveProperty(Setting.HONEYPOT_POST);
     const refused = planRestore(backup, server());
     expect(refused.apply).toEqual({});
     expect(refused.skipped.map((entry) => entry.reason)).toEqual(["permissions-only", "permissions-only"]);

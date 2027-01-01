@@ -2706,6 +2706,43 @@ describe("dashboard", () => {
     expect(settings.mediaOnly).toEqual({ channelIds: [TEXT_ID], allowLinks: false });
   });
 
+  it("saves the honeypot, and refuses channels that already have a job", async () => {
+    const cookies = await login();
+    const url = `/api/guilds/${GUILD_ID}/settings`;
+    const honeypot = (channelId, more = {}) => ({ honeypot: { channelId, action: "softban", timeoutMinutes: 1440, warning: true, ...more } });
+    // Not a text channel, an action nobody knows, a timeout Discord wouldn't take.
+    expect((await write(cookies, "PUT", url, honeypot(VOICE_ID))).statusCode).toBe(400);
+    expect((await write(cookies, "PUT", url, honeypot(TEXT_ID, { action: "delete" }))).statusCode).toBe(400);
+    expect((await write(cookies, "PUT", url, honeypot(TEXT_ID, { timeoutMinutes: 50_000 }))).statusCode).toBe(400);
+
+    // The logs channel and Discord's own rules channel can't be the trap.
+    await guildSettings.set(GUILD_ID, Setting.LOGS_CHANNEL, LOGS_ID);
+    const refused = await write(cookies, "PUT", url, honeypot(LOGS_ID));
+    expect(refused.statusCode).toBe(400);
+    expect(refused.json()).toMatchObject({ error: "invalid-setting", setting: "honeypot", key: "api_honeypotReserved" });
+    const plainGuild = discord.guild;
+    discord.guild = vi.fn(async (id) => ({ ...(await plainGuild(id)), rules_channel_id: TEXT_ID }));
+    expect((await write(cookies, "PUT", url, honeypot(TEXT_ID))).json().key).toBe("api_honeypotReserved");
+    discord.guild = plainGuild;
+    expect(guildSettings.get(GUILD_ID, Setting.HONEYPOT) ?? null).toBeNull();
+    const settingsNow = async () => (await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}`, cookies })).json().settings;
+    expect((await settingsNow()).honeypot).toBeNull();
+
+    expect((await write(cookies, "PUT", url, honeypot(TEXT_ID, { action: "timeout", timeoutMinutes: 60 }))).statusCode).toBe(200);
+    const saved = { channelId: TEXT_ID, action: "timeout", timeoutMinutes: 60, warning: true };
+    expect(guildSettings.get(GUILD_ID, Setting.HONEYPOT)).toEqual(saved);
+    expect((await settingsNow()).honeypot).toEqual(saved);
+
+    // A channel that got another job later stays: the other options can still change.
+    await guildSettings.set(GUILD_ID, Setting.WELCOME_CHANNEL, TEXT_ID);
+    expect((await write(cookies, "PUT", url, honeypot(TEXT_ID, { warning: false }))).statusCode).toBe(200);
+    expect(guildSettings.get(GUILD_ID, Setting.HONEYPOT)).toEqual({ channelId: TEXT_ID, action: "softban", timeoutMinutes: 1440, warning: false });
+
+    // No channel is off, saved as nothing at all.
+    expect((await write(cookies, "PUT", url, honeypot(""))).statusCode).toBe(200);
+    expect(guildSettings.get(GUILD_ID, Setting.HONEYPOT) ?? null).toBeNull();
+  });
+
   it("logs out and forgets the session", async () => {
     const cookies = await login();
     expect((await write(cookies, "POST", "/auth/logout")).statusCode).toBe(200);

@@ -17,6 +17,19 @@
 
 export const CHANGELOG = [
   {
+    version: "3.109.0",
+    date: "2027-01-01",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "**Honeypot:** a trap channel that catches spam bots and hacked accounts. Whoever posts in it is kicked, banned or timed out at once, and their recent messages are deleted. Staff are never caught.",
+          "`/honeypot` and a **Honeypot** page on the dashboard to set it up. Rabble can make the channel for you and keeps a warning in it.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.108.0",
     date: "2026-12-31",
     changes: [

@@ -77,6 +77,7 @@ describe("command list", () => {
       "coins",
       "highlight",
       "mediaonly",
+      "honeypot",
       "automate",
       "invites",
       "voicetime",

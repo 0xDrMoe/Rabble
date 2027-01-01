@@ -92,6 +92,8 @@ export const Setting = Object.freeze({
   ANTI_NUKE: "antiNuke", // anti-nuke limits, punishment and trusted users, an object (see raid/antiNuke.js)
   STATS_COUNTERS: "statsCounters", // server stats channels, a list of { id, template, channelId, categoryId, error } (see stats/statsCounters.js)
   MEDIA_ONLY: "mediaOnly", // media-only channels, { channelIds, allowLinks } (see community/mediaOnly.js)
+  HONEYPOT: "honeypot", // the trap channel that removes whoever posts in it, { channelId, action, timeoutMinutes, warning } (see honeypot/config.js)
+  HONEYPOT_POST: "honeypotPost", // the warning the bot keeps in the trap channel, { channelId, messageId, action, language } (see honeypot/honeypot.js)
   SETUP_SKIPPED: "setupSkipped", // dashboard setup steps the server chose not to do, a list of names (see dashboard/settingsRules.js)
   SUGGESTIONS_HIDDEN: "suggestionsHidden", // feature suggestions the server doesn't want on its Overview, a list of names, or "all" (see dashboard/public/featureSuggestions.js)
   COMMAND_RULES: "commandRules", // per-command rules, { command: { disabled, roleIds, blockedRoleIds, channelIds } } (see permissions/commandRules.js)

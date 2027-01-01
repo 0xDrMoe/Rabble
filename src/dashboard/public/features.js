@@ -66,6 +66,7 @@ export const FEATURE_PAGES = [
       ["Rules for the usual trouble", "Spam and repeated messages, invite links, other links, too many capitals or mentions, and your own list of banned words."],
       ["Choose the response", "Delete, warn, time out, or only log it while you watch how a rule behaves. Warnings feed the same escalation steps as a moderator's."],
       ["Exceptions that make sense", "Skip roles and channels you trust, and allow the links you want."],
+      ["A honeypot channel", "Set up a trap channel nobody has a reason to post in. Spam bots and hacked accounts post everywhere, so whoever posts there is removed at once and their spam is deleted."],
       ["Try before you trust", "Type a message into the test box, or run `/test automod`, to see which rule would catch it."],
     ],
     steps: ["Open the Automod page on the dashboard.", "Pick a preset, or switch to Advanced and set each rule.", "Add the roles and channels automod should leave alone, then save."],
@@ -77,6 +78,7 @@ export const FEATURE_PAGES = [
       ["automod", "Automod"],
       ["warnsteps", "Automatic punishments for warnings"],
       ["mediaonly", "Media-only channels"],
+      ["honeypot", "Honeypot"],
     ],
   },
   {

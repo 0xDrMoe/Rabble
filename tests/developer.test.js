@@ -107,6 +107,7 @@ describe("features a server has on", () => {
       featuresOn(
         {
           [Setting.AUTOMOD]: { enabled: true },
+          [Setting.HONEYPOT]: { channelId: CHANNEL_A, action: "softban" },
           [Setting.LEVELING]: { enabled: false },
           [Setting.TICKET_PANELS]: [{ id: "a" }],
           [Setting.LOGS_CHANNEL]: CHANNEL_A,
@@ -114,7 +115,7 @@ describe("features a server has on", () => {
         },
         { feeds: 2 },
       ),
-    ).toEqual(["automod", "logging", "tickets", "tags", "feeds"]);
+    ).toEqual(["automod", "honeypot", "logging", "tickets", "tags", "feeds"]);
   });
 });
 

@@ -117,6 +117,7 @@ describe("every log uses the template", () => {
       "src/automod/automod.js",
       "src/raid/raid.js",
       "src/raid/antiNuke.js",
+      "src/honeypot/honeypot.js",
       "src/permissions/botAccess.js",
       "src/tempRoles/tempRoleScheduler.js",
       "src/commands/purge.js",

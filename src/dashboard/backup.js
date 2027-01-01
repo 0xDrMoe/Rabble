@@ -49,7 +49,7 @@ export const BACKUP_LIMITS = Object.freeze({
 // template made there): never backed up. Branding is mostly the bot's Discord
 // profile, which Discord keeps, so restoring only the saved half of it would
 // leave the two out of step.
-const NOT_BACKED_UP = new Set([Setting.LOCKDOWN, Setting.BOT_INVITER, Setting.BRANDING, Setting.SERVER_TEMPLATE]);
+const NOT_BACKED_UP = new Set([Setting.LOCKDOWN, Setting.BOT_INVITER, Setting.BRANDING, Setting.SERVER_TEMPLATE, Setting.HONEYPOT_POST]);
 // Settings the dashboard has no form for. They point at messages and
 // channels of the server they were made on, so they're only restored there
 // (stats counters get new channels elsewhere).

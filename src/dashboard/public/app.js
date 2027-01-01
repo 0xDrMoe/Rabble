@@ -21,6 +21,7 @@
 //   /g/<id>/automod       automod rules, punishments and exemptions
 //   /g/<id>/antinuke      anti-nuke limits, punishment and trusted people (owner only)
 //   /g/<id>/raid          the new-account gate, join alerts and a running lockdown
+//   /g/<id>/honeypot      the trap channel that catches spam bots and hacked accounts
 //   /g/<id>/welcome       welcome and leave messages
 //   /g/<id>/roles         autoroles, roles on rejoin, role panels (made and edited here)
 //   /g/<id>/starboard     the starboard
@@ -84,6 +85,7 @@ const showRoles = dashboardPage("showRoles");
 const showQuotes = dashboardPage("showQuotes");
 const showAi = dashboardPage("showAi");
 const showStarboard = dashboardPage("showStarboard");
+const showHoneypot = dashboardPage("showHoneypot");
 const showBirthdays = dashboardPage("showBirthdays");
 const showMusic = dashboardPage("showMusic");
 const showColors = dashboardPage("showColors");
@@ -204,6 +206,7 @@ const NAV = [
       { id: "automod", icon: "bot", tone: "blue", manage: true, on: (s) => Boolean(s.automod?.enabled) },
       { id: "raid", icon: "shield", tone: "red", manage: true, on: (s) => Boolean(s.joinGate?.minAgeDays || s.joinGate?.noAvatar || s.joinGate?.alertJoins) },
       { id: "antinuke", icon: "shieldCheck", tone: "purple", manage: true, on: (s) => Boolean(s.antiNuke?.enabled) },
+      { id: "honeypot", icon: "userX", tone: "amber", manage: true, on: (s) => Boolean(s.honeypot?.channelId) },
     ],
   },
   {
@@ -504,6 +507,11 @@ const PAGE_FACTS = {
     { icon: "palette", label: t("factColorRoles"), ...factCount((s.colorRoles ?? []).length) },
     { icon: "image", label: t("factColorPicture"), ...factOnOff(s.colorOptions?.image !== false) },
     { icon: "hash", label: t("factChannel"), ...factValue(factChannel(data, s.colorOptions?.channelId), "factAnyChannel") },
+  ],
+  honeypot: (s, data) => [
+    { icon: "hash", label: t("factChannel"), ...factValue(factChannel(data, s.honeypot?.channelId), "featureOff") },
+    { icon: "userX", label: t("factHoneypotAction"), value: t(`honeypotActionShort_${s.honeypot?.action ?? "softban"}`) },
+    { icon: "alert", label: t("factHoneypotWarning"), ...factOnOff(s.honeypot?.warning !== false) },
   ],
   starboard: (s, data) => [
     { icon: "hash", label: t("factChannel"), ...factValue(factChannel(data, s.starboard?.channelId), "featureOff") },
@@ -4572,6 +4580,7 @@ const SHOW_PAGE = {
   roles: showRoles,
   colors: showColors,
   starboard: showStarboard,
+  honeypot: showHoneypot,
   quotes: showQuotes,
   ai: showAi,
   birthdays: showBirthdays,

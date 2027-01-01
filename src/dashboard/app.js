@@ -123,6 +123,7 @@ import { defaultFeedMessages } from "../feeds/feeds.js";
 import { FeedStore } from "../feeds/feedStore.js";
 import { createLiveApis } from "../feeds/liveApis.js";
 import { normalizeMediaOnly } from "../community/mediaOnly.js";
+import { discordOwnChannels, normalizeHoneypot } from "../honeypot/config.js";
 import { normalizeMusic } from "../music/config.js";
 import { apiRoleProblem, checkPanelInput, InvalidPanel, layoutOf, panelMessage, panelsOf, panelTexts } from "../community/rolePanels.js";
 import { KeyedLock } from "../utils/keyedLock.js";
@@ -1196,6 +1197,12 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   // The server owner and whoever added the bot may change who can do what.
   const canManagePermissions = async (guild, userId) => guild.owner_id === userId || (await botInviterId(guild.id)) === userId;
 
+  // The honeypot with every option filled in, or null when it's off (no channel).
+  const honeypotOrNull = (saved) => {
+    const honeypot = normalizeHoneypot(saved);
+    return honeypot.channelId ? honeypot : null;
+  };
+
   // A server's settings for the browser. Automod and leveling always come with
   // every default filled in, so the page can show them as they are.
   const settingsJson = (guildId) => ({
@@ -1205,6 +1212,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     [Setting.ANTI_NUKE]: normalizeAntiNuke(guildSettings.get(guildId, Setting.ANTI_NUKE)),
     [Setting.APPEALS]: normalizeAppeals(guildSettings.get(guildId, Setting.APPEALS)),
     [Setting.MEDIA_ONLY]: normalizeMediaOnly(guildSettings.get(guildId, Setting.MEDIA_ONLY)),
+    [Setting.HONEYPOT]: honeypotOrNull(guildSettings.get(guildId, Setting.HONEYPOT)),
     [Setting.MUSIC]: normalizeMusic(guildSettings.get(guildId, Setting.MUSIC)),
     [Setting.COLOR_OPTIONS]: normalizeColorOptions(guildSettings.get(guildId, Setting.COLOR_OPTIONS)),
     // Raid protection with every option filled in, or null when it's off.
@@ -1238,6 +1246,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     [Setting.ANTI_NUKE]: normalizeAntiNuke,
     [Setting.APPEALS]: normalizeAppeals,
     [Setting.MEDIA_ONLY]: normalizeMediaOnly,
+    [Setting.HONEYPOT]: honeypotOrNull,
     [Setting.MUSIC]: normalizeMusic,
     [Setting.CARD_LOOK]: (saved) => (saved ? normalizeCardLook(saved) : null),
     [Setting.COMMAND_RULES]: rulesOrNull,
@@ -1288,7 +1297,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   // saveSettings does; throws InvalidSetting.
   async function applySettings(guildId, changes) {
     const [guild, channels] = await Promise.all([discord.guild(guildId), discord.channels(guildId)]);
-    const checked = checkSettingChanges(changes, { guildId, channels, roles: guild.roles, colors: guildSettings.get(guildId, Setting.COLORS), ...planCheck(guildId) });
+    const checked = checkSettingChanges(changes, { guildId, channels, roles: guild.roles, colors: guildSettings.get(guildId, Setting.COLORS), discordChannelIds: discordOwnChannels(guild), ...planCheck(guildId) });
     return saveSettings(guildId, guild, checked, channels);
   }
 
@@ -1895,7 +1904,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     const [guild, channels] = await Promise.all([discord.guild(guildId), discord.channels(guildId)]);
     let changes;
     try {
-      changes = checkSettingChanges(request.body, { guildId, channels, roles: guild.roles, colors: guildSettings.get(guildId, Setting.COLORS), ...planCheck(guildId) });
+      changes = checkSettingChanges(request.body, { guildId, channels, roles: guild.roles, colors: guildSettings.get(guildId, Setting.COLORS), discordChannelIds: discordOwnChannels(guild), ...planCheck(guildId) });
     } catch (error) {
       if (error instanceof InvalidSetting) {
         return reply.code(400).send({ error: "invalid-setting", setting: error.setting ?? null, message: error.message, ...(error.key ? { key: error.key, values: error.values } : {}) });
@@ -5132,7 +5141,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     let changes;
     try {
       const plan = planPreset(request.body?.preset, { roles, isRole, current: guildSettings.all(guildId) });
-      changes = checkSettingChanges(plan, { guildId, channels, roles: guild.roles, colors: guildSettings.get(guildId, Setting.COLORS), ...planCheck(guildId) });
+      changes = checkSettingChanges(plan, { guildId, channels, roles: guild.roles, colors: guildSettings.get(guildId, Setting.COLORS), discordChannelIds: discordOwnChannels(guild), ...planCheck(guildId) });
     } catch (error) {
       if (error instanceof InvalidPreset || error instanceof InvalidSetting) {
         return reply.code(400).send({ error: "invalid-preset", message: error.message });
@@ -5234,7 +5243,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     const [guild, channels] = await Promise.all([discord.guild(guildId), discord.channels(guildId)]);
     let changes;
     try {
-      changes = checkSettingChanges(restore, { guildId, channels, roles: guild.roles, colors: guildSettings.get(guildId, Setting.COLORS), ...planCheck(guildId) });
+      changes = checkSettingChanges(restore, { guildId, channels, roles: guild.roles, colors: guildSettings.get(guildId, Setting.COLORS), discordChannelIds: discordOwnChannels(guild), ...planCheck(guildId) });
     } catch (error) {
       if (error instanceof InvalidSetting) {
         return reply.code(409).send({ error: "invalid-setting", setting: error.setting ?? null, message: `This can't be undone: ${error.message}` });

@@ -49,6 +49,18 @@ describe("featureNeeds", () => {
     expect(featureNeeds({ [Setting.AUTOMOD]: { enabled: false, rules: { invites: { enabled: true, action: "timeout" } } } })).toEqual([]);
   });
 
+  it("asks for what the honeypot's action does, and for its channel", () => {
+    const needs = (action) => featureNeeds({ [Setting.HONEYPOT]: { channelId: WELCOME, action } });
+    expect(needs("softban")).toEqual([
+      { feature: "honeypot", permissions: ["BanMembers"], channelId: null, optional: false },
+      { feature: "honeypot", permissions: ["ViewChannel", "SendMessages", "ManageMessages"], channelId: WELCOME, optional: false },
+    ]);
+    expect(needs("ban")[0].permissions).toEqual(["BanMembers"]);
+    expect(needs("timeout")[0].permissions).toEqual(["ModerateMembers"]);
+    // No channel: off.
+    expect(featureNeeds({ [Setting.HONEYPOT]: { channelId: null, action: "ban" } })).toEqual([]);
+  });
+
   it("marks log webhooks and the audit log optional", () => {
     const needs = featureNeeds({ [Setting.LOGS_CHANNEL]: LOGS });
     expect(needs.filter((need) => need.optional).flatMap((need) => need.permissions).sort()).toEqual(["ManageWebhooks", "ViewAuditLog"]);
