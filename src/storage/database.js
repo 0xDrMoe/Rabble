@@ -1900,6 +1900,15 @@ const MIGRATIONS = [
     PRIMARY KEY (day, suggestion, step)
   ) WITHOUT ROWID;
   `,
+  // 113: how many accounts the honeypots caught in every server together
+  // (stats/botStats.js, "honeypot_caught"), for the statistics button on a
+  // honeypot's warning. It starts at what the honeypots caught before the
+  // number was kept: each catch is a case whose reason starts this way.
+  `
+  INSERT INTO bot_stats (name, value)
+  SELECT 'honeypot_caught', COUNT(*) FROM cases WHERE reason LIKE 'Honeypot · posted in %'
+  ON CONFLICT (name) DO NOTHING;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

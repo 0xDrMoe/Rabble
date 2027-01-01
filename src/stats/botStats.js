@@ -23,6 +23,8 @@ const HEARTBEAT_AT = "heartbeat_at";
 const PING_MS = "ping_ms";
 // When uptime tracking began, so days before it show as "no data" rather than down.
 const TRACKED_SINCE = "uptime_since";
+// How many accounts the honeypots caught, in every server together (honeypot/honeypot.js).
+const HONEYPOT_CAUGHT = "honeypot_caught";
 
 // 99.96 → 99.9: rounding down so the page never claims more uptime than there was.
 const floorTo = (value, digits) => Math.floor(value * 10 ** digits) / 10 ** digits;
@@ -58,6 +60,17 @@ export class BotStatsStore {
 
   countCommand() {
     this.#statements.add.run(COMMANDS_RUN, 1);
+  }
+
+  // One more account caught by a honeypot. One number for every server
+  // together: nothing says who or where.
+  countHoneypotCatch() {
+    this.#statements.add.run(HONEYPOT_CAUGHT, 1);
+  }
+
+  // How many accounts the honeypots caught so far, in every server together.
+  honeypotCaught() {
+    return Number(this.#statements.get.get(HONEYPOT_CAUGHT)?.value ?? 0);
   }
 
   // The bot connected to Discord. Also counts as a heartbeat, but the time

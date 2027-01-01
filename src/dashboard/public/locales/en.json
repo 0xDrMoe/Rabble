@@ -4735,10 +4735,11 @@
   "honeypotTimeout": "Timeout length (minutes)",
   "honeypotTimeoutHelp": "From 1 to 40320 (28 days). 1440 is one day.",
   "honeypotWarning": "Keep a warning in the channel",
-  "honeypotWarningHelp": "Rabble posts a notice that tells members not to write there, and posts it again if it's deleted.",
+  "honeypotWarningHelp": "Rabble posts a notice that tells members not to write there, and posts it again if it's deleted. Its button shows anyone what Rabble's honeypots have caught in all servers together.",
   "honeypotSafeNote": "Staff are never caught: the mod roles, anyone with Manage Messages in the channel and administrators. Every catch is a numbered case in the mod log. If 20 accounts are caught within 10 minutes, the honeypot pauses itself and only deletes what's posted.",
   "honeypotCases": "See who was caught",
   "factHoneypotAction": "When someone posts",
   "factHoneypotWarning": "Warning in the channel",
-  "api_honeypotReserved": "That channel is already used for rules, welcome messages, updates or logs. Pick an empty channel nobody has a reason to post in."
+  "api_honeypotReserved": "That channel is already used for rules, welcome messages, updates or logs. Pick an empty channel nobody has a reason to post in.",
+  "newSource_honeypot": "The statistics button on a honeypot's warning"
 }

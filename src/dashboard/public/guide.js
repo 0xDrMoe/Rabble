@@ -803,6 +803,7 @@ const FEATURE_PARTS = [
         tips: [
           "**Three actions.** A **kick** (the default) removes the account and deletes its last hour of messages in every channel, and the person can join again once they have their account back. A **ban** does the same and keeps them out. A **timeout** deletes the message and leaves the decision to staff.",
           "**Use an empty channel made only for this**, near the top of the channel list and visible to everyone. Rabble keeps a warning in it, and posts it again if someone deletes it.",
+          "**Global statistics.** The warning has a button that shows whoever presses it how many accounts Rabble's honeypots have caught in every server together and how many servers have one, with a link to add Rabble. Only totals are shown, never who was caught or in which server. Pressing it is safe: only posting in the channel sets the honeypot off.",
           "Staff are never caught: the mod roles, anyone with Manage Messages in the channel and administrators. Other bots are ignored.",
           "Each catch is a numbered case with the bot as moderator, is posted in the mod log, and the person gets a DM saying why. Undo one with `/unban` or `/untimeout`.",
           "If 20 accounts are caught within 10 minutes, the honeypot pauses itself and only deletes what's posted, in case the wrong channel was picked. It says so in the mod log and carries on by itself.",

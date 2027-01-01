@@ -3343,5 +3343,13 @@
   "honeypotPaused": "It caught many members in a few minutes, so for now it only deletes what is posted there. It starts removing people again by itself.",
   "honeypotDoes_softban": "they are kicked and their last hour of messages is deleted",
   "honeypotDoes_ban": "they are banned and their last hour of messages is deleted",
-  "honeypotDoes_timeout": "the message is deleted and they are timed out for {duration}"
+  "honeypotDoes_timeout": "the message is deleted and they are timed out for {duration}",
+  "honeypotStatsButton": "Global statistics",
+  "honeypotStatsTitle": "📊 Honeypot statistics",
+  "honeypotStatsIntro": "What Rabble's honeypots have done in every server together:",
+  "honeypotStatsCaught": "Accounts caught: **{count}**",
+  "honeypotStatsServers": "Servers with a honeypot: **{count}**",
+  "honeypotStatsPitch": "Like what it does? Add Rabble to your own server. The honeypot is free, like every safety feature.",
+  "honeypotStatsGuide": "How the honeypot works",
+  "honeypotStatsNote": "Totals only. They never say who was caught or in which server."
 }

@@ -7,6 +7,9 @@
 //   /honeypot off         turn it off
 //   /honeypot show        the settings and how many accounts it caught
 //
+// Also answers the statistics button on the warning (honeypot/stats.js): what
+// the honeypots caught in every server together, with a way to add Rabble.
+//
 // Needs Manage Server. Also on the dashboard's Honeypot page. See honeypot/honeypot.js.
 
 import { ChannelType, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder, SnowflakeUtil } from "discord.js";
@@ -21,8 +24,10 @@ import {
   normalizeHoneypot,
   reservedChannels,
 } from "../honeypot/config.js";
+import { honeypotServers, STATS_BUTTON_ID, statsMessage } from "../honeypot/stats.js";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
 import { Status } from "../logs/actionLog.js";
+import { sendCard, withFlags } from "../messages/cards.js";
 import { createReplier, formatReply, ReplyKind } from "../messages/replies.js";
 import { auditReason } from "../moderation/moderationService.js";
 import { Setting } from "../settings/guildSettings.js";
@@ -64,12 +69,42 @@ export function buildHoneypotCommandData() {
 }
 
 
+// How long the number of servers with a honeypot is reused for.
+export const SERVER_COUNT_FOR_MS = 60_000;
+
 // Options:
 //   guildSettings, forcedLanguage, logger
-//   honeypot     keeps the warning in the channel (honeypot/honeypot.js); only
-//                needed to run the command, not to register it
-//   moderation   its case store counts what the honeypot caught
-export function createHoneypotCommand({ guildSettings, forcedLanguage, honeypot, moderation, logger, now = Date.now }) {
+//   honeypot      keeps the warning in the channel (honeypot/honeypot.js); only
+//                 needed to run the command, not to register it
+//   moderation    its case store counts what the honeypot caught
+//   botStats      how many accounts the honeypots caught in every server
+//                 together (stats/botStats.js), for the statistics button
+//   dashboardUrl  the site, for the button's "Add Rabble" and Guide links
+export function createHoneypotCommand({ guildSettings, forcedLanguage, honeypot, moderation, botStats = null, dashboardUrl, logger, now = Date.now }) {
+  // Counting the servers reads every server's settings, so it is kept a minute.
+  // Only servers the bot is still in count.
+  let serverCount = { at: -Infinity, total: 0 };
+  function serversWithOne(client) {
+    if (now() - serverCount.at >= SERVER_COUNT_FOR_MS) {
+      const joined = client?.guilds?.cache;
+      serverCount = { at: now(), total: honeypotServers(guildSettings, joined ? { isIn: (guildId) => joined.has(guildId) } : {}) };
+    }
+    return serverCount.total;
+  }
+
+  // The statistics button on the warning. Anyone may press it, and only they
+  // see the answer. Nothing is logged: it changes nothing.
+  async function showStats(interaction) {
+    const message = statsMessage({
+      language: pickLanguage(interaction.locale, forcedLanguage),
+      caught: botStats?.honeypotCaught() ?? 0,
+      servers: serversWithOne(interaction.client),
+      clientId: interaction.applicationId,
+      dashboardUrl,
+    });
+    await sendCard((layout) => interaction.reply(withFlags(layout, MessageFlags.Ephemeral)), message);
+  }
+
   // "they are kicked and …", in the reader's language.
   const does = (text, config) => text(`honeypotDoes_${config.action}`, { duration: formatDuration(config.timeoutMinutes * 60_000) });
 
@@ -166,5 +201,5 @@ export function createHoneypotCommand({ guildSettings, forcedLanguage, honeypot,
     return answer(Status.FAILED, "unexpected");
   }
 
-  return { name: COMMAND_NAME, data: buildHoneypotCommandData(), execute };
+  return { name: COMMAND_NAME, data: buildHoneypotCommandData(), execute, components: { [STATS_BUTTON_ID]: { label: "Honeypot statistics button", handle: showStats } } };
 }

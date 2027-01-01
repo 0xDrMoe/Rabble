@@ -4735,10 +4735,11 @@
   "honeypotTimeout": "Durée de l'exclusion (minutes)",
   "honeypotTimeoutHelp": "De 1 à 40320 (28 jours). 1440 correspond à un jour.",
   "honeypotWarning": "Garder un avertissement dans le salon",
-  "honeypotWarningHelp": "Rabble publie un avis qui demande aux membres de ne pas écrire là, et le republie s'il est supprimé.",
+  "honeypotWarningHelp": "Rabble publie un avis qui demande aux membres de ne pas écrire là, et le republie s'il est supprimé. Son bouton montre à tout le monde ce que les honeypots de Rabble ont repéré sur tous les serveurs réunis.",
   "honeypotSafeNote": "Le staff n'est jamais repéré : les rôles de modération, toute personne ayant Gérer les messages dans le salon et les administrateurs. Chaque prise est un cas numéroté dans le journal de modération. Si 20 comptes sont repérés en 10 minutes, le honeypot se met en pause tout seul et supprime seulement ce qui est écrit.",
   "honeypotCases": "Voir qui a été repéré",
   "factHoneypotAction": "Quand quelqu'un écrit",
   "factHoneypotWarning": "Avertissement dans le salon",
-  "api_honeypotReserved": "Ce salon sert déjà aux règles, aux messages de bienvenue, aux nouveautés ou aux journaux. Choisissez un salon vide où personne n'a de raison d'écrire."
+  "api_honeypotReserved": "Ce salon sert déjà aux règles, aux messages de bienvenue, aux nouveautés ou aux journaux. Choisissez un salon vide où personne n'a de raison d'écrire.",
+  "newSource_honeypot": "Le bouton de statistiques de l'avertissement d'un honeypot"
 }

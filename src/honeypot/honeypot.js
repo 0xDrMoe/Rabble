@@ -15,7 +15,9 @@
 //
 // The warning is the bot's to keep: it is posted, reworded, moved and taken
 // down to match the setting, whoever changed it (the command, the dashboard,
-// a restored backup), and posted again when someone deletes it.
+// a restored backup), and posted again when someone deletes it. It carries a
+// button that shows what the honeypots caught in every server together
+// (stats.js); each catch adds one to that number.
 
 import { PermissionFlagsBits, RESTJSONErrorCodes } from "discord.js";
 import { wordsOf } from "../automod/automod.js";
@@ -23,7 +25,7 @@ import { pickLanguage, translate } from "../i18n/i18n.js";
 import { codeBlock } from "../logs/actionLog.js";
 import { LogRoute } from "../logs/logRoutes.js";
 import { LogColor, LogSource } from "../logs/logTemplate.js";
-import { card, heading, smallPrint } from "../messages/cards.js";
+import { buttonRow, card, heading, smallPrint } from "../messages/cards.js";
 import { MessageColor } from "../messages/embeds.js";
 import { moderatorRoleIds } from "../moderation/checks.js";
 import { buildActionLogEmbed, noModLog } from "../moderation/modLog.js";
@@ -33,6 +35,7 @@ import { getDiscordErrorCode } from "../utils/discordErrors.js";
 import { KeyedLock } from "../utils/keyedLock.js";
 import { deleteMessage } from "../utils/rateLimits.js";
 import { ACTION_PERMISSION, DELETE_MESSAGE_SECONDS, HoneypotAction, normalizeHoneypot } from "./config.js";
+import { statsButton } from "./stats.js";
 
 // The most members the honeypot removes in one server in CATCH_WINDOW_MS.
 export const MAX_CATCHES = 20;
@@ -45,6 +48,9 @@ export const WARNING_RETRY_MS = 60 * 60_000;
 // A warning deleted this soon after it was posted was deleted by something
 // that clears the channel; posting it straight back would only start a loop.
 export const WARNING_LOOP_MS = 60_000;
+// Raise this when the warning's look changes, so the ones already posted are
+// brought up to date. 2: the statistics button.
+export const WARNING_VERSION = 2;
 const MAX_REASON_EXCERPT = 120;
 
 const excerpt = (text) => {
@@ -52,12 +58,18 @@ const excerpt = (text) => {
   return flat.length > MAX_REASON_EXCERPT ? `${flat.slice(0, MAX_REASON_EXCERPT - 1)}…` : flat;
 };
 
-// The warning the bot keeps in the trap channel, in `language`.
-export function warningMessage(language, action) {
+// The warning the bot keeps in the trap channel, in `language`. `stats`: with
+// the button that shows what the honeypots caught in every server together.
+export function warningMessage(language, action, { stats = true } = {}) {
   const text = (key) => translate(language, key);
   return card({
     color: MessageColor.danger,
-    parts: [heading(text("honeypotWarningTitle")), text(`honeypotWarning_${action}`), smallPrint(text("honeypotWarningNote"))],
+    parts: [
+      heading(text("honeypotWarningTitle")),
+      text(`honeypotWarning_${action}`),
+      ...(stats ? [buttonRow(statsButton(language))] : []),
+      smallPrint(text("honeypotWarningNote")),
+    ],
   });
 }
 
@@ -68,8 +80,11 @@ export function warningMessage(language, action) {
 //   logger
 //   forcedLanguage   the warning's and the DM's language (BOT_LANGUAGE); otherwise the server's
 //   botDeletions     messages the bot deleted itself, so the server log skips them (RecentIds)
+//   botStats         counts each catch, for every server together (stats/botStats.js)
+//   statsButton      false leaves the statistics button off the warning: a
+//                    server's own custom bot doesn't point people to Rabble
 //   now              the clock (replaceable in tests)
-export function createHoneypot({ guildSettings, moderation, modLog = noModLog, logger, forcedLanguage, botDeletions, now = Date.now }) {
+export function createHoneypot({ guildSettings, moderation, modLog = noModLog, logger, forcedLanguage, botDeletions, botStats = null, statsButton: withStats = true, now = Date.now }) {
   // server -> when each of its recent catches happened.
   const catches = new Map();
   // server -> when the moderators were last told it paused.
@@ -80,6 +95,9 @@ export function createHoneypot({ guildSettings, moderation, modLog = noModLog, l
   const warningRetryAt = new Map();
   const warningPostedAt = new Map();
   const locks = new KeyedLock();
+
+  // What the warning looks like here, kept with the posted one.
+  const warningLook = withStats ? String(WARNING_VERSION) : `${WARNING_VERSION}-plain`;
 
   const configOf = (guildId) => derivedSetting(guildSettings, guildId, Setting.HONEYPOT, normalizeHoneypot);
   const languageOf = (guild) => pickLanguage(guild.preferredLocale, forcedLanguage);
@@ -192,6 +210,15 @@ export function createHoneypot({ guildSettings, moderation, modLog = noModLog, l
     }
   }
 
+  // One more for the number on the statistics button. Never worth failing a catch for.
+  function countCatch() {
+    try {
+      botStats?.countHoneypotCatch();
+    } catch (error) {
+      logger.debug("Couldn't count a honeypot catch", { error });
+    }
+  }
+
   // Tells the moderators, once per pause, that the honeypot stopped removing people.
   async function notePaused(guild, config) {
     if (now() - (pausedAt.get(guild.id) ?? -Infinity) < CATCH_WINDOW_MS) {
@@ -214,11 +241,11 @@ export function createHoneypot({ guildSettings, moderation, modLog = noModLog, l
   // What the warning should be for this server, or null for none.
   function wantedWarning(guild) {
     const config = configOf(guild.id);
-    return config.channelId && config.warning ? { channelId: config.channelId, action: config.action, language: languageOf(guild) } : null;
+    return config.channelId && config.warning ? { channelId: config.channelId, action: config.action, language: languageOf(guild), look: warningLook } : null;
   }
 
   const sameWarning = (post, wanted) =>
-    Boolean(post && wanted) && post.channelId === wanted.channelId && post.action === wanted.action && post.language === wanted.language;
+    Boolean(post && wanted) && post.channelId === wanted.channelId && post.action === wanted.action && post.language === wanted.language && post.look === wanted.look;
 
   // Whether the warning in Discord no longer matches the settings.
   function warningOutOfDate(guild) {
@@ -255,7 +282,7 @@ export function createHoneypot({ guildSettings, moderation, modLog = noModLog, l
       warningRetryAt.set(guild.id, now() + WARNING_RETRY_MS);
       return;
     }
-    const message = warningMessage(wanted.language, wanted.action);
+    const message = warningMessage(wanted.language, wanted.action, { stats: withStats });
     try {
       if (post?.channelId === wanted.channelId) {
         try {
@@ -263,10 +290,14 @@ export function createHoneypot({ guildSettings, moderation, modLog = noModLog, l
           await guildSettings.set(guild.id, Setting.HONEYPOT_POST, { ...wanted, messageId: post.messageId });
           return;
         } catch (error) {
-          if (getDiscordErrorCode(error) !== RESTJSONErrorCodes.UnknownMessage) {
+          const code = getDiscordErrorCode(error);
+          if (code === RESTJSONErrorCodes.CannotEditMessageAuthoredByAnotherUser) {
+            // Posted by the server's other bot (Rabble, or its own custom bot): replace it.
+            await takeDown(guild, post);
+          } else if (code !== RESTJSONErrorCodes.UnknownMessage) {
             throw error;
           }
-          // Deleted while the bot was away: post it again below.
+          // Gone, or deleted while the bot was away: post it again below.
         }
       } else if (post) {
         await takeDown(guild, post);
@@ -340,6 +371,7 @@ export function createHoneypot({ guildSettings, moderation, modLog = noModLog, l
       }
       if (await remove(message, member, config)) {
         catches.set(guild.id, [...recent, now()]);
+        countCatch();
       }
       return true;
     },
