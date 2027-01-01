@@ -4735,10 +4735,11 @@
   "honeypotTimeout": "Dauer des Timeouts (Minuten)",
   "honeypotTimeoutHelp": "Von 1 bis 40320 (28 Tage). 1440 ist ein Tag.",
   "honeypotWarning": "Einen Hinweis im Kanal behalten",
-  "honeypotWarningHelp": "Rabble postet einen Hinweis, dort nicht zu schreiben, und postet ihn erneut, wenn er gelöscht wird.",
+  "honeypotWarningHelp": "Rabble postet einen Hinweis, dort nicht zu schreiben, und postet ihn erneut, wenn er gelöscht wird. Seine Schaltfläche zeigt allen, was Rabbles Honeypots auf allen Servern zusammen erfasst haben.",
   "honeypotSafeNote": "Das Team wird nie erfasst: die Mod-Rollen, alle mit Nachrichten verwalten im Kanal und Administratoren. Jeder Fang ist ein nummerierter Fall im Mod-Log. Werden in 10 Minuten 20 Konten erfasst, pausiert der Honeypot von selbst und löscht nur noch, was geschrieben wird.",
   "honeypotCases": "Ansehen, wer erfasst wurde",
   "factHoneypotAction": "Wenn jemand schreibt",
   "factHoneypotWarning": "Hinweis im Kanal",
-  "api_honeypotReserved": "Dieser Kanal wird schon für Regeln, Willkommensnachrichten, Neuigkeiten oder Logs genutzt. Wähle einen leeren Kanal, in dem niemand einen Grund hat zu schreiben."
+  "api_honeypotReserved": "Dieser Kanal wird schon für Regeln, Willkommensnachrichten, Neuigkeiten oder Logs genutzt. Wähle einen leeren Kanal, in dem niemand einen Grund hat zu schreiben.",
+  "newSource_honeypot": "Die Statistik-Schaltfläche im Hinweis eines Honeypots"
 }

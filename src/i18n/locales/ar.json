@@ -3343,5 +3343,13 @@
   "honeypotPaused": "أمسكت بعدد كبير من الأعضاء خلال دقائق قليلة، لذا تكتفي الآن بحذف ما يُكتب هناك. ستعود إلى الإزالة من تلقاء نفسها.",
   "honeypotDoes_softban": "يُطرد وتُحذف رسائله في الساعة الأخيرة",
   "honeypotDoes_ban": "يُحظر وتُحذف رسائله في الساعة الأخيرة",
-  "honeypotDoes_timeout": "تُحذف الرسالة ويُسكَت لمدة {duration}"
+  "honeypotDoes_timeout": "تُحذف الرسالة ويُسكَت لمدة {duration}",
+  "honeypotStatsButton": "إحصاءات عامة",
+  "honeypotStatsTitle": "📊 إحصاءات المصيدة",
+  "honeypotStatsIntro": "ما فعلته مصائد Rabble في جميع الخوادم مجتمعة:",
+  "honeypotStatsCaught": "الحسابات التي أُمسك بها: **{count}**",
+  "honeypotStatsServers": "الخوادم التي فيها مصيدة: **{count}**",
+  "honeypotStatsPitch": "هل أعجبك ما تفعله؟ أضف Rabble إلى خادمك. المصيدة مجانية، مثل كل ميزات الأمان.",
+  "honeypotStatsGuide": "كيف تعمل المصيدة",
+  "honeypotStatsNote": "مجاميع فقط. لا تذكر أبدًا من أُمسك به ولا في أي خادم."
 }

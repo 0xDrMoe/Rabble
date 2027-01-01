@@ -3343,5 +3343,13 @@
   "honeypotPaused": "Er hat in wenigen Minuten viele Mitglieder erfasst, deshalb löscht er vorerst nur, was dort geschrieben wird. Er entfernt von selbst wieder.",
   "honeypotDoes_softban": "wird die Person gekickt und ihre Nachrichten der letzten Stunde werden gelöscht",
   "honeypotDoes_ban": "wird die Person gebannt und ihre Nachrichten der letzten Stunde werden gelöscht",
-  "honeypotDoes_timeout": "wird die Nachricht gelöscht und die Person bekommt einen Timeout von {duration}"
+  "honeypotDoes_timeout": "wird die Nachricht gelöscht und die Person bekommt einen Timeout von {duration}",
+  "honeypotStatsButton": "Globale Statistik",
+  "honeypotStatsTitle": "📊 Honeypot-Statistik",
+  "honeypotStatsIntro": "Was Rabbles Honeypots auf allen Servern zusammen erreicht haben:",
+  "honeypotStatsCaught": "Erfasste Konten: **{count}**",
+  "honeypotStatsServers": "Server mit Honeypot: **{count}**",
+  "honeypotStatsPitch": "Gefällt dir, was er macht? Füge Rabble zu deinem eigenen Server hinzu. Der Honeypot ist kostenlos, wie jede Sicherheitsfunktion.",
+  "honeypotStatsGuide": "So funktioniert der Honeypot",
+  "honeypotStatsNote": "Nur Gesamtzahlen. Sie sagen nie, wer erfasst wurde oder auf welchem Server."
 }

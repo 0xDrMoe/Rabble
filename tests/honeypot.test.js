@@ -1,6 +1,7 @@
-import { ChannelType, ComponentType, PermissionFlagsBits, SnowflakeUtil } from "discord.js";
+import { ButtonStyle, ChannelType, ComponentType, MessageFlags, PermissionFlagsBits, SnowflakeUtil } from "discord.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { buildHoneypotCommandData, createHoneypotCommand } from "../src/commands/honeypot.js";
+import { buildHoneypotCommandData, createHoneypotCommand, SERVER_COUNT_FOR_MS } from "../src/commands/honeypot.js";
+import { AddSource } from "../src/dashboard/public/addSources.js";
 import {
   checkHoneypot,
   DEFAULT_TIMEOUT_MINUTES,
@@ -12,12 +13,14 @@ import {
   normalizeHoneypot,
   reservedChannels,
 } from "../src/honeypot/config.js";
-import { CATCH_COOLDOWN_MS, CATCH_WINDOW_MS, createHoneypot, MAX_CATCHES, WARNING_LOOP_MS, WARNING_RETRY_MS, warningMessage } from "../src/honeypot/honeypot.js";
+import { CATCH_COOLDOWN_MS, CATCH_WINDOW_MS, createHoneypot, MAX_CATCHES, WARNING_LOOP_MS, WARNING_RETRY_MS, WARNING_VERSION, warningMessage } from "../src/honeypot/honeypot.js";
+import { addRabbleLink, honeypotServers, STATS_BUTTON_ID, statsMessage } from "../src/honeypot/stats.js";
 import { SUPPORTED_LANGUAGES, translate } from "../src/i18n/i18n.js";
 import { cardSize, MAX_CARD_TEXT } from "../src/messages/cards.js";
 import { CaseAction, CaseStore } from "../src/moderation/caseStore.js";
 import { createModerationService } from "../src/moderation/moderationService.js";
 import { GuildSettings, Setting } from "../src/settings/guildSettings.js";
+import { BotStatsStore } from "../src/stats/botStats.js";
 import { discordError, fakeLogger } from "./helpers/fakes.js";
 import { BOT_ID, GUILD_ID, STAFF_ROLE_ID, TARGET_ID, fakeGuild, fakeMember } from "./helpers/moderationFakes.js";
 import { attention, done } from "./helpers/replies.js";
@@ -28,7 +31,23 @@ const RULES_ID = "800000000000000003";
 const MOD_LOG_ID = "800000000000000004";
 const NOW = 1_800_000_000_000;
 
+const SITE = "https://rabble.example";
+const LOOK = String(WARNING_VERSION);
+
 const cardText = (message) => message.components[0].components.map((part) => part.content).join("\n");
+
+// Every button in a message, wherever it sits.
+function buttonsOf(message) {
+  const found = [];
+  const visit = (component) => {
+    if (component.type === ComponentType.Button) {
+      found.push(component);
+    }
+    (component.components ?? []).forEach(visit);
+  };
+  message.components.forEach(visit);
+  return found;
+}
 
 describe("honeypot settings", () => {
   const isChannel = (id) => [TRAP_ID, RULES_ID].includes(id);
@@ -81,8 +100,67 @@ describe("the honeypot's warning", () => {
         expect(cardSize(message).text).toBeLessThan(MAX_CARD_TEXT);
         expect(cardText(message)).toContain(translate(language, `honeypotWarning_${action}`));
         expect(message.allowedMentions).toEqual({ parse: [] });
+        // One button: the statistics for every server together.
+        expect(buttonsOf(message)).toEqual([expect.objectContaining({ custom_id: STATS_BUTTON_ID, style: ButtonStyle.Secondary, label: translate(language, "honeypotStatsButton") })]);
       }
     }
+  });
+
+  it("has no button when it is asked to leave it off", () => {
+    const message = warningMessage("en", "softban", { stats: false });
+    expect(buttonsOf(message)).toEqual([]);
+    expect(cardText(message)).toContain(translate("en", "honeypotWarning_softban"));
+  });
+});
+
+describe("the honeypot's statistics", () => {
+  it("shows the totals, a way to add Rabble and the Guide, in every language", () => {
+    for (const language of SUPPORTED_LANGUAGES) {
+      const message = statsMessage({ language, caught: 12, servers: 3, clientId: BOT_ID, dashboardUrl: `${SITE}/` });
+      const shown = cardText(message);
+      expect(message.components[0].type).toBe(ComponentType.Container);
+      expect(cardSize(message).text).toBeLessThan(MAX_CARD_TEXT);
+      expect(shown).toContain(translate(language, "honeypotStatsCaught", { count: new Intl.NumberFormat(language).format(12) }));
+      expect(shown).toContain(translate(language, "honeypotStatsServers", { count: new Intl.NumberFormat(language).format(3) }));
+      expect(shown).toContain(translate(language, "honeypotStatsPitch"));
+      expect(buttonsOf(message)).toEqual([
+        expect.objectContaining({ style: ButtonStyle.Link, url: `${SITE}/invite?ref=${AddSource.HONEYPOT}`, label: translate(language, "installNudgeAdd") }),
+        expect.objectContaining({ style: ButtonStyle.Link, url: `${SITE}/guide?topic=honeypot`, label: translate(language, "honeypotStatsGuide") }),
+      ]);
+      expect(message.allowedMentions).toEqual({ parse: [] });
+    }
+  });
+
+  it("writes large numbers the way the language does, and never a broken one", () => {
+    expect(cardText(statsMessage({ language: "en", caught: 1234567, servers: 1000, dashboardUrl: SITE }))).toContain("**1,234,567**");
+    expect(cardText(statsMessage({ language: "de", caught: 1234567, servers: 1000, dashboardUrl: SITE }))).toContain("**1.234.567**");
+    const odd = cardText(statsMessage({ language: "en", caught: -4, servers: undefined, dashboardUrl: SITE }));
+    expect(odd).toContain(translate("en", "honeypotStatsCaught", { count: "0" }));
+    expect(odd).toContain(translate("en", "honeypotStatsServers", { count: "0" }));
+  });
+
+  it("links straight to Discord when there is no site, and to nothing when it can't", () => {
+    expect(addRabbleLink({ clientId: BOT_ID, dashboardUrl: SITE })).toBe(`${SITE}/invite?ref=honeypot`);
+    const direct = addRabbleLink({ clientId: BOT_ID });
+    expect(direct).toContain(`client_id=${BOT_ID}`);
+    expect(buttonsOf(statsMessage({ language: "en", caught: 1, servers: 1, clientId: BOT_ID })).map((button) => button.url)).toEqual([direct]);
+
+    const bare = statsMessage({ language: "en", caught: 1, servers: 1 });
+    expect(addRabbleLink({})).toBeNull();
+    expect(buttonsOf(bare)).toEqual([]);
+    expect(cardText(bare)).not.toContain(translate("en", "honeypotStatsPitch"));
+  });
+
+  it("counts the servers that have a honeypot switched on", async () => {
+    const all = new GuildSettings();
+    expect(honeypotServers(all)).toBe(0);
+    await all.set("100000000000000001", Setting.HONEYPOT, { channelId: TRAP_ID, action: "ban" });
+    await all.set("100000000000000002", Setting.HONEYPOT, { channelId: null });
+    await all.set("100000000000000003", Setting.HONEYPOT_POST, { channelId: TRAP_ID, messageId: "910000000000000001" });
+    await all.set("100000000000000004", Setting.HONEYPOT, { channelId: OTHER_ID, warning: false });
+    expect(honeypotServers(all)).toBe(2);
+    // A server the bot was removed from has no honeypot, whatever its settings say.
+    expect(honeypotServers(all, { isIn: (guildId) => guildId !== "100000000000000004" })).toBe(1);
   });
 });
 
@@ -159,6 +237,7 @@ describe("the honeypot", () => {
   let botDeletions;
   let honeypot;
   let logger;
+  let botStats;
 
   const setup = async (config = { channelId: TRAP_ID, action: "softban" }) => {
     await settings.set(GUILD_ID, Setting.HONEYPOT, config);
@@ -185,7 +264,8 @@ describe("the honeypot", () => {
     vi.spyOn(moderation, "timeout");
     modLog = { post: vi.fn(async (_guild, build) => build()), postCase: vi.fn(async () => {}) };
     botDeletions = { add: vi.fn() };
-    honeypot = createHoneypot({ guildSettings: settings, moderation, modLog, logger, botDeletions, now: () => time });
+    botStats = new BotStatsStore();
+    honeypot = createHoneypot({ guildSettings: settings, moderation, modLog, logger, botDeletions, botStats, now: () => time });
   });
 
   afterEach(() => store.close());
@@ -328,6 +408,36 @@ describe("the honeypot", () => {
     await honeypot.messageCreated(fakeMessage(guild, member("300000000000000203")));
     expect(moderation.softban).toHaveBeenCalledTimes(MAX_CATCHES + 1);
     expect(honeypot.state(GUILD_ID).paused).toBe(false);
+    // Only the people it removed are counted, never the ones it spared.
+    expect(botStats.honeypotCaught()).toBe(MAX_CATCHES + 1);
+  });
+
+  it("counts each catch for the statistics, and only a catch", async () => {
+    await setup();
+    expect(botStats.honeypotCaught()).toBe(0);
+    await honeypot.messageCreated(fakeMessage(guild, member()));
+    // The same burst again, staff, another channel, someone it can't act on, a refused action.
+    await honeypot.messageCreated(fakeMessage(guild, member()));
+    await honeypot.messageCreated(fakeMessage(guild, member("300000000000000041", { roles: [STAFF_ROLE_ID], channelPermissions: [PermissionFlagsBits.ManageMessages] })));
+    await honeypot.messageCreated(fakeMessage(guild, member("300000000000000042"), { channelId: OTHER_ID }));
+    await honeypot.messageCreated(fakeMessage(guild, Object.assign(member("300000000000000043"), { bannable: false })));
+    guild.members.ban.mockRejectedValueOnce(discordError(50013));
+    await honeypot.messageCreated(fakeMessage(guild, member("300000000000000044")));
+    expect(botStats.honeypotCaught()).toBe(1);
+
+    await setup({ channelId: TRAP_ID, action: "timeout", timeoutMinutes: 10 });
+    await honeypot.messageCreated(fakeMessage(guild, member("300000000000000045")));
+    expect(botStats.honeypotCaught()).toBe(2);
+  });
+
+  it("still removes someone when the count can't be kept", async () => {
+    const broken = { countHoneypotCatch: vi.fn(() => { throw new Error("database is locked"); }) };
+    const other = createHoneypot({ guildSettings: settings, moderation, modLog, logger, botDeletions, botStats: broken, now: () => time });
+    await setup();
+    expect(await other.messageCreated(fakeMessage(guild, member()))).toBe(true);
+    expect(broken.countHoneypotCatch).toHaveBeenCalledTimes(1);
+    expect(moderation.softban).toHaveBeenCalledTimes(1);
+    expect(store.searchCases(GUILD_ID)).toHaveLength(1);
   });
 
   describe("keeps its warning in the channel", () => {
@@ -338,7 +448,8 @@ describe("the honeypot", () => {
       await honeypot.sweep([guild]);
       expect(trap.sent).toHaveLength(1);
       expect(cardText(trap.sent[0].payload)).toContain(translate("en", "honeypotWarning_softban"));
-      expect(post()).toEqual({ channelId: TRAP_ID, action: "softban", language: "en", messageId: trap.sent[0].id });
+      expect(post()).toEqual({ channelId: TRAP_ID, action: "softban", language: "en", look: LOOK, messageId: trap.sent[0].id });
+      expect(buttonsOf(trap.sent[0].payload).map((button) => button.custom_id)).toEqual([STATS_BUTTON_ID]);
       await honeypot.sweep([guild]);
       await honeypot.syncWarning(guild);
       expect(trap.sent).toHaveLength(1);
@@ -356,6 +467,48 @@ describe("the honeypot", () => {
       await honeypot.sweep([guild]);
       expect(cardText(trap.edited[1].payload)).toContain(translate("de", "honeypotWarning_ban"));
       expect(post()).toMatchObject({ action: "ban", language: "de", messageId: trap.sent[0].id });
+    });
+
+    it("adds the button to a warning posted before there was one, without posting again", async () => {
+      await setup();
+      await honeypot.syncWarning(guild);
+      const { look: _look, ...before } = post();
+      await settings.set(GUILD_ID, Setting.HONEYPOT_POST, before);
+
+      await honeypot.sweep([guild]);
+      expect(trap.sent).toHaveLength(1);
+      expect(trap.edited).toHaveLength(1);
+      expect(trap.edited[0].id).toBe(trap.sent[0].id);
+      expect(buttonsOf(trap.edited[0].payload).map((button) => button.custom_id)).toEqual([STATS_BUTTON_ID]);
+      expect(post()).toEqual({ ...before, look: LOOK });
+      // Once is enough.
+      await honeypot.sweep([guild]);
+      expect(trap.edited).toHaveLength(1);
+    });
+
+    it("replaces a warning that another bot posted, since it can't edit that one", async () => {
+      await setup();
+      const theirs = "910000000000000999";
+      await settings.set(GUILD_ID, Setting.HONEYPOT_POST, { channelId: TRAP_ID, action: "softban", language: "en", messageId: theirs });
+      trap.messages.edit.mockRejectedValueOnce(discordError(50005));
+
+      await honeypot.sweep([guild]);
+      expect(trap.deleted).toEqual([theirs]);
+      expect(trap.sent).toHaveLength(1);
+      expect(post()).toEqual({ channelId: TRAP_ID, action: "softban", language: "en", look: LOOK, messageId: trap.sent[0].id });
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it("leaves the button off for a server's own bot, and takes it off a warning that has one", async () => {
+      await setup();
+      await honeypot.syncWarning(guild);
+      const plain = createHoneypot({ guildSettings: settings, moderation, modLog, logger, botDeletions, statsButton: false, now: () => time });
+      await plain.sweep([guild]);
+      expect(trap.sent).toHaveLength(1);
+      expect(buttonsOf(trap.edited[0].payload)).toEqual([]);
+      expect(post().look).toBe(`${LOOK}-plain`);
+      await plain.sweep([guild]);
+      expect(trap.edited).toHaveLength(1);
     });
 
     it("moves with the channel and comes down when the honeypot or the warning is switched off", async () => {
@@ -468,7 +621,7 @@ describe("the honeypot", () => {
     const replyOf = (sent) => (sent.reply.mock.calls[0] ?? sent.editReply.mock.calls[0])[0].content;
 
     beforeEach(() => {
-      command = createHoneypotCommand({ guildSettings: settings, honeypot, moderation, logger, now: () => time });
+      command = createHoneypotCommand({ guildSettings: settings, honeypot, moderation, botStats, dashboardUrl: SITE, logger, now: () => time });
       guild.channels.create = vi.fn(async ({ name }) => {
         const made = fakeChannel("800000000000000077", { name });
         guild.channels.cache.set(made.id, made);
@@ -555,6 +708,72 @@ describe("the honeypot", () => {
       expect(await command.execute(interaction("off"))).toMatchObject({ status: "success", key: "honeypotOff" });
       expect(settings.get(GUILD_ID, Setting.HONEYPOT)).toBeUndefined();
       expect(trap.deleted).toEqual([trap.sent[0].id]);
+    });
+
+    describe("the statistics button", () => {
+      const press = (locale = "en-US") => ({ locale, guild, guildId: GUILD_ID, applicationId: BOT_ID, user: { id: "300000000000000050" }, reply: vi.fn(async () => {}) });
+      const answer = (pressed) => pressed.reply.mock.calls[0][0];
+
+      it("answers only the person who pressed it, with the totals for every server", async () => {
+        await setup();
+        await settings.set("100000000000000009", Setting.HONEYPOT, { channelId: OTHER_ID, action: "ban" });
+        await honeypot.messageCreated(fakeMessage(guild, member()));
+        await honeypot.messageCreated(fakeMessage(guild, member("300000000000000051")));
+
+        const button = command.components[STATS_BUTTON_ID];
+        const pressed = press();
+        // Nothing to log: anyone may look at the numbers.
+        expect(await button.handle(pressed)).toBeUndefined();
+        const sent = answer(pressed);
+        expect(sent.flags & MessageFlags.Ephemeral).toBe(MessageFlags.Ephemeral);
+        expect(sent.flags & MessageFlags.IsComponentsV2).toBe(MessageFlags.IsComponentsV2);
+        expect(cardText(sent)).toContain(translate("en", "honeypotStatsCaught", { count: "2" }));
+        expect(cardText(sent)).toContain(translate("en", "honeypotStatsServers", { count: "2" }));
+        expect(buttonsOf(sent).map((link) => link.url)).toEqual([`${SITE}/invite?ref=honeypot`, `${SITE}/guide?topic=honeypot`]);
+        // Nobody is named, and no server either.
+        expect(JSON.stringify(sent)).not.toContain(TARGET_ID);
+        expect(JSON.stringify(sent)).not.toContain(GUILD_ID);
+      });
+
+      it("answers in the language of whoever pressed it", async () => {
+        const pressed = press("de");
+        await command.components[STATS_BUTTON_ID].handle(pressed);
+        expect(cardText(answer(pressed))).toContain(translate("de", "honeypotStatsIntro"));
+      });
+
+      it("counts the servers once a minute at most", async () => {
+        await setup();
+        const button = command.components[STATS_BUTTON_ID];
+        const first = press();
+        await button.handle(first);
+        expect(cardText(answer(first))).toContain(translate("en", "honeypotStatsServers", { count: "1" }));
+
+        await settings.set("100000000000000009", Setting.HONEYPOT, { channelId: OTHER_ID });
+        const soon = press();
+        await button.handle(soon);
+        expect(cardText(answer(soon))).toContain(translate("en", "honeypotStatsServers", { count: "1" }));
+
+        time += SERVER_COUNT_FOR_MS;
+        const later = press();
+        await button.handle(later);
+        expect(cardText(answer(later))).toContain(translate("en", "honeypotStatsServers", { count: "2" }));
+      });
+
+      it("leaves out servers the bot is no longer in", async () => {
+        await setup();
+        await settings.set("100000000000000009", Setting.HONEYPOT, { channelId: OTHER_ID });
+        const pressed = { ...press(), client: { guilds: { cache: new Map([[GUILD_ID, guild]]) } } };
+        await command.components[STATS_BUTTON_ID].handle(pressed);
+        expect(cardText(answer(pressed))).toContain(translate("en", "honeypotStatsServers", { count: "1" }));
+      });
+
+      it("shows zero instead of failing when there is nothing to count with", async () => {
+        const bare = createHoneypotCommand({ guildSettings: settings, honeypot, moderation, logger, now: () => time });
+        const pressed = press();
+        await bare.components[STATS_BUTTON_ID].handle(pressed);
+        expect(cardText(answer(pressed))).toContain(translate("en", "honeypotStatsCaught", { count: "0" }));
+        expect(buttonsOf(answer(pressed)).map((link) => link.url)).toEqual([expect.stringContaining(`client_id=${BOT_ID}`)]);
+      });
     });
   });
 });

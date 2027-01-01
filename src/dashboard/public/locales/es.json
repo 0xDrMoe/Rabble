@@ -4735,10 +4735,11 @@
   "honeypotTimeout": "Duración del aislamiento (minutos)",
   "honeypotTimeoutHelp": "De 1 a 40320 (28 días). 1440 es un día.",
   "honeypotWarning": "Mantener un aviso en el canal",
-  "honeypotWarningHelp": "Rabble publica un aviso que pide a los miembros no escribir allí, y lo vuelve a publicar si se borra.",
+  "honeypotWarningHelp": "Rabble publica un aviso que pide a los miembros no escribir allí, y lo vuelve a publicar si se borra. Su botón muestra a cualquiera lo que los honeypots de Rabble han detectado en todos los servidores juntos.",
   "honeypotSafeNote": "El staff nunca es detectado: los roles de moderación, quien tenga Gestionar mensajes en el canal y los administradores. Cada detección es un caso numerado en el registro de moderación. Si se detectan 20 cuentas en 10 minutos, el honeypot se pausa solo y únicamente borra lo que se escribe.",
   "honeypotCases": "Ver a quién se detectó",
   "factHoneypotAction": "Cuando alguien escribe",
   "factHoneypotWarning": "Aviso en el canal",
-  "api_honeypotReserved": "Ese canal ya se usa para reglas, bienvenidas, novedades o registros. Elige un canal vacío donde nadie tenga motivo para escribir."
+  "api_honeypotReserved": "Ese canal ya se usa para reglas, bienvenidas, novedades o registros. Elige un canal vacío donde nadie tenga motivo para escribir.",
+  "newSource_honeypot": "El botón de estadísticas del aviso de un honeypot"
 }

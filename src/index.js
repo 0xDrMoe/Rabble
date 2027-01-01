@@ -578,7 +578,7 @@ async function start() {
   // Media-only channels (/mediaonly): text-only messages are deleted.
   const mediaOnly = createMediaOnly({ guildSettings, logger, forcedLanguage, botDeletions });
   // The honeypot (/honeypot): whoever posts in the trap channel is removed.
-  const honeypot = createHoneypot({ guildSettings, moderation, modLog, logger, forcedLanguage, botDeletions });
+  const honeypot = createHoneypot({ guildSettings, moderation, modLog, logger, forcedLanguage, botDeletions, botStats, statsButton: !isCustom });
   // Channel automation (/automate): auto-publish, auto-threads, keep-alive,
   // auto-delete, auto-slowmode, auto-reactions, counting and bump reminders.
   const automationStore = new AutomationStore(db);
@@ -698,6 +698,7 @@ async function start() {
     raidStore,
     lockdowns,
     dashboardUrl: config.dashboardUrl,
+    botStats,
     supportUrl: config.supportInvite,
     memberLoader,
   });

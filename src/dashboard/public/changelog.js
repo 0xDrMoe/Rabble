@@ -17,6 +17,18 @@
 
 export const CHANGELOG = [
   {
+    version: "3.110.0",
+    date: "2027-01-01",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "**Honeypot statistics:** the honeypot's warning has a **Global statistics** button. It shows how many accounts Rabble's honeypots have caught in all servers together, with a link to add Rabble to your own server.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.109.0",
     date: "2027-01-01",
     changes: [

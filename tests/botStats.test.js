@@ -1,5 +1,10 @@
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import { BotStatsStore, HEARTBEAT_MS, OFFLINE_AFTER_MS, UPTIME_DAYS } from "../src/stats/botStats.js";
+import { closeDatabase, openDatabase, SCHEMA_VERSION } from "../src/storage/database.js";
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -32,6 +37,41 @@ describe("bot stats", () => {
     stats.countCommand();
     stats.countCommand();
     expect(stats.totals().commandsRun).toBe(3);
+  });
+
+  it("counts what the honeypots caught, as one number for every server", () => {
+    const stats = new BotStatsStore();
+    expect(stats.honeypotCaught()).toBe(0);
+    stats.countHoneypotCatch();
+    stats.countHoneypotCatch();
+    expect(stats.honeypotCaught()).toBe(2);
+    // Its own number: the public totals don't move.
+    expect(stats.totals()).toMatchObject({ commandsRun: 0, cases: 0, tickets: 0 });
+  });
+
+  it("starts the honeypot count from the catches made before it was kept", async () => {
+    // A database from the version before: cases, but no count.
+    const file = join(await mkdtemp(join(tmpdir(), "rabble-honeypot-count-")), "bot.db");
+    closeDatabase(openDatabase(file));
+    const old = new DatabaseSync(file);
+    old.exec("DELETE FROM bot_stats WHERE name = 'honeypot_caught'");
+    const add = old.prepare("INSERT INTO cases (guild_id, case_number, action, user_id, moderator_id, reason, created_at) VALUES (?, ?, 'softban', ?, '1', ?, 1)");
+    add.run("100", 1, "200", 'Honeypot · posted in #do-not-post: "free nitro"');
+    add.run("100", 2, "201", 'Honeypot · posted in #do-not-post: ""');
+    add.run("101", 1, "202", 'Honeypot · posted in #trap: "hi"');
+    add.run("101", 2, "203", "Automod · Spam");
+    add.run("101", 3, "204", "They said Honeypot · posted in #x");
+    add.run("101", 4, "205", null);
+    old.exec("PRAGMA user_version = 112");
+    old.close();
+
+    const upgraded = openDatabase(file);
+    expect(upgraded.prepare("PRAGMA user_version").get().user_version).toBe(SCHEMA_VERSION);
+    const stats = new BotStatsStore(upgraded);
+    expect(stats.honeypotCaught()).toBe(3);
+    stats.countHoneypotCatch();
+    expect(stats.honeypotCaught()).toBe(4);
+    closeDatabase(upgraded);
   });
 
   it("is online while the heartbeat is fresh, up since the last start", () => {

@@ -4735,10 +4735,11 @@
   "honeypotTimeout": "Duração do castigo (minutos)",
   "honeypotTimeoutHelp": "De 1 a 40320 (28 dias). 1440 é um dia.",
   "honeypotWarning": "Manter um aviso no canal",
-  "honeypotWarningHelp": "O Rabble posta um aviso pedindo aos membros que não escrevam lá, e posta de novo se ele for apagado.",
+  "honeypotWarningHelp": "O Rabble posta um aviso pedindo aos membros que não escrevam lá, e posta de novo se ele for apagado. O botão dele mostra a qualquer pessoa o que os honeypots do Rabble detectaram em todos os servidores juntos.",
   "honeypotSafeNote": "A equipe nunca é detectada: os cargos de moderação, quem tem Gerenciar mensagens no canal e os administradores. Cada detecção é um caso numerado no registro de moderação. Se 20 contas forem detectadas em 10 minutos, o honeypot pausa sozinho e só apaga o que é escrito.",
   "honeypotCases": "Ver quem foi detectado",
   "factHoneypotAction": "Quando alguém escreve",
   "factHoneypotWarning": "Aviso no canal",
-  "api_honeypotReserved": "Esse canal já é usado para regras, boas-vindas, novidades ou registros. Escolha um canal vazio onde ninguém tenha motivo para escrever."
+  "api_honeypotReserved": "Esse canal já é usado para regras, boas-vindas, novidades ou registros. Escolha um canal vazio onde ninguém tenha motivo para escrever.",
+  "newSource_honeypot": "O botão de estatísticas do aviso de um honeypot"
 }

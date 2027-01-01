@@ -16,6 +16,7 @@ export const AddSource = Object.freeze({
   SITE: "site", // any other page of the site
   SERVERS: "servers", // the dashboard's list of servers
   BOT: "bot", // a button the bot posted in Discord (/botinfo, the add-to-a-server note)
+  HONEYPOT: "honeypot", // the statistics button on a honeypot's warning
   REPAIR: "repair", // Fix permissions: the bot is added again, never to a new server
   DIRECT: "direct", // /invite with nothing that says where from
   NONE: "none", // not through the site: a link straight to Discord's own page

@@ -4735,10 +4735,11 @@
   "honeypotTimeout": "Durata del timeout (minuti)",
   "honeypotTimeoutHelp": "Da 1 a 40320 (28 giorni). 1440 è un giorno.",
   "honeypotWarning": "Tieni un avviso nel canale",
-  "honeypotWarningHelp": "Rabble pubblica un avviso che chiede ai membri di non scrivere lì, e lo ripubblica se viene eliminato.",
+  "honeypotWarningHelp": "Rabble pubblica un avviso che chiede ai membri di non scrivere lì, e lo ripubblica se viene eliminato. Il suo pulsante mostra a chiunque che cosa hanno individuato gli honeypot di Rabble in tutti i server messi insieme.",
   "honeypotSafeNote": "Lo staff non viene mai individuato: i ruoli di moderazione, chi ha Gestire i messaggi nel canale e gli amministratori. Ogni cattura è un caso numerato nel log di moderazione. Se in 10 minuti vengono individuati 20 account, l'honeypot si mette in pausa da solo ed elimina soltanto ciò che viene scritto.",
   "honeypotCases": "Vedi chi è stato individuato",
   "factHoneypotAction": "Quando qualcuno scrive",
   "factHoneypotWarning": "Avviso nel canale",
-  "api_honeypotReserved": "Quel canale è già usato per regole, messaggi di benvenuto, novità o log. Scegli un canale vuoto dove nessuno ha motivo di scrivere."
+  "api_honeypotReserved": "Quel canale è già usato per regole, messaggi di benvenuto, novità o log. Scegli un canale vuoto dove nessuno ha motivo di scrivere.",
+  "newSource_honeypot": "Il pulsante delle statistiche nell'avviso di un honeypot"
 }
