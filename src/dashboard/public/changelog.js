@@ -9,9 +9,9 @@
 // package.json (tests/changelog.test.js checks both).
 //
 // One feature, one entry (Moe's rule). Finetuning a feature that just came out
-// is not a release of its own: update the entry it already has, so it says what
-// the feature does now, and leave the version as it is. The same goes for its
-// update post in Discord.
+// is not a release of its own: update the entry it already has, so it says in a
+// few short lines what the feature does now, and leave the version as it is. The
+// same goes for its update post in Discord.
 //
 // Style (Moe's rule): short and to the point, like the changelogs big
 // companies publish. Never name other bots or competitors. Keep items general:
@@ -38,9 +38,9 @@ export const CHANGELOG = [
       {
         title: "Added",
         items: [
-          "**Honeypot:** a trap channel that catches spam bots and hacked accounts. Whoever posts in it is kicked, banned or timed out at once, and their spam is deleted. Staff are never caught.",
-          "`/honeypot` and a **Honeypot** page on the dashboard to set it up. Rabble can make the channel for you and keeps a warning in it.",
-          "The warning counts the accounts caught in your server, and a public page shows live numbers from every server together.",
+          "**Honeypot:** a trap channel that catches spam bots and hacked accounts. Whoever posts in it is kicked, banned or timed out, and their spam is deleted.",
+          "Set it up with `/honeypot` or on the dashboard. Rabble can make the channel for you.",
+          "The warning in the channel counts the accounts caught, and a public page shows live numbers from every server.",
         ],
       },
     ],
