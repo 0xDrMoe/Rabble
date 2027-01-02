@@ -1402,7 +1402,7 @@ const MIGRATIONS = [
     addColumns(db, "news_posts", { site: "INTEGER NOT NULL DEFAULT 0", dm: "INTEGER NOT NULL DEFAULT 1" });
     db.exec("CREATE INDEX IF NOT EXISTS news_posts_site ON news_posts (id) WHERE site = 1");
   },
-  // 86: the 3.63.0 plan changes, which never take anything from who was here.
+  // 86: the plan changes of 2026-12-25, which never take anything from who was here.
   //  - A subscription now covers two servers, not three. The ones that exist
   //    keep what they had (`legacy_servers`) for as long as they run.
   //  - Some free limits went down (planLimits.js LOWERED_LIMITS). A server
@@ -1483,7 +1483,7 @@ const MIGRATIONS = [
       CREATE INDEX IF NOT EXISTS ai_payments_by_intent ON ai_payments (payment_intent);
     `);
   },
-  // 88: some extras moved to Pro in 3.65.0 (dashboard/public/proFeatures.js).
+  // 88: some extras moved to Pro on 2026-12-25 (dashboard/public/proFeatures.js).
   // kept_features: what each server keeps for good because it was already
   // there. A feature with a switch is kept where it was on; one without
   // (filters, lyrics) by every server the bot was in that day.
@@ -1504,7 +1504,7 @@ const MIGRATIONS = [
     keep("musicFilters", "SELECT guild_id FROM bot_guilds");
     keep("lyrics", "SELECT guild_id FROM bot_guilds");
   },
-  // 89: staff statistics and To GIF on quotes moved to Pro in 3.66.0. Neither
+  // 89: staff statistics and To GIF on quotes moved to Pro on 2026-12-25. Neither
   // has a switch, so every server the bot is in that day keeps both.
   (db) => {
     const now = Date.now();
@@ -1512,7 +1512,7 @@ const MIGRATIONS = [
       db.prepare("INSERT OR IGNORE INTO kept_features (guild_id, feature, at) SELECT guild_id, ?, ? FROM bot_guilds").run(feature, now);
     }
   },
-  // 90: the weekly server report moved to Pro in 3.67.0; a server that had a
+  // 90: the weekly server report moved to Pro on 2026-12-25; a server that had a
   // channel picked for it keeps it. And the leaderboard archive, new with Pro:
   // each month's top members (leveling/boardArchive.js). board_archive_marks
   // is the last month looked at per server, so a month is saved once.
@@ -1943,20 +1943,27 @@ const MIGRATIONS = [
     updated_at INTEGER NOT NULL
   );
   `,
+  // 116: the versions were numbered again on 2027-01-02, one for each day, so
+  // the first incident no longer names the ones it was written with.
+  (db) => unnumberFirstIncident(db),
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
 
-// The outage of 6 December 2026 (the bot didn't start after the 3.4.0 update,
-// fixed in 3.4.1), as the first incident on the /status page. Only where the
+// The outage of 6 December 2026 (the bot didn't start after an update, fixed by
+// a second one the same day), as the first incident on the /status page. Only where the
 // bot was already running then, and only while no incident covers that hour.
 // The times are close, not exact: nothing recorded them, so a developer can
 // correct them on the Developer page. If the bot hasn't restarted since, its
 // start time is when it came back. What was done goes in with the cause here:
-// its own column only comes with migration 104 (splitFirstIncident).
+// its own column only comes with migration 104 (splitFirstIncident). The version
+// numbers in it are from before the versions were numbered by day; migration 116
+// takes them out (unnumberFirstIncident).
 const FIRST_INCIDENT = {
   cause: "A mistake in the 3.4.0 update (the event calendar release) stopped the bot while it was starting up, so it never connected to Discord.",
   fix: "Version 3.4.1 fixed it. Every release is now checked by starting the whole bot first, so a mistake like this is caught before it goes out.",
+  identified: "The bot stopped right after the 3.4.0 update was installed. An error in that update kept it from starting.",
+  fixing: "A fix (version 3.4.1) is ready and is being installed.",
 };
 export function writeFirstIncident(db, now = Date.now()) {
   const MINUTE = 60 * 1000;
@@ -1984,8 +1991,8 @@ export function writeFirstIncident(db, now = Date.now()) {
     );
   const add = db.prepare("INSERT INTO incident_updates (incident_id, status, note, auto, at) VALUES (?, ?, ?, ?, ?)");
   add.run(id, "investigating", "", "detected", began + 3 * MINUTE);
-  add.run(id, "identified", "The bot stopped right after the 3.4.0 update was installed. An error in that update kept it from starting.", null, began + 20 * MINUTE);
-  add.run(id, "fixing", "A fix (version 3.4.1) is ready and is being installed.", null, began + 33 * MINUTE);
+  add.run(id, "identified", FIRST_INCIDENT.identified, null, began + 20 * MINUTE);
+  add.run(id, "fixing", FIRST_INCIDENT.fixing, null, began + 33 * MINUTE);
   add.run(id, "monitoring", "", "back", back);
   if (resolved) {
     add.run(id, "resolved", "", "stable", resolved);
@@ -1997,6 +2004,15 @@ export function writeFirstIncident(db, now = Date.now()) {
 function splitFirstIncident(db) {
   const { cause, fix } = FIRST_INCIDENT;
   db.prepare("UPDATE incidents SET cause = ?, fix = ? WHERE cause = ?").run(cause, fix, `${cause} ${fix}`);
+}
+
+// Takes the old version numbers out of the first incident, unless someone reworded it.
+function unnumberFirstIncident(db) {
+  const reword = (table, column, before, after) => db.prepare(`UPDATE ${table} SET ${column} = ? WHERE ${column} = ?`).run(after, before);
+  reword("incidents", "cause", FIRST_INCIDENT.cause, FIRST_INCIDENT.cause.replace("the 3.4.0 update (the event calendar release)", "the update that brought the event calendar"));
+  reword("incidents", "fix", FIRST_INCIDENT.fix, FIRST_INCIDENT.fix.replace("Version 3.4.1 fixed it.", "A second update the same day fixed it."));
+  reword("incident_updates", "note", FIRST_INCIDENT.identified, FIRST_INCIDENT.identified.replace("the 3.4.0 update", "an update").replace("An error in that update", "An error in it"));
+  reword("incident_updates", "note", FIRST_INCIDENT.fixing, FIRST_INCIDENT.fixing.replace(" (version 3.4.1)", ""));
 }
 
 // Adds each column a table doesn't have yet ({ name: "TYPE ..." }).

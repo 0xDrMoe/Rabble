@@ -83,7 +83,7 @@ describe("settings backup", () => {
     expect(planRestore(both, server())).toMatchObject({ apply: { [Setting.STAFF_ROLES]: [ROLE_ID] }, skipped: [] });
   });
 
-  it("keeps a server's no to Rabble updates, also from a backup from before 3.98.0", () => {
+  it("keeps a server's no to Rabble updates, also from a backup from before 2026-12-30", () => {
     const current = { [Setting.UPDATES_CHANNEL]: TEXT_ID };
     const off = { [Setting.UPDATES]: false, [Setting.UPDATES_CHANNEL]: null };
     expect(planRestore(backupOf({ [Setting.UPDATES]: false }), server({ current })).apply).toEqual(off);

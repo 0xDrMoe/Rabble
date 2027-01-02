@@ -283,9 +283,24 @@ describe("the first incident (6 December 2026)", () => {
 
   it("has what was done moved out of its cause, unless someone reworded it", () => {
     const [incident] = upgraded(103);
-    expect(incident.cause).toMatch(/^A mistake in the 3\.4\.0 update .*Discord\.$/);
-    expect(incident.fix).toMatch(/^Version 3\.4\.1 fixed it\./);
+    expect(incident.cause).toMatch(/^A mistake in the update that brought the event calendar .*Discord\.$/);
+    expect(incident.fix).toMatch(/^A second update the same day fixed it\. Every release/);
     expect(upgraded(103, (old) => old.exec("UPDATE incidents SET cause = 'A bad update.', fix = NULL"))).toEqual([expect.objectContaining({ cause: "A bad update.", fix: null })]);
+  });
+
+  it("names no version from before they were numbered by day, unless someone reworded it", () => {
+    const words = (incident) => [incident.cause, incident.fix, ...incident.updates.map((update) => update.note)];
+    const split = (old) => old.exec("UPDATE incidents SET cause = 'A mistake in the 3.4.0 update (the event calendar release) stopped the bot while it was starting up, so it never connected to Discord.', fix = 'Version 3.4.1 fixed it. Every release is now checked by starting the whole bot first, so a mistake like this is caught before it goes out.'");
+    const [incident] = upgraded(115, split);
+    expect(words(incident).join(" ")).not.toMatch(/\d+\.\d+/);
+    expect(words(incident).filter(Boolean)).toEqual([
+      "A mistake in the update that brought the event calendar stopped the bot while it was starting up, so it never connected to Discord.",
+      "A second update the same day fixed it. Every release is now checked by starting the whole bot first, so a mistake like this is caught before it goes out.",
+      "The bot stopped right after an update was installed. An error in it kept it from starting.",
+      "A fix is ready and is being installed.",
+    ]);
+    const [reworded] = upgraded(115, (old) => old.exec("UPDATE incidents SET cause = 'Ours: 3.4.0.', fix = 'Ours: 3.4.1.'"));
+    expect(reworded).toMatchObject({ cause: "Ours: 3.4.0.", fix: "Ours: 3.4.1." });
   });
 
   it("is back where it was deleted, next to what happened since, and never twice", () => {
@@ -298,7 +313,7 @@ describe("the first incident (6 December 2026)", () => {
     expect(list.map((incident) => incident.startedAt)).toEqual([later, BEGAN]);
     expect(list[1]).toMatchObject({ title: "Rabble was offline after an update", status: IncidentStatus.RESOLVED, resolvedAt: BEGAN + 65 * MINUTE });
     expect(list[1].cause).toMatch(/Discord\.$/);
-    expect(list[1].fix).toMatch(/^Version 3\.4\.1 fixed it\./);
+    expect(list[1].fix).toMatch(/^A second update the same day fixed it\./);
     expect(needsWriteUp(list[1])).toBe(false);
     expect(upgraded(104)).toHaveLength(1);
   });

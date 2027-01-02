@@ -12,7 +12,7 @@
 
 import { Setting } from "../settings/guildSettings.js";
 
-// Before 3.98.0 a server's "No thanks" was one of its skipped setup steps
+// Before 2026-12-30 a server's "No thanks" was one of its skipped setup steps
 // (Setting.SETUP_SKIPPED), under this name. A backup from then, or a page
 // opened before the update, can still bring it.
 export const OLD_UPDATES_OFF = "updates";

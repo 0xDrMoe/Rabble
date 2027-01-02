@@ -17,7 +17,7 @@
 // before, so the code that reads saved lists (the normalize* functions) can
 // trim to ceilingFor(key) without cutting anything a server already saved.
 //
-// Grandfathered servers: on 3.62.0 some free limits went down (and Pro's went
+// Grandfathered servers: on 2026-12-25 some free limits went down (and Pro's went
 // up). A server that had more than a new free limit on the day of that update
 // keeps the free limits from before it, for good (`legacy`, the last value of
 // a line; plans/plans.js limitPlanOf). LEGACY_PLAN is only ever a name for
@@ -29,7 +29,7 @@ export const LEGACY_PLAN = "legacy";
 
 // `kept`: the most saved lists are trimmed to when read, never below what an
 // earlier version allowed, so lowering a limit never cuts what a server saved.
-// `legacy`: the free limit before 3.62.0, where it was higher than today's.
+// `legacy`: the free limit before 2026-12-25, where it was higher than today's.
 const limit = (free, pro, label, group, kept = pro, legacy = free) => Object.freeze({ free, pro, label, group, kept: Math.max(kept, pro, legacy), legacy: Math.max(legacy, free) });
 
 export const LimitGroup = Object.freeze({
@@ -89,7 +89,7 @@ export const LIMIT_KEYS = Object.freeze(Object.keys(PLAN_LIMITS));
 export const AUDIT_WINDOW_DAYS = 14;
 
 // How many servers one subscription covers (plans/subscriptions.js gives a
-// subscription from before 3.62.0 the three it had).
+// subscription from before 2026-12-25 the three it had).
 export const SERVERS_PER_PLAN = 2;
 
 // What Pro costs, in the currency's smallest unit (cents), shown on the
@@ -162,5 +162,5 @@ export const exceedsLimit = (next, limit, previous = 0) => next > limit && next 
 // Whether Pro would allow more than this plan does.
 export const proRaises = (plan, key) => normalizePlan(plan) !== Plan.PRO && PLAN_LIMITS[key].pro > limitFor(plan, key);
 
-// The limits that went down for free servers on 3.62.0: { key: [before, now] }.
+// The limits that went down for free servers on 2026-12-25: { key: [before, now] }.
 export const LOWERED_LIMITS = Object.freeze(Object.fromEntries(Object.entries(PLAN_LIMITS).filter(([, entry]) => entry.legacy > entry.free).map(([key, entry]) => [key, Object.freeze([entry.legacy, entry.free])])));
