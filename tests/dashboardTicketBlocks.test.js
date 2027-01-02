@@ -1,4 +1,4 @@
-// The Tickets page's block list: the same list as /tickets block, unblock and
+// The Ticket history page's block list: the same list as /tickets block, unblock and
 // blocked, read by anyone who can see the tickets and changed by managers.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildDashboard } from "../src/dashboard/app.js";

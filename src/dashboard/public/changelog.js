@@ -22,6 +22,20 @@
 
 export const CHANGELOG = [
   {
+    version: "3.113.0",
+    date: "2027-01-02",
+    changes: [
+      {
+        title: "Changed",
+        items: [
+          "**Ticket setup** is now one short page: pick a channel, write your questions and save. The rest is ready as it is, and there if you want it.",
+          "A panel with one button can ask its own questions, without adding a ticket type.",
+          "Open and closed tickets and their transcripts are now on **Ticket history**, under Logging in the sidebar. Applications is now under Moderation.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.112.0",
     date: "2027-01-02",
     changes: [

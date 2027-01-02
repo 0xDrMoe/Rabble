@@ -121,7 +121,7 @@ import {
   saveMainPanel,
   ticketPanels,
 } from "../tickets/panels.js";
-import { normalizeLook } from "../tickets/panel.js";
+import { askedQuestions, normalizeLook } from "../tickets/panel.js";
 import { MAX_BLOCK_REASON_LENGTH, MAX_TICKET_BLOCKS } from "../tickets/ticketStore.js";
 import { idleStep, MAX_AUTO_CLOSE_HOURS, normalizeTicketSupport, warningHours } from "../tickets/support.js";
 import { findCategory, MAX_QUESTION_FILES, MAX_SHOWN_CHOICES, subjectFromAnswers } from "../tickets/categories.js";
@@ -179,7 +179,7 @@ const EXPECTED_CHANGE_MS = 30_000;
 const sleepFor = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // /tickets block: how long the reason may be, and how many members a server
-// can keep blocked (shared with the dashboard's Tickets page).
+// can keep blocked (shared with the dashboard's Ticket history page).
 export { MAX_BLOCK_REASON_LENGTH, MAX_TICKET_BLOCKS };
 
 export function buildTicketsCommandData() {
@@ -289,8 +289,8 @@ const MAX_TICKET_NAME_LENGTH = 100;
 // from before the asker was added have no fourth part.
 export const CLOSE_REQUEST_PREFIX = "tcr:";
 
-// The form a ticket opens with: the category's questions, or "What do you
-// need help with?". A question is a text box, a list to pick one or several
+// The form a ticket opens with: the category's or the panel's questions, or
+// "What do you need help with?". A question is a text box, a list to pick one or several
 // from, or a place for files:
 //   pick one       every choice shown at once (a radio group) for up to
 //                  MAX_SHOWN_CHOICES, a dropdown for a longer list
@@ -300,14 +300,17 @@ export const CLOSE_REQUEST_PREFIX = "tcr:";
 // have no box to put it in. `plain` builds the form with text boxes and
 // dropdowns only, for when Discord turns the newer fields down: lists become
 // dropdowns and file questions are left out (staff can ask in the ticket).
-export function buildTicketForm(language, category, panelId, { plain = false } = {}) {
-  const answerInput = (customId, question = {}) => {
+export function buildTicketForm(language, category, panelId, { plain = false, questions = category?.questions ?? [] } = {}) {
+  // A question of a server's own shows only the hint it was given.
+  const answerInput = (customId, question = { placeholder: translate(language, "ticketFormPlaceholder") }) => {
     const input = new TextInputBuilder()
       .setCustomId(customId)
       .setStyle(question.style === "short" ? TextInputStyle.Short : TextInputStyle.Paragraph)
       .setRequired(question.required ?? true)
-      .setMaxLength(Math.min(question.maxLength ?? MAX_SUBJECT_LENGTH, MAX_SUBJECT_LENGTH))
-      .setPlaceholder(question.placeholder ?? translate(language, "ticketFormPlaceholder"));
+      .setMaxLength(Math.min(question.maxLength ?? MAX_SUBJECT_LENGTH, MAX_SUBJECT_LENGTH));
+    if (question.placeholder) {
+      input.setPlaceholder(question.placeholder);
+    }
     return question.minLength ? input.setMinLength(question.minLength) : input;
   };
   const form = new ModalBuilder()
@@ -357,7 +360,7 @@ export function buildTicketForm(language, category, panelId, { plain = false } =
     }
     return label.setTextInputComponent(answerInput(customId, question));
   };
-  const fields = (category?.questions ?? []).map(field).filter(Boolean);
+  const fields = questions.map(field).filter(Boolean);
   if (fields.length > 0) {
     return form.addLabelComponents(fields);
   }
@@ -1574,7 +1577,7 @@ export function createTicketsCommand({
     if (open) {
       return answer(Status.REFUSED, "ticketAlreadyOpen", { thread: `<#${open.threadId}>` });
     }
-    await showFormWithFallback(interaction, ({ plain }) => buildTicketForm(language, category, panel.id, { plain }), { logger });
+    await showFormWithFallback(interaction, ({ plain }) => buildTicketForm(language, category, panel.id, { plain, questions: askedQuestions(panel, category) }), { logger });
     return undefined;
   }
 
@@ -1661,21 +1664,20 @@ export function createTicketsCommand({
     }
     // The form was built from the questions when the button was pressed; read
     // what came back rather than trusting the questions haven't changed since.
-    const hasQuestions = category?.questions.length > 0;
-    const asked = hasQuestions
-      ? category.questions
-          .map((question, index) => {
-            const value = formValue(interaction, questionInput(index), question);
-            return value === undefined ? null : { question: question.label, answer: cleanAnswer(value) || "—" };
-          })
-          .filter(Boolean)
-      : [];
-    // "What do you need help with?": what the form asks for a type without
+    const questions = askedQuestions(panel, category);
+    const hasQuestions = questions.length > 0;
+    const asked = questions
+      .map((question, index) => {
+        const value = formValue(interaction, questionInput(index), question);
+        return value === undefined ? null : { question: question.label, answer: cleanAnswer(value) || "—" };
+      })
+      .filter(Boolean);
+    // "What do you need help with?": what the form asks when it has no
     // questions, and what the plain form asks when it could ask none of them.
     const general = formValue(interaction, FORM_INPUT);
     const answers = asked.length > 0 || (hasQuestions && general === undefined) ? asked : [{ question: null, answer: cleanAnswer(general) || "—" }];
     // The files of the form's file questions, posted in the ticket once it exists.
-    const uploads = (category?.questions ?? [])
+    const uploads = questions
       .map((question, index) => (question.style === "file" ? { question: question.label, files: formFiles(interaction, questionInput(index)) ?? [] } : null))
       .filter((upload) => upload?.files.length > 0);
     const ticket = tickets.open({

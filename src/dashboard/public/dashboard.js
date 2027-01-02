@@ -1350,7 +1350,7 @@ function devOverviewContent(data, { requests, refresh }) {
     h("p", { class: "help" }, t("devFeaturesHelp", { count: formatNumber(data.servers) })),
     data.featureUse.length === 0
       ? h("p", { class: "muted empty" }, t("devNoFeatures"))
-      : devMeters(data.featureUse.map((entry) => ({ label: t(`page_${entry.id}`), value: entry.count })), data.servers),
+      : devMeters(data.featureUse.map((entry) => ({ label: featureName(entry.id), value: entry.count })), data.servers),
   );
 
   // The newer features: how many servers set each one up and used it lately
@@ -1849,7 +1849,7 @@ function devServerRow(guild) {
   );
   inviteArea.append(inviteButton);
 
-  const features = guild.features.map((id) => t(`page_${id}`));
+  const features = guild.features.map(featureName);
   const owner = guild.owner ? devOwner(guild.owner) : h("span", { class: "muted" }, "–");
   const fact = (label, value) => h("div", { class: "dev-fact" }, h("span", { class: "dev-fact-label" }, label), h("span", { class: "dev-fact-value" }, value));
   return h(
@@ -2817,7 +2817,7 @@ function checkList({ name, items, checked, filterKey }) {
 // hidden, so the form still reads and saves every setting and switching never
 // loses a change. Mark a block with onlyIn("advanced", element); a block for
 // one view only (Automod's presets) uses onlyIn("basic", ...). The choice is
-// remembered per page. Tickets use the same switch for its list and its setup.
+// remembered per page.
 
 const PAGE_VIEWS = ["basic", "advanced"];
 
@@ -4302,7 +4302,7 @@ export async function showLogging(guildId) {
           t("sectionTicketLog"),
           "ticket",
           "cyan",
-          h("p", { class: "help" }, t("ticketLogEventsHelp")),
+          h("p", { class: "help" }, t("ticketLogEventsHelp"), " ", h("a", { href: ticketHistoryUrl(guildId) }, t("page_tickethistory"))),
           h("div", { class: "switch-grid" }, ticketSwitches),
           h(
             "label",
@@ -8537,7 +8537,7 @@ function editableList({ items, max: fixedMax, limitKey, makeRow, focus, emptyKey
   const max = limitKey ? planLimit(limitKey) : fixedMax;
   const list = h("div", { class: "tag-list" });
   const count = h("span", { class: "count-pill" });
-  const empty = h("p", { class: "muted empty" }, t(emptyKey));
+  const empty = h("p", { class: "muted empty" }, emptyKey ? t(emptyKey) : "");
   const update = () => {
     const rows = list.children.length;
     if (limitKey) {
@@ -10916,6 +10916,7 @@ const TEMPLATE_FEATURE_LOOKS = {
   rules: { icon: "book", tone: "purple" },
   rolePanel: { icon: "bell", tone: "green" },
   tempVoice: { icon: "volume", tone: "cyan" },
+  tickets: { icon: "ticket", tone: "cyan" },
 };
 
 const templateName = (id) => t(`templateName_${id}`);
@@ -11860,8 +11861,11 @@ function supporterRoleField(data) {
   return field("proSupporterRole", "proSupporterRoleHelp", select);
 }
 
-// The name of a feature from the check: its page's name.
-const warnFeatureName = (feature) => (feature === "tempVoice" ? t("permFeature_tempVoice") : t(`page_${feature}`));
+// A feature's name: its page's, or its own where the page is called after what it's for.
+const featureName = (feature) => t(feature === "tickets" ? "templateFeature_tickets" : `page_${feature}`);
+
+// The name of a feature from the check.
+const warnFeatureName = (feature) => (feature === "tempVoice" ? t("permFeature_tempVoice") : featureName(feature));
 
 // The (empty) place a page's warnings go, filled once the check answers.
 function permissionSlot(data, pageId) {
@@ -14153,7 +14157,8 @@ async function showMemberHistory(guildId, userId) {
 
 // --- Tickets -----------------------------------------------------------------------
 
-const ticketLink = (guildId, number) => `/g/${guildId}/tickets?ticket=${number}`;
+const ticketHistoryUrl = (guildId) => `/g/${guildId}/tickethistory`;
+const ticketLink = (guildId, number) => `${ticketHistoryUrl(guildId)}?ticket=${number}`;
 const TICKET_STATUSES = ["open", "closed", "all"];
 
 // "★★★★☆" with the number for screen readers.
@@ -14268,8 +14273,8 @@ async function fillTicketNames(guildId, list, ids) {
 // --- Ticket panel editor ------------------------------------------------------------
 //
 // The panel's look (tickets/panel.js) and its categories (tickets/categories.js),
-// edited together with a live preview of the panel and of a new ticket's first
-// message. Saving updates the posted panel in place.
+// edited together with a live preview of the panel, the form members fill in
+// and a new ticket's first message. Saving updates the posted panel in place.
 
 const MAX_CATEGORY_QUESTIONS = 5;
 const TICKET_BUTTON_STYLES = ["primary", "secondary", "success", "danger"];
@@ -14295,46 +14300,81 @@ const ticketStyleSelect = (className, value, keyPrefix) =>
 const ticketField = (labelKey, control, extraClass = "") =>
   h("label", { class: `field ${extraClass}`.trim() }, h("span", { class: "field-label" }, t(labelKey)), control);
 
+// What the form asks when nobody wrote a question: "What do you need help
+// with?". The editor shows it as a first question like any other, ready to be
+// changed. Left as it is, nothing is saved, so members keep getting it in
+// their own language.
+const defaultQuestion = (defaults) => ticketQuestion({ label: defaults.question });
+const isDefaultQuestion = (question, defaults) =>
+  question.label === defaults.question && question.style === "paragraph" && question.required && !question.placeholder && question.minLength === null && question.maxLength === null;
+
+// One question: what it asks, how it's answered and whether it must be. The
+// hint and the answer's length are folded away.
 function ticketQuestionRow(question, onRemove) {
   const value = ticketQuestion(question ?? { label: "" });
   const number = (className, current, min) => h("input", { class: className, type: "number", min, max: 1000, step: 1, value: current ?? "", placeholder: "—" });
+  const styles = [
+    ["paragraph", "ticketQuestionParagraph"],
+    ["short", "ticketQuestionShort"],
+    ["choice", "ticketQuestionChoice"],
+    ["multi", "ticketQuestionMulti"],
+    ["file", "ticketQuestionFile"],
+  ];
+  const move = (step) => {
+    const other = step < 0 ? row.previousElementSibling : row.nextElementSibling;
+    if (other) {
+      step < 0 ? other.before(row) : other.after(row);
+      row.dispatchEvent(new Event("change", { bubbles: true }));
+      row.querySelector(step < 0 ? ".question-up" : ".question-down").focus();
+    }
+  };
+  const tool = (className, iconName, labelKey, onclick) => h("button", { class: `ghost small icon-button ${className}`, type: "button", title: t(labelKey), "aria-label": t(labelKey), onclick }, icon(iconName, "icon small"));
   const row = h(
     "div",
     { class: "question-row" },
     h(
       "div",
-      { class: "question-grid" },
-      ticketField("ticketQuestionLabel", h("input", { class: "question-label", type: "text", maxLength: 45, required: true, value: value.label, placeholder: t("ticketQuestionLabelPlaceholder") })),
-      ticketField("ticketQuestionHint", h("input", { class: "question-hint", type: "text", maxLength: 100, value: value.placeholder ?? "", placeholder: t("ticketFormHintDefault") })),
-      ticketField(
-        "ticketQuestionSize",
-        h(
-          "select",
-          { class: "question-style" },
-          h("option", { value: "short", selected: value.style === "short" }, t("ticketQuestionShort")),
-          h("option", { value: "paragraph", selected: !["short", "choice", "multi", "file"].includes(value.style) }, t("ticketQuestionParagraph")),
-          h("option", { value: "choice", selected: value.style === "choice" }, t("ticketQuestionChoice")),
-          h("option", { value: "multi", selected: value.style === "multi" }, t("ticketQuestionMulti")),
-          h("option", { value: "file", selected: value.style === "file" }, t("ticketQuestionFile")),
-        ),
+      { class: "question-main" },
+      h("input", { class: "question-label", type: "text", maxLength: 45, required: true, value: value.label, placeholder: t("ticketQuestionLabelPlaceholder"), "aria-label": t("ticketQuestionLabel") }),
+      h(
+        "select",
+        { class: "question-style", "aria-label": t("ticketQuestionSize") },
+        styles.map(([style, key]) => h("option", { value: style, selected: style === value.style }, t(key))),
       ),
-      ticketField("ticketQuestionMin", number("question-min", value.minLength, 0), "question-number"),
-      ticketField("ticketQuestionMax", number("question-max", value.maxLength, 1), "question-number"),
-      // A list question has choices instead of answer lengths; a file question has neither.
-      ticketField(
-        "ticketQuestionChoices",
-        h("textarea", { class: "question-choices", rows: 4, placeholder: t("ticketQuestionChoicesPlaceholder") }, (value.choices ?? []).join("\n")),
-        "question-choices-field",
+    ),
+    // A list question has choices instead of answer lengths; a file question has neither.
+    ticketField(
+      "ticketQuestionChoices",
+      h("textarea", { class: "question-choices", rows: 4, placeholder: t("ticketQuestionChoicesPlaceholder") }, (value.choices ?? []).join("\n")),
+      "question-choices-field",
+    ),
+    h(
+      "div",
+      { class: "question-tools" },
+      h("label", { class: "check" }, h("input", { class: "question-required", type: "checkbox", checked: value.required }), h("span", {}, t("ticketQuestionRequired"))),
+      h("button", { class: "link-button question-more", type: "button", "aria-expanded": "false" }, t("ticketQuestionMore")),
+      h(
+        "span",
+        { class: "question-buttons" },
+        tool("question-up", "chevronUp", "ticketQuestionUp", () => move(-1)),
+        tool("question-down", "chevronDown", "ticketQuestionDown", () => move(1)),
+        tool("question-remove", "x", "ticketQuestionRemove", () => onRemove(row)),
       ),
     ),
     h(
       "div",
-      { class: "toolbar" },
-      h("label", { class: "switch" }, h("input", { class: "question-required", type: "checkbox", checked: value.required }), h("span", {}, t("ticketQuestionRequired"))),
-      h("span", { class: "grow" }),
-      h("button", { class: "ghost small", type: "button", onclick: () => onRemove(row) }, t("tagRemove")),
+      { class: "question-extra", hidden: true },
+      ticketField("ticketQuestionHint", h("input", { class: "question-hint", type: "text", maxLength: 100, value: value.placeholder ?? "", placeholder: t("ticketQuestionHintOptional") })),
+      ticketField("ticketQuestionMin", number("question-min", value.minLength, 0), "question-number"),
+      ticketField("ticketQuestionMax", number("question-max", value.maxLength, 1), "question-number"),
     ),
   );
+  const extra = row.querySelector(".question-extra");
+  const more = row.querySelector(".question-more");
+  more.addEventListener("click", () => {
+    extra.hidden = !extra.hidden;
+    more.setAttribute("aria-expanded", String(!extra.hidden));
+  });
   const style = row.querySelector(".question-style");
   const showFor = () => {
     row.querySelector(".question-choices-field").hidden = !TICKET_LIST_STYLES.includes(style.value);
@@ -14347,9 +14387,27 @@ function ticketQuestionRow(question, onRemove) {
   return row;
 }
 
-function readTicketQuestions(container) {
+// The questions of one form, with a button to add more. Removing the last one
+// brings the built-in one back, which is what the form then asks.
+function ticketQuestionEditor(questions, defaults) {
+  const { list, count, addButton, add } = editableList({
+    items: questions?.length > 0 ? questions : [defaultQuestion(defaults)],
+    max: MAX_CATEGORY_QUESTIONS,
+    makeRow: ticketQuestionRow,
+    focus: ".question-label",
+    addKey: "ticketQuestionAdd",
+  });
+  list.addEventListener("change", () => list.children.length === 0 && add(defaultQuestion(defaults)));
+  addButton.className = "ghost small";
+  addButton.prepend(icon("plus", "icon small"));
+  return h("div", { class: "question-list" }, list, h("div", { class: "toolbar" }, addButton, count));
+}
+
+// The questions in a ticketQuestionEditor: none when it only has the built-in
+// one, untouched.
+function readTicketQuestions(container, defaults) {
   const number = (input) => (input.value.trim() === "" ? null : Number(input.value));
-  return [...container.querySelectorAll(".question-row")].map((row) => {
+  const questions = [...container.querySelectorAll(".question-row")].map((row) => {
     const style = row.querySelector(".question-style").value;
     const question = {
       label: row.querySelector(".question-label").value.trim(),
@@ -14362,6 +14420,7 @@ function readTicketQuestions(container) {
     // One choice per line.
     return TICKET_LIST_STYLES.includes(style) ? { ...question, choices: row.querySelector(".question-choices").value.split("\n").map((line) => line.trim()).filter(Boolean) } : question;
   });
+  return questions.length === 1 && isDefaultQuestion(questions[0], defaults) ? [] : questions;
 }
 
 // Several roles at once, compact enough for each ticket type: the chosen ones
@@ -14497,17 +14556,14 @@ function pingRolesField({ labelKey, helpKey, roles, value = [], emptyKey }) {
 // A category's saved staff roles: the list, or the one role saved before lists.
 const categoryStaff = (category) => category.staffRoleIds ?? (category.staffRoleId ? [category.staffRoleId] : []);
 
+// What a ticket type asks, in one line: "What happened? · Who was it?".
+const questionsLine = (questions, defaults) => (questions?.length > 0 ? questions : [defaultQuestion(defaults)]).map((question) => ticketQuestion(question).label).filter(Boolean).join(" · ");
+
+// A ticket type: its button's name and its questions, with everything that
+// otherwise follows the panel folded under More options.
 // `givable` are the roles closing a ticket may give (see ticketPanelEditor).
-function categoryRow(category, { roles, givable }, onRemove) {
-  const value = category ?? { id: newCategoryId(), label: "", emoji: null, description: null, staffRoleIds: [], openRoleIds: [], style: "primary", intro: null, nameFormat: null, pingStaff: null, questions: [] };
-  const questions = editableList({
-    items: (value.questions ?? []).map(ticketQuestion),
-    max: MAX_CATEGORY_QUESTIONS,
-    makeRow: ticketQuestionRow,
-    focus: ".question-label",
-    emptyKey: "ticketQuestionsNone",
-    addKey: "ticketQuestionAdd",
-  });
+function categoryRow(category, { roles, givable, defaults, open = false }, onRemove) {
+  const value = category;
   const ping = value.pingStaff === true ? "on" : value.pingStaff === false ? "off" : "";
   const staff = roleChooser({ className: "category-staff", roles, value: categoryStaff(value), emptyKey: "ticketCategoryStaffDefault", labelKey: "ticketCategoryStaff" });
   const openers = roleChooser({ className: "category-open", roles, value: value.openRoleIds ?? [], emptyKey: "ticketCategoryOpenDefault", labelKey: "ticketCategoryOpen" });
@@ -14520,69 +14576,75 @@ function categoryRow(category, { roles, givable }, onRemove) {
     noneKey: "ticketCloseRoleNone",
     labelKey: "ticketCategoryCloseRole",
   });
+  const roleField = (labelKey, chooser, helpKey) => h("div", { class: "field" }, h("span", { class: "field-label" }, t(labelKey)), chooser, h("span", { class: "help" }, t(helpKey)));
   const row = h(
     "details",
-    { class: "category-row", "data-id": value.id, open: !category },
-    h(
-      "summary",
-      {},
-      h("span", { class: "category-title" }, value.emoji ? `${value.emoji} ` : "", value.label || t("ticketCategoryNew")),
-      h("span", { class: "muted" }, t("ticketCategoryQuestionCount", { count: (value.questions ?? []).length })),
-    ),
+    { class: "category-row", "data-id": value.id, open },
+    h("summary", {}, h("span", { class: "category-title" }), h("span", { class: "muted category-asks" })),
     h(
       "div",
-      { class: "category-grid" },
+      { class: "category-name" },
+      ticketField("ticketCategoryEmoji", h("input", { class: "category-emoji", type: "text", maxLength: 64, value: value.emoji ?? "", placeholder: "—" }), "category-emoji-field"),
       ticketField("ticketCategoryLabel", h("input", { class: "category-label", type: "text", maxLength: 80, required: true, value: value.label, placeholder: t("ticketCategoryLabelPlaceholder") })),
-      ticketField("ticketCategoryEmoji", h("input", { class: "category-emoji", type: "text", maxLength: 64, value: value.emoji ?? "", placeholder: "🐞" }), "category-emoji-field"),
-      ticketField("ticketCategoryStyle", ticketStyleSelect("category-style", value.style, "ticketButtonStyle_")),
     ),
+    h("strong", { class: "field-label" }, t("ticketCategoryQuestions")),
+    ticketQuestionEditor(value.questions, defaults),
     h(
-      "div",
-      { class: "category-grid category-roles" },
-      h("div", { class: "field" }, h("span", { class: "field-label" }, t("ticketCategoryStaff")), staff, h("span", { class: "help" }, t("ticketCategoryStaffHelp"))),
-      h("div", { class: "field" }, h("span", { class: "field-label" }, t("ticketCategoryOpen")), openers, h("span", { class: "help" }, t("ticketCategoryOpenHelp"))),
-      h("div", { class: "field" }, h("span", { class: "field-label" }, t("ticketCategoryCloseRole")), closeRoles, h("span", { class: "help" }, t("ticketCategoryCloseRoleHelp"))),
-    ),
-    ticketField("ticketCategoryDescription", h("input", { class: "category-description", type: "text", maxLength: 200, value: value.description ?? "", placeholder: t("ticketCategoryDescriptionPlaceholder") })),
-    ticketField(
-      "ticketCategoryIntro",
-      withVariables(h("textarea", { class: "category-intro", rows: 2, maxLength: 1500, placeholder: t("ticketCategoryFollowPanel") }, value.intro ?? ""), "ticket", { preview: false }),
-    ),
-    h(
-      "div",
-      { class: "category-grid" },
-      ticketField(
-        "ticketCategoryNameFormat",
-        withVariables(h("input", { class: "category-name-format", type: "text", maxLength: 90, value: value.nameFormat ?? "", placeholder: t("ticketCategoryFollowPanel") }), "ticket", { preview: false }),
+      "details",
+      { class: "category-more" },
+      h("summary", {}, t("ticketMoreOptions")),
+      h(
+        "div",
+        { class: "category-grid" },
+        ticketField("ticketCategoryDescription", h("input", { class: "category-description", type: "text", maxLength: 200, value: value.description ?? "", placeholder: t("ticketCategoryDescriptionPlaceholder") })),
+        ticketField("ticketCategoryStyle", ticketStyleSelect("category-style", value.style, "ticketButtonStyle_")),
+      ),
+      h(
+        "div",
+        { class: "category-grid category-roles" },
+        roleField("ticketCategoryStaff", staff, "ticketCategoryStaffHelp"),
+        roleField("ticketCategoryOpen", openers, "ticketCategoryOpenHelp"),
+        roleField("ticketCategoryCloseRole", closeRoles, "ticketCategoryCloseRoleHelp"),
       ),
       ticketField(
-        "ticketCategoryPing",
-        h(
-          "select",
-          { class: "category-ping" },
-          h("option", { value: "", selected: ping === "" }, t("ticketCategoryPingPanel")),
-          h("option", { value: "on", selected: ping === "on" }, t("ticketCategoryPingOn")),
-          h("option", { value: "off", selected: ping === "off" }, t("ticketCategoryPingOff")),
+        "ticketCategoryIntro",
+        withVariables(h("textarea", { class: "category-intro", rows: 2, maxLength: 1500, placeholder: t("ticketCategoryFollowPanel") }, value.intro ?? ""), "ticket", { preview: false }),
+      ),
+      h(
+        "div",
+        { class: "category-grid" },
+        ticketField(
+          "ticketCategoryNameFormat",
+          withVariables(h("input", { class: "category-name-format", type: "text", maxLength: 90, value: value.nameFormat ?? "", placeholder: t("ticketCategoryFollowPanel") }), "ticket", { preview: false }),
+        ),
+        ticketField(
+          "ticketCategoryPing",
+          h(
+            "select",
+            { class: "category-ping" },
+            h("option", { value: "", selected: ping === "" }, t("ticketCategoryPingPanel")),
+            h("option", { value: "on", selected: ping === "on" }, t("ticketCategoryPingOn")),
+            h("option", { value: "off", selected: ping === "off" }, t("ticketCategoryPingOff")),
+          ),
         ),
       ),
     ),
-    h("div", { class: "toolbar" }, h("strong", { class: "grow" }, t("ticketCategoryQuestions")), questions.count, questions.addButton),
-    h("p", { class: "help" }, t("ticketCategoryQuestionsHelp", { max: MAX_CATEGORY_QUESTIONS })),
-    questions.empty,
-    h("div", { class: "question-list" }, questions.list),
     h("div", { class: "toolbar" }, h("span", { class: "grow" }), h("button", { class: "ghost small danger-text", type: "button", onclick: () => onRemove(row) }, t("ticketCategoryRemove"))),
   );
-  // The summary follows the label as it's typed.
-  row.addEventListener("input", () => {
+  // The summary follows the name and the questions as they're typed.
+  const sum = () => {
     const emoji = row.querySelector(".category-emoji").value.trim();
     const label = row.querySelector(".category-label").value.trim();
     row.querySelector(".category-title").textContent = `${emoji ? `${emoji} ` : ""}${label || t("ticketCategoryNew")}`;
-    row.querySelector("summary .muted").textContent = t("ticketCategoryQuestionCount", { count: row.querySelectorAll(".question-row").length });
-  });
+    row.querySelector(".category-asks").textContent = questionsLine(readTicketQuestions(row, defaults), defaults);
+  };
+  row.addEventListener("input", sum);
+  row.addEventListener("change", sum);
+  sum();
   return row;
 }
 
-function readTicketCategories(form) {
+function readTicketCategories(form, defaults) {
   const categories = [...form.querySelectorAll(".category-row")].map((row) => {
     const ping = row.querySelector(".category-ping").value;
     return {
@@ -14597,15 +14659,19 @@ function readTicketCategories(form) {
       intro: row.querySelector(".category-intro").value.trim() || null,
       nameFormat: row.querySelector(".category-name-format").value.trim() || null,
       pingStaff: ping === "on" ? true : ping === "off" ? false : null,
-      questions: readTicketQuestions(row),
+      questions: readTicketQuestions(row, defaults),
     };
   });
   return categories.length > 0 ? categories : null;
 }
 
-function readTicketLook(form) {
+function readTicketLook(form, defaults) {
   const value = (id) => form.querySelector(`#${id}`).value.trim() || null;
+  // The single button's questions. With ticket types these are out of sight
+  // (each type has its own) and kept for when the types are gone.
+  const questions = readTicketQuestions(form.querySelector(".panel-questions"), defaults).filter((question) => question.label);
   return {
+    ...(questions.length > 0 ? { questions } : {}),
     title: value("tkTitle"),
     description: value("tkDescription"),
     color: readColorChooser(form, "tkColor"),
@@ -14695,7 +14761,43 @@ function ticketPanelPreview(look, categories, data, defaults) {
   return message;
 }
 
-// A new ticket's first message, for the first category (or the single button).
+// What a button's form asks: its type's questions, or the panel's.
+const ticketFormQuestions = (look, category) => (category ? category.questions : look.questions) ?? [];
+
+// The form members fill in, as Discord shows it: for one ticket type, or the
+// single button.
+function ticketFormPreview(look, category, defaults) {
+  const asked = ticketFormQuestions(look, category);
+  const answer = (question) => {
+    if (TICKET_LIST_STYLES.includes(question.style)) {
+      const mark = question.style === "multi" ? "☐" : "○";
+      return h("ul", { class: "discord-form-choices" }, (question.choices ?? []).map((choice) => h("li", {}, h("span", { "aria-hidden": "true" }, mark), choice)));
+    }
+    if (question.style === "file") {
+      return h("div", { class: "discord-form-box" }, icon("upload", "icon small"), t("ticketQuestionFile"));
+    }
+    return h("div", { class: `discord-form-box${question.style === "short" ? "" : " tall"}` }, question.placeholder || (asked.length === 0 ? defaults.questionHint : ""));
+  };
+  // Lists and files have no box to put a hint in, so it goes under the question.
+  const hint = (question) => (question.placeholder && !TICKET_TEXT_STYLES.includes(question.style) ? h("span", { class: "discord-form-hint" }, question.placeholder) : null);
+  return h(
+    "div",
+    { class: "discord-form" },
+    h("strong", { class: "discord-form-title" }, (category?.label || defaults.formTitle).slice(0, 45)),
+    (asked.length > 0 ? asked : [defaultQuestion(defaults)]).map((question) =>
+      h(
+        "div",
+        { class: "discord-form-field" },
+        h("span", { class: "discord-form-label" }, question.label || t("ticketQuestionLabelPlaceholder"), question.required ? h("span", { class: "discord-form-required", "aria-hidden": "true" }, " *") : null),
+        hint(question),
+        answer(question),
+      ),
+    ),
+    h("div", { class: "discord-form-foot" }, h("span", { class: "discord-button primary" }, t("ticketFormSubmit"))),
+  );
+}
+
+// A new ticket's first message, for one category (or the single button).
 // `panelStaff` is the panel's staff roles.
 function ticketWelcomePreview(look, category, data, defaults, panelStaff = []) {
   // The mod roles, or the staff roles while no mod role is set (moderation/checks.js).
@@ -14716,7 +14818,7 @@ function ticketWelcomePreview(look, category, data, defaults, panelStaff = []) {
   if (ping && staffRoleId && !content.includes(values.staff)) {
     content = `${content}\n${values.staff}`;
   }
-  const questions = (category?.questions ?? []).filter((question) => question.label);
+  const questions = ticketFormQuestions(look, category).filter((question) => question.label);
   const subject = questions.length > 0 ? questions.map((question, index) => `**${question.label}**\n${index === 0 ? t("ticketSampleAnswer") : "…"}`).join("\n\n") : t("ticketSampleAnswer");
   const thread = ticketSample(category?.nameFormat || look.nameFormat || defaults.nameFormat, { ...values, user: t("ticketSampleUsername"), number: "0007", category: category?.label || "ticket" }).slice(0, 100);
   const message = embedPreview(
@@ -14859,23 +14961,17 @@ function readColorChooser(form, id) {
   return chooser.dataset.custom === "true" ? colorNumber(form.querySelector(`#${id}`).value) : null;
 }
 
-// The Tickets page's editor, for people who can change settings: a wizard that
-// walks through the panel one step at a time, with the previews alongside. Every
-// step can be opened from the step bar, and Save works from any of them.
-const TICKET_STEPS = [
-  { id: "setup", titleKey: "ticketSectionSetup", helpKey: "ticketStepSetupHelp", icon: "users", tone: "green" },
-  { id: "place", titleKey: "ticketSectionPlace", helpKey: "ticketStepPlaceHelp", icon: "folder", tone: "blue" },
-  { id: "panel", titleKey: "ticketSectionPanel", helpKey: "ticketStepPanelHelp", icon: "image", tone: "purple" },
-  { id: "types", titleKey: "ticketCategories", helpKey: "ticketCategoriesHelp", icon: "layers", tone: "purple" },
-  { id: "pick", titleKey: "ticketSectionPick", helpKey: "ticketStepPickHelp", icon: "list", tone: "blue" },
-  { id: "new", titleKey: "ticketSectionNew", helpKey: "ticketStepNewHelp", icon: "ticket", tone: "cyan" },
-  { id: "review", titleKey: "ticketSectionReview", helpKey: "ticketStepReviewHelp", icon: "check", tone: "green" },
-];
+// What the preview beside the editor shows, by the part being edited.
+const TICKET_PREVIEWS = ["panel", "form", "ticket"];
 
+// The Ticket setup page's editor for one panel. What every server needs is
+// open at the top (the channel, the staff roles and the questions); the rest
+// works as it is and waits folded under it. One save for all of it.
 // `panel` is { id ("main", a panel's ID, or null for a new one), channelId,
 // staffRoleIds, openRoleIds, closeRoleIds, look, categories }.
-// `onSaved(panelId)` runs after a save, with the settings already updated.
-function ticketPanelEditor(guildId, data, panel, { onSaved }) {
+// `onSaved(panelId)` runs after a save, with the settings already updated;
+// `onReset()` puts back what's saved; `actions` go under the form.
+function ticketPanelEditor(guildId, data, panel, { onSaved, onReset, actions = [] }) {
   const defaults = data.ticketDefaults;
   const look = panel.look ?? {};
   const isMain = panel.id === "main";
@@ -14886,191 +14982,170 @@ function ticketPanelEditor(guildId, data, panel, { onSaved }) {
   const roles = ownRoles.map((role) => roleItem(role));
   const givable = ownRoles.filter((role) => (BigInt(role.permissions ?? 0) & MODERATOR_PERMISSION_BITS) === 0n).map((role) => roleItem(role));
   const textChannels = data.channels.filter((channel) => channel.type === CHANNEL.TEXT).map((channel) => channelItem(channel, data.channels));
-  const channel = picker({ id: "tkChannel", options: textChannels, value: panel.channelId ?? "", emptyLabel: isMain ? t("ticketPanelNotPosted") : t("ticketPanelPickChannel") });
+  const input = (id, current, attributes = {}) => h("input", { id, type: "text", value: current ?? "", ...attributes });
+  const select = (id, options, current) => h("select", { id }, options.map(([value, key]) => h("option", { value, selected: value === current }, t(key))));
+  const switchCard = (id, checked, labelKey, helpKey) =>
+    h(
+      "label",
+      { class: "switch-card" },
+      h("span", { class: "switch-text" }, h("strong", {}, t(labelKey)), h("span", { class: "help" }, t(helpKey))),
+      h("span", { class: "switch" }, h("input", { id, type: "checkbox", role: "switch", checked, "aria-label": t(labelKey) })),
+    );
+  const roleField = (labelKey, chooser, helpKey) => h("div", { class: "field" }, h("span", { class: "field-label" }, t(labelKey)), chooser, h("span", { class: "help" }, t(helpKey)));
+
+  // --- Channel and staff
+  const channel = picker({ id: "tkChannel", options: textChannels, value: panel.channelId ?? "", emptyLabel: t("ticketPanelPickChannel") });
   channel.required = !isMain;
   const staffRoles = roleChooser({ className: "panel-staff", roles, value: panel.staffRoleIds ?? [], emptyKey: "ticketPanelStaffDefault", labelKey: "ticketPanelStaff" });
-  const openRoles = roleChooser({ className: "panel-open", roles, value: panel.openRoleIds ?? [], emptyKey: "ticketPanelOpenDefault", labelKey: "ticketPanelOpen" });
-  const closeRoles = roleChooser({ className: "panel-close-role", roles, pickable: givable, value: panel.closeRoleIds ?? [], emptyKey: "ticketCloseRoleNone", labelKey: "ticketCloseRole" });
-  const categories = editableList({
+
+  // --- Questions: the single button's, or each ticket type's
+  const panelQuestions = ticketQuestionEditor(look.questions, defaults);
+  panelQuestions.classList.add("panel-questions");
+  // The first type takes over the questions the panel had; the rest start fresh.
+  const newType = () => ({
+    id: newCategoryId(),
+    label: "",
+    questions: types.list.children.length === 0 ? readTicketQuestions(panelQuestions, defaults) : [],
+  });
+  const types = editableList({
     items: panel.categories ?? [],
     limitKey: "ticketCategories",
-    makeRow: (category, remove) => categoryRow(category, { roles, givable }, remove),
+    makeRow: (category, remove) => categoryRow(category ?? newType(), { roles, givable, defaults, open: !category || panel.categories.length === 1 }, remove),
     focus: ".category-label",
-    emptyKey: "ticketCategoriesNone",
     addKey: "ticketCategoriesAdd",
   });
-  const input = (id, current, attributes = {}) => h("input", { id, type: "text", value: current ?? "", ...attributes });
+  types.addButton.className = "ghost small";
+  types.addButton.prepend(icon("plus", "icon small"));
+  const questionsHelp = h("p", { class: "help" });
+  const typesHint = h("p", { class: "help grow" }, t("ticketTypesHint"));
 
+  // --- The panel's message
   const color = colorChooser({ id: "tkColor", value: look.color, fallback: defaults.color, followKey: "ticketColorFollowing", resetKey: "ticketColorReset" });
-  const layout = h(
-    "select",
-    { id: "tkLayout" },
-    h("option", { value: "buttons", selected: look.layout !== "menu" }, t("ticketLayoutButtons")),
-    h("option", { value: "menu", selected: look.layout === "menu" }, t("ticketLayoutMenu")),
+  const layoutField = field(
+    "ticketLayout",
+    "ticketLayoutHelp",
+    select("tkLayout", [["buttons", "ticketLayoutButtons"], ["menu", "ticketLayoutMenu"]], look.layout === "menu" ? "menu" : "buttons"),
   );
-  const layoutField = field("ticketLayout", "ticketLayoutHelp", layout);
   const menuField = field("ticketMenuPlaceholder", null, input("tkMenuPlaceholder", look.menuPlaceholder, { maxLength: 150, placeholder: defaults.menuPlaceholder }));
+  const buttonStyle = ticketStyleSelect("", look.buttonStyle, "ticketButtonStyle_");
+  buttonStyle.id = "tkButtonStyle";
   const singleButton = h(
     "div",
     { class: "category-grid" },
     ticketField("ticketButtonLabel", input("tkButtonLabel", look.buttonLabel, { maxLength: 80, placeholder: defaults.buttonLabel })),
-    ticketField("ticketCategoryEmoji", input("tkButtonEmoji", look.buttonEmoji, { maxLength: 64, placeholder: "🎫" }), "category-emoji-field"),
-    ticketField("ticketCategoryStyle", (() => {
-      const select = ticketStyleSelect("", look.buttonStyle, "ticketButtonStyle_");
-      select.id = "tkButtonStyle";
-      return select;
-    })()),
+    ticketField("ticketButtonEmoji", input("tkButtonEmoji", look.buttonEmoji, { maxLength: 64, placeholder: "🎫" })),
+    ticketField("ticketCategoryStyle", buttonStyle),
   );
-  const singleHelp = h("p", { class: "help" }, t("ticketSingleButtonHelp"));
-  const pingStaff = h("input", { id: "tkPingStaff", type: "checkbox", role: "switch", checked: look.pingStaff !== false, "aria-label": t("ticketPingStaff") });
-  const replyPing = h("input", { id: "tkReplyPing", type: "checkbox", role: "switch", checked: look.replyPing === true, "aria-label": t("ticketReplyPing") });
-  const claimLock = h("input", { id: "tkClaimLock", type: "checkbox", role: "switch", checked: look.claimLock === true, "aria-label": t("ticketClaimLock") });
 
+  // --- When a ticket opens, and when it closes
+  const openRoles = roleChooser({ className: "panel-open", roles, value: panel.openRoleIds ?? [], emptyKey: "ticketPanelOpenDefault", labelKey: "ticketPanelOpen" });
+  const closeRoles = roleChooser({ className: "panel-close-role", roles, pickable: givable, value: panel.closeRoleIds ?? [], emptyKey: "ticketCloseRoleNone", labelKey: "ticketCloseRole" });
   // Where tickets go: private threads, or channels of their own in a category
   // (like the big ticket bots), and what happens when one closes.
   const categoryItems = data.channels.filter((entry) => entry.type === CHANNEL.CATEGORY).map((entry) => ({ id: entry.id, label: `${channelPrefix(entry)}${entry.name}` }));
-  const categoryName = (id) => categoryItems.find((entry) => entry.id === id)?.label ?? t("unknownOption", { id });
-  const mode = h(
-    "select",
-    { id: "tkMode" },
-    h("option", { value: "thread", selected: look.mode !== "channel" }, t("ticketModeThread")),
-    h("option", { value: "channel", selected: look.mode === "channel" }, t("ticketModeChannel")),
-  );
-  const openCategory = picker({ id: "tkCategory", options: categoryItems, value: look.categoryId ?? "", emptyLabel: t("ticketCategoryParentDefault") });
-  const onClose = h(
-    "select",
-    { id: "tkOnClose" },
-    h("option", { value: "delete", selected: look.onClose !== "keep" }, t("ticketOnCloseDelete")),
-    h("option", { value: "keep", selected: look.onClose === "keep" }, t("ticketOnCloseKeep")),
-  );
-  const closedCategory = picker({ id: "tkClosedCategory", options: categoryItems, value: look.closedCategoryId ?? "", emptyLabel: t("ticketClosedCategoryNone") });
-  const openCategoryField = field("ticketOpenCategory", "ticketOpenCategoryHelp", openCategory);
-  const closedCategoryField = field("ticketClosedCategory", "ticketClosedCategoryHelp", closedCategory);
+  const mode = select("tkMode", [["thread", "ticketModeThread"], ["channel", "ticketModeChannel"]], look.mode === "channel" ? "channel" : "thread");
+  const onClose = select("tkOnClose", [["delete", "ticketOnCloseDelete"], ["keep", "ticketOnCloseKeep"]], look.onClose === "keep" ? "keep" : "delete");
+  const openCategoryField = field("ticketOpenCategory", "ticketOpenCategoryHelp", picker({ id: "tkCategory", options: categoryItems, value: look.categoryId ?? "", emptyLabel: t("ticketCategoryParentDefault") }));
+  const closedCategoryField = field("ticketClosedCategory", "ticketClosedCategoryHelp", picker({ id: "tkClosedCategory", options: categoryItems, value: look.closedCategoryId ?? "", emptyLabel: t("ticketClosedCategoryNone") }));
   const modeHelp = h("p", { class: "help" });
   const onCloseHelp = h("p", { class: "help" });
+  // Auto-close and ratings are the server's, not one panel's (tickets/support.js).
+  const support = { autoCloseHours: 0, ratings: false, ...data.settings.ticketSupport };
+  const autoClose = h("input", { id: "ticketAutoClose", type: "number", min: 0, max: 720, step: 1, required: true, value: String(support.autoCloseHours), inputMode: "numeric" });
+  const ratings = switchCard("ticketRatings", support.ratings, "ticketsRatings", "ticketsRatingsHelp");
 
-  const panelPreview = h("div", { class: "embed-preview" });
-  const welcomePreview = h("div", { class: "embed-preview" });
-  const reviewList = h("dl", { class: "wizard-review" });
-  const save = h("button", { class: "primary", type: "submit" }, t("save"));
-  const back = h("button", { class: "ghost", type: "button", onclick: () => go(current - 1) }, icon("chevronLeft", "icon small"), h("span", {}, t("wizardBack")));
-  const next = h("button", { class: "primary", type: "button", onclick: () => checkStep(current) && go(current + 1) }, h("span", {}, t("wizardNext")), icon("chevronRight", "icon small"));
-  const position = h("span", { class: "muted wizard-position" });
-  const summaryCount = h("span", { class: "muted" });
-  const saveHelp = h("p", { class: "help" });
-
-  const stepBodies = {
-    setup: [
-      field("ticketPanelChannel", isMain ? "ticketPanelChannelMainHelp" : "ticketPanelChannelHelp", channel),
-      h("div", { class: "field" }, h("span", { class: "field-label" }, t("ticketPanelStaff")), staffRoles, h("span", { class: "help" }, t("ticketPanelStaffHelp", { step: TICKET_STEPS.findIndex(({ id }) => id === "new") + 1 }))),
-      h("div", { class: "field" }, h("span", { class: "field-label" }, t("ticketPanelOpen")), openRoles, h("span", { class: "help" }, t("ticketPanelOpenHelp"))),
-    ],
-    place: [
-      field("ticketMode", null, mode),
-      modeHelp,
-      openCategoryField,
-      field("ticketOnClose", null, onClose),
-      onCloseHelp,
-      closedCategoryField,
-      h("div", { class: "field" }, h("span", { class: "field-label" }, t("ticketCloseRole")), closeRoles, h("span", { class: "help" }, t("ticketCloseRoleHelp"))),
-    ],
-    panel: [
-      h("div", { class: "field" }, h("span", { class: "field-label" }, t("embedColor")), color),
-      h("p", { class: "help" }, t("ticketColorHelp")),
-      h("div", { class: "embed-grid" }, field("embedAuthor", null, input("tkAuthor", look.authorName, { maxLength: 256 })), field("embedAuthorIcon", null, input("tkAuthorIcon", look.authorIconUrl, { placeholder: "https://…" }))),
-      field("embedTitle", null, input("tkTitle", look.title, { maxLength: 256, placeholder: defaults.title })),
-      field("embedDescription", "embedDescriptionHelp", h("textarea", { id: "tkDescription", rows: 4, maxLength: 4096, placeholder: defaults.description }, look.description ?? "")),
-      h("div", { class: "embed-grid" }, field("embedImage", null, input("tkImage", look.imageUrl, { placeholder: "https://…" })), field("embedThumbnail", null, input("tkThumbnail", look.thumbnailUrl, { placeholder: "https://…" }))),
-      field("embedFooter", null, input("tkFooter", look.footer, { maxLength: 2048 })),
-    ],
-    types: [h("div", { class: "toolbar" }, h("span", { class: "grow" }), categories.count, categories.addButton), categories.empty, categories.list],
-    pick: [layoutField, menuField, singleHelp, singleButton],
-    new: [
-      field("ticketIntro", "ticketPlaceholdersHelp", withVariables(h("textarea", { id: "tkIntro", rows: 3, maxLength: 1500, placeholder: defaults.intro }, look.intro ?? ""), "ticket", { preview: false })),
-      field("ticketNameFormat", "ticketNameFormatHelp", withVariables(input("tkNameFormat", look.nameFormat, { maxLength: 90, placeholder: defaults.nameFormat }), "ticket", { preview: false })),
-      h(
-        "label",
-        { class: "switch-card" },
-        h("span", { class: "switch-text" }, h("strong", {}, t("ticketPingStaff")), h("span", { class: "help" }, t("ticketPingStaffHelp"))),
-        h("span", { class: "switch" }, pingStaff),
-      ),
-      h(
-        "label",
-        { class: "switch-card" },
-        h("span", { class: "switch-text" }, h("strong", {}, t("ticketReplyPing")), h("span", { class: "help" }, t("ticketReplyPingHelp"))),
-        h("span", { class: "switch" }, replyPing),
-      ),
-      h(
-        "label",
-        { class: "switch-card" },
-        h("span", { class: "switch-text" }, h("strong", {}, t("ticketClaimLock")), h("span", { class: "help" }, t("ticketClaimLockHelp"))),
-        h("span", { class: "switch" }, claimLock),
-      ),
-    ],
-    review: [reviewList, saveHelp],
+  // A part that works as it is, folded: its name, and how it's set now.
+  const fold = (preview, iconName, tone, titleKey, ...children) => {
+    const now = h("span", { class: "muted tk-now" });
+    const element = h("details", { class: "card collapsible tk-fold", "data-preview": preview }, h("summary", {}, iconChip(iconName, tone), h("span", { class: "card-title" }, t(titleKey)), now), ...children);
+    return { element, now };
   };
-  const sections = TICKET_STEPS.map((step, index) =>
-    h(
-      "div",
-      { class: "editor-section wizard-panel", id: `tk-step-${step.id}`, role: "group", "aria-labelledby": `tk-step-title-${step.id}`, hidden: index !== 0 },
-      h("h3", { class: "editor-section-title", id: `tk-step-title-${step.id}` }, iconChip(step.icon, step.tone, "sm"), t(step.titleKey)),
-      h("p", { class: "help" }, t(step.helpKey)),
-      ...stepBodies[step.id],
-    ),
+  const messageFold = fold(
+    "panel",
+    "image",
+    "purple",
+    "ticketSectionPanel",
+    field("embedTitle", null, input("tkTitle", look.title, { maxLength: 256, placeholder: defaults.title })),
+    field("embedDescription", "embedDescriptionHelp", h("textarea", { id: "tkDescription", rows: 4, maxLength: 4096, placeholder: defaults.description }, look.description ?? "")),
+    layoutField,
+    menuField,
+    singleButton,
+    h("div", { class: "field" }, h("span", { class: "field-label" }, t("embedColor")), color),
+    h("div", { class: "embed-grid" }, field("embedImage", null, input("tkImage", look.imageUrl, { placeholder: "https://…" })), field("embedThumbnail", null, input("tkThumbnail", look.thumbnailUrl, { placeholder: "https://…" }))),
+    h("div", { class: "embed-grid" }, field("embedAuthor", null, input("tkAuthor", look.authorName, { maxLength: 256 })), field("embedAuthorIcon", null, input("tkAuthorIcon", look.authorIconUrl, { placeholder: "https://…" }))),
+    field("embedFooter", null, input("tkFooter", look.footer, { maxLength: 2048 })),
   );
-  const stepButtons = TICKET_STEPS.map((step, index) =>
-    h(
-      "button",
-      { type: "button", class: "wizard-step", "aria-controls": `tk-step-${step.id}`, "aria-label": t(step.titleKey), title: t(step.titleKey), onclick: () => go(index) },
-      h("span", { class: "wizard-step-number", "aria-hidden": "true" }, String(index + 1)),
-      h("span", { class: "wizard-step-label" }, t(step.titleKey)),
-    ),
+  const openFold = fold(
+    "ticket",
+    "ticket",
+    "cyan",
+    "ticketSectionNew",
+    roleField("ticketPanelOpen", openRoles, "ticketPanelOpenHelp"),
+    field("ticketMode", null, mode),
+    modeHelp,
+    openCategoryField,
+    field("ticketIntro", "ticketPlaceholdersHelp", withVariables(h("textarea", { id: "tkIntro", rows: 3, maxLength: 1500, placeholder: defaults.intro }, look.intro ?? ""), "ticket", { preview: false })),
+    field("ticketNameFormat", "ticketNameFormatHelp", withVariables(input("tkNameFormat", look.nameFormat, { maxLength: 90, placeholder: defaults.nameFormat }), "ticket", { preview: false })),
+    switchCard("tkPingStaff", look.pingStaff !== false, "ticketPingStaff", "ticketPingStaffHelp"),
+    switchCard("tkReplyPing", look.replyPing === true, "ticketReplyPing", "ticketReplyPingHelp"),
+    switchCard("tkClaimLock", look.claimLock !== false, "ticketClaimLock", "ticketClaimLockHelp"),
   );
-  const stepBar = h("ol", { class: "wizard-steps", "aria-label": t("ticketPanelEditor") }, stepButtons.map((button) => h("li", {}, button)));
+  const closeFold = fold(
+    "ticket",
+    "lock",
+    "amber",
+    "ticketSectionClose",
+    field("ticketOnClose", null, onClose),
+    onCloseHelp,
+    closedCategoryField,
+    roleField("ticketCloseRole", closeRoles, "ticketCloseRoleHelp"),
+    h("h3", { class: "editor-section-title" }, t("ticketsSupportTitle")),
+    h("p", { class: "help" }, t("ticketsSupportHelp")),
+    field("ticketsAutoClose", "ticketsAutoCloseHelp", autoClose),
+    ratings,
+  );
 
-  // Steps you've been through are ticked; the open one is marked current.
-  let current = 0;
-  const seen = new Set([0]);
-  function go(index, focus = true) {
-    current = Math.max(0, Math.min(TICKET_STEPS.length - 1, index));
-    seen.add(current);
-    sections.forEach((section, number) => (section.hidden = number !== current));
-    stepButtons.forEach((button, number) => {
-      button.classList.toggle("done", seen.has(number) && number !== current);
-      if (number === current) {
-        button.setAttribute("aria-current", "step");
-      } else {
-        button.removeAttribute("aria-current");
-      }
-    });
-    const last = current === TICKET_STEPS.length - 1;
-    back.disabled = current === 0;
-    next.hidden = last;
-    save.classList.toggle("primary", last);
-    save.classList.toggle("ghost", !last);
-    position.textContent = t("wizardPosition", { step: current + 1, total: TICKET_STEPS.length });
-    if (focus) {
-      sections[current].querySelector(".editor-section-title").scrollIntoView({ block: "nearest", behavior: "smooth" });
-    }
+  const setupCard = card(t("ticketSectionSetup"), "users", "green", field("ticketPanelChannel", "ticketPanelChannelHelp", channel), roleField("ticketPanelStaff", staffRoles, "ticketPanelStaffHelp"));
+  setupCard.dataset.preview = "panel";
+  const questionsCard = card(t("ticketCategoryQuestions"), "list", "blue", questionsHelp, panelQuestions, types.list, h("div", { class: "toolbar tk-types" }, typesHint, types.count, types.addButton));
+  questionsCard.dataset.preview = "form";
+
+  // --- The preview: one at a time, following the part being edited
+  const previewBox = h("div", { class: "embed-preview" });
+  let preview = "panel";
+  const previewTabs = segmented(
+    t("ticketPreview"),
+    TICKET_PREVIEWS.map((value) => ({ value, text: t(`ticketPreview_${value}`) })),
+    preview,
+    (value) => showPreview(value),
+  );
+  previewTabs.classList.add("tk-preview-tabs");
+  function showPreview(value) {
+    preview = value;
+    [...previewTabs.children].forEach((button, index) => button.setAttribute("aria-pressed", String(TICKET_PREVIEWS[index] === preview)));
+    drawPreview();
+  }
+  // The type whose form and ticket are previewed: the one being edited, else the first.
+  let editedType = null;
+  function drawPreview() {
+    const now = readTicketLook(form, defaults);
+    const kinds = readTicketCategories(form, defaults) ?? [];
+    const kind = kinds.find((entry) => entry.id === editedType) ?? kinds[0] ?? null;
+    previewBox.replaceChildren(
+      preview === "panel"
+        ? ticketPanelPreview(now, kinds, data, defaults)
+        : preview === "form"
+          ? ticketFormPreview(now, kind, defaults)
+          : ticketWelcomePreview(now, kind, data, defaults, readRoleChooser(staffRoles)),
+    );
+    previewBox.querySelectorAll("[data-color]").forEach((element) => element.style.setProperty("--embed-color", element.dataset.color || "transparent"));
   }
 
-  // Shows the browser's message on the step's first unfinished field.
-  const firstInvalid = (root) => [...root.querySelectorAll("input, select, textarea")].find((element) => !element.checkValidity());
-  function showInvalid(element) {
-    const step = sections.findIndex((section) => section.contains(element));
-    go(step, false);
-    element.closest("details")?.setAttribute("open", "");
-    element.reportValidity();
-  }
-  function checkStep(index) {
-    const invalid = firstInvalid(sections[index]);
-    if (invalid) {
-      showInvalid(invalid);
-      return false;
-    }
-    return true;
-  }
-
+  // --- Saving
+  const save = h("button", { class: "primary", type: "submit" }, t("save"));
+  const reset = h("button", { class: "ghost", type: "button", onclick: onReset }, t("reset"));
+  const saveText = h("span", { class: "grow" });
+  const saveBar = h("div", { class: "save-bar", role: "status" }, saveText, reset, save);
   const channelName = (id) => {
     const found = data.channels.find((entry) => entry.id === id);
     return found ? `#${found.name}` : t("unknownOption", { id });
@@ -15080,37 +15155,62 @@ function ticketPanelEditor(guildId, data, panel, { onSaved }) {
     staffRoleIds: readRoleChooser(staffRoles),
     openRoleIds: readRoleChooser(openRoles),
     closeRoleIds: readRoleChooser(closeRoles),
-    look: readTicketLook(form),
-    categories: readTicketCategories(form) ?? [],
+    look: readTicketLook(form, defaults),
+    categories: readTicketCategories(form, defaults) ?? [],
   });
+  const readSupport = () => ({ autoCloseHours: Number(autoClose.value), ratings: form.querySelector("#ticketRatings").checked });
+
+  // The first field the browser won't accept. Boxes that are out of use (the
+  // panel's questions while there are ticket types) don't count.
+  const firstInvalid = () => [...form.querySelectorAll("input, select, textarea")].find((element) => !element.closest(".out-of-use") && !element.checkValidity());
+  function showInvalid(element) {
+    for (let fold = element.closest("details"); fold; fold = fold.parentElement.closest("details")) {
+      fold.open = true;
+    }
+    const extra = element.closest(".question-extra");
+    if (extra) {
+      extra.hidden = false;
+    }
+    element.reportValidity();
+  }
 
   const form = h(
     "form",
     {
-      class: "ticket-editor wizard",
+      class: "ticket-editor",
       noValidate: true,
       oninput: () => refresh(),
       onchange: () => refresh(),
       onsubmit: async (event) => {
         event.preventDefault();
-        // Hidden steps can't show the browser's message, so open the step first.
-        const invalid = firstInvalid(form);
+        // Folded parts can't show the browser's message, so open them first.
+        const invalid = firstInvalid();
         if (invalid) {
           showInvalid(invalid);
           return;
         }
+        const body = readPanel();
+        const supportNow = readSupport();
         setBusy(save, true);
         try {
-          const body = readPanel();
-          const result = await api(panel.id ? `/api/guilds/${guildId}/ticket-panels/${panel.id}` : `/api/guilds/${guildId}/ticket-panels`, {
-            method: panel.id ? "PUT" : "POST",
-            body,
-          });
-          data.settings = result.settings;
+          if (JSON.stringify(supportNow) !== savedSupport) {
+            const result = await api(`/api/guilds/${guildId}/settings`, { method: "PUT", body: { ticketSupport: supportNow } });
+            data.settings = result.settings;
+            savedSupport = JSON.stringify(supportNow);
+          }
+          let savedId = panel.id;
+          if (JSON.stringify(body) !== savedPanel || (body.channelId && !posted)) {
+            const result = await api(panel.id ? `/api/guilds/${guildId}/ticket-panels/${panel.id}` : `/api/guilds/${guildId}/ticket-panels`, {
+              method: panel.id ? "PUT" : "POST",
+              body,
+            });
+            data.settings = result.settings;
+            savedId = result.panel.id;
+          }
           state.cache = { guildId, data, at: Date.now() };
           state.unsaved = false;
-          toast(body.channelId ? t("ticketPanelSavedIn", { channel: channelName(body.channelId) }) : t("ticketPanelSaved"));
-          onSaved(result.panel.id);
+          toast(body.channelId && body.channelId !== panel.channelId ? t("ticketPanelSavedIn", { channel: channelName(body.channelId) }) : t("saved"));
+          onSaved(savedId);
         } catch (error) {
           failed(error);
         } finally {
@@ -15118,114 +15218,68 @@ function ticketPanelEditor(guildId, data, panel, { onSaved }) {
         }
       },
     },
-    stepBar,
-    ...sections,
-    h("div", { class: "toolbar wizard-nav" }, back, position, h("span", { class: "grow" }), save, next),
+    setupCard,
+    questionsCard,
+    messageFold.element,
+    openFold.element,
+    closeFold.element,
+    actions.length > 0 ? h("div", { class: "toolbar tk-actions" }, actions) : null,
+    saveBar,
   );
+  // The preview follows the part and the ticket type someone is working on.
+  form.addEventListener("focusin", (event) => {
+    const part = event.target.closest("[data-preview]")?.dataset.preview;
+    const type = event.target.closest(".category-row")?.dataset.id ?? null;
+    if (part && (part !== preview || (type && type !== editedType))) {
+      editedType = type ?? editedType;
+      showPreview(part);
+    }
+  });
 
-  // The last step: everything at a glance, each line a way back to its step.
-  function review(now, kinds) {
-    const edit = (stepId) =>
-      h("button", { type: "button", class: "ghost small", onclick: () => go(TICKET_STEPS.findIndex((step) => step.id === stepId)) }, icon("edit", "icon small"), h("span", {}, t("wizardEdit")));
-    const chip = h("span", { class: "color-dot" });
-    chip.style.setProperty("--swatch", hexColor(now.color ?? defaults.color));
-    const roleNames = (ids, emptyKey) => (ids.length > 0 ? inRoleOrder(ids, roles).map((id) => roles.find((role) => role.id === id)?.label ?? t("unknownOption", { id })).join(", ") : t(emptyKey));
-    const where = readPanel();
-    const lines = [
-      ["setup", t("ticketPanelChannel"), where.channelId ? channelName(where.channelId) : t("ticketPanelNotPosted")],
-      ["setup", t("ticketPanelStaff"), roleNames(where.staffRoleIds, "ticketPanelStaffDefault")],
-      ["setup", t("ticketPanelOpen"), roleNames(where.openRoleIds, "ticketPanelOpenDefault")],
-      [
-        "place",
-        t("ticketMode"),
-        now.mode === "channel" ? `${t("ticketModeChannel")} · ${now.categoryId ? categoryName(now.categoryId) : t("ticketCategoryParentDefault")}` : t("ticketModeThread"),
-      ],
-      [
-        "place",
-        t("ticketOnClose"),
-        now.onClose === "keep" && now.mode === "channel" && now.closedCategoryId
-          ? `${t("ticketOnCloseKeep")} · ${categoryName(now.closedCategoryId)}`
-          : t(now.onClose === "keep" ? "ticketOnCloseKeep" : "ticketOnCloseDelete"),
-      ],
-      [
-        "place",
-        t("ticketCloseRole"),
-        // The panel's, then each type that has its own.
-        [
-          roleNames(where.closeRoleIds, "ticketCloseRoleNone"),
-          ...kinds.filter((kind) => kind.closeRoleIds).map((kind) => `${kind.label || t("ticketCategoryNew")}: ${roleNames(kind.closeRoleIds, "ticketCloseRoleNone")}`),
-        ].join(" · "),
-      ],
-      ["panel", t("ticketSectionPanel"), h("span", {}, chip, `${now.title || defaults.title} · ${hexColor(now.color ?? defaults.color).toUpperCase()}`)],
-      ["types", t("ticketCategories"), kinds.length > 0 ? kinds.map((kind) => `${kind.emoji ? `${kind.emoji} ` : ""}${kind.label || t("ticketCategoryNew")}`).join(", ") : t("ticketReviewNoTypes")],
-      ["pick", t("ticketSectionPick"), kinds.length === 0 ? t("ticketReviewSingle", { label: now.buttonLabel || defaults.buttonLabel }) : t(now.layout === "menu" ? "ticketLayoutMenu" : "ticketLayoutButtons")],
-      ["new", t("ticketNameFormat"), now.nameFormat || (now.mode === "channel" ? defaults.channelNameFormat : defaults.nameFormat)],
-      ["new", t("ticketPingStaff"), t(now.pingStaff ? "featureOn" : "featureOff")],
-      ["new", t("ticketReplyPing"), t(now.replyPing ? "featureOn" : "featureOff")],
-      ["new", t("ticketClaimLock"), t(now.claimLock ? "featureOn" : "featureOff")],
-    ];
-    reviewList.replaceChildren(...lines.map(([stepId, label, value]) => h("div", { class: "wizard-review-row" }, h("dt", {}, label), h("dd", {}, value), edit(stepId))));
-  }
-
-  function refresh(changed = true) {
-    const now = readTicketLook(form);
-    const kinds = readTicketCategories(form) ?? [];
-    const hasCategories = kinds.length > 0;
+  function refresh() {
+    const now = readTicketLook(form, defaults);
+    const kinds = readTicketCategories(form, defaults) ?? [];
+    const hasTypes = kinds.length > 0;
     const asChannel = now.mode === "channel";
+    const kept = now.onClose === "keep";
+    panelQuestions.hidden = hasTypes;
+    panelQuestions.classList.toggle("out-of-use", hasTypes);
+    questionsHelp.textContent = t(hasTypes ? "ticketQuestionsTypesHelp" : "ticketQuestionsHelp");
+    typesHint.hidden = hasTypes;
+    types.count.hidden = !hasTypes;
     openCategoryField.hidden = !asChannel;
-    closedCategoryField.hidden = !asChannel || now.onClose !== "keep";
+    closedCategoryField.hidden = !asChannel || !kept;
     modeHelp.textContent = t(asChannel ? "ticketModeChannelHelp" : "ticketModeThreadHelp");
-    onCloseHelp.textContent = t(now.onClose === "keep" ? (asChannel ? "ticketOnCloseKeepChannelHelp" : "ticketOnCloseKeepThreadHelp") : "ticketOnCloseDeleteHelp");
+    onCloseHelp.textContent = t(kept ? (asChannel ? "ticketOnCloseKeepChannelHelp" : "ticketOnCloseKeepThreadHelp") : "ticketOnCloseDeleteHelp");
     form.querySelector("#tkNameFormat").placeholder = asChannel ? (defaults.channelNameFormat ?? defaults.nameFormat) : defaults.nameFormat;
-    menuField.hidden = !hasCategories || now.layout !== "menu";
-    layoutField.hidden = !hasCategories;
-    singleButton.hidden = hasCategories;
-    singleHelp.hidden = hasCategories;
-    panelPreview.replaceChildren(ticketPanelPreview(now, kinds, data, defaults));
-    welcomePreview.replaceChildren(ticketWelcomePreview(now, kinds[0] ?? null, data, defaults, readRoleChooser(staffRoles)));
+    menuField.hidden = !hasTypes || now.layout !== "menu";
+    layoutField.hidden = !hasTypes;
+    singleButton.hidden = hasTypes;
+
+    messageFold.now.textContent = now.title || defaults.title;
+    openFold.now.textContent = [t(asChannel ? "ticketNowChannels" : "ticketNowThreads"), t(now.pingStaff ? "ticketNowPing" : "ticketNowNoPing")].join(" · ");
+    const hours = Number(autoClose.value);
+    closeFold.now.textContent = [t(kept ? "ticketNowKept" : "ticketNowDeleted"), hours > 0 ? t("ticketNowAutoClose", { hours: formatNumber(hours) }) : null].filter(Boolean).join(" · ");
+
     const target = channel.value;
-    saveHelp.textContent = !target
+    state.unsaved = JSON.stringify(readPanel()) !== savedPanel || JSON.stringify(readSupport()) !== savedSupport;
+    saveBar.hidden = posted && !state.unsaved;
+    reset.hidden = !state.unsaved;
+    save.textContent = t(posted || !target ? "save" : "ticketSaveAndPost");
+    saveText.textContent = !target
       ? t("ticketSaveNoPanel")
       : target === panel.channelId
-        ? t("ticketSaveUpdatesPanel")
+        ? t("unsavedChanges")
         : posted
           ? t("ticketSaveMovesPanel", { channel: channelName(target) })
           : t("ticketSavePostsPanel", { channel: channelName(target) });
-    for (const preview of [panelPreview, welcomePreview]) {
-      preview.querySelectorAll("[data-color]").forEach((element) => element.style.setProperty("--embed-color", element.dataset.color || "transparent"));
-    }
-    review(now, kinds);
-    summaryCount.textContent = t("ticketCategoriesSummary", { count: kinds.length });
-    if (changed) {
-      state.unsaved = true;
-    }
+    drawPreview();
   }
 
-  const editor = h(
-    "details",
-    { class: "card collapsible", open: true },
-    h(
-      "summary",
-      {},
-      iconChip("edit", "purple"),
-      h("span", { class: "card-title" }, panel.id ? t("ticketPanelEditing", { name: ticketPanelLabel(panel, defaults) }) : t("ticketPanelNewTitle")),
-      summaryCount,
-    ),
-    h(
-      "div",
-      { class: "embed-layout" },
-      form,
-      h(
-        "aside",
-        { class: "embed-side" },
-        card(t("ticketPreviewPanel"), "eye", "green", panelPreview),
-        card(t("ticketPreviewWelcome"), "message", "blue", welcomePreview),
-      ),
-    ),
-  );
-  go(0, false);
-  refresh(false);
-  return editor;
+  let savedPanel = JSON.stringify(readPanel());
+  let savedSupport = JSON.stringify(readSupport());
+  refresh();
+  return h("div", { class: "embed-layout tk-setup" }, form, h("aside", { class: "embed-side" }, card(t("ticketPreview"), "eye", "green", previewTabs, previewBox)));
 }
 
 // A panel's name in lists: its title, or the default one.
@@ -15250,102 +15304,82 @@ function ticketPanelsOf(data) {
   ];
 }
 
-// The Tickets page's panels: a list with a New panel button, and the editor
-// for the one picked (the main panel to start with).
-function ticketPanelManager(guildId, data) {
+// The Ticket setup page: the editor of one panel, under a row of the server's
+// panels once there's more than the first one to pick from.
+// `onSaved` runs after each change, for what the page shows around it.
+function ticketPanelManager(guildId, data, { onSaved }) {
   const defaults = data.ticketDefaults;
   const max = defaults.maxPanels ?? 10;
-  const listBody = h("div", { class: "ticket-panels" });
+  const picks = h("div", { class: "tk-panels" });
   const countPill = h("span", { class: "count-pill" });
+  const newButton = h("button", { class: "ghost small", type: "button", onclick: () => pick(null) }, icon("plus", "icon small"), t("ticketPanelNew"));
+  const bar = h("section", { class: "card tk-panel-bar" }, h("div", { class: "toolbar" }, h("strong", {}, t("ticketPanelsTitle")), picks, h("span", { class: "grow" }), countPill, newButton));
   const editorSlot = h("div", {});
-  const newButton = h("button", { class: "primary small", type: "button", onclick: () => pick(null) }, icon("plus", "icon small"), t("ticketPanelNew"));
   let selected = "main";
 
   const channelName = (id) => {
     const found = data.channels.find((entry) => entry.id === id);
     return found ? `#${found.name}` : t("unknownOption", { id });
   };
-  const roleNames = (ids) => inRoleOrder(ids, data.roles).map((id) => `@${data.roles.find((role) => role.id === id)?.name ?? t("unknownOption", { id })}`).join(", ");
-  // Every role its tickets give when staff close them, its types' own included.
-  const closeRolesOf = (panel) => [...new Set([panel, ...(panel.categories ?? [])].flatMap((entry) => entry.closeRoleIds ?? []))];
 
   function savedSettings() {
     state.cache = { guildId, data, at: Date.now() };
     state.unsaved = false;
+    onSaved();
   }
 
-  function list() {
+  function drawBar() {
     const panels = ticketPanelsOf(data);
+    // Setting up the first panel: nothing to pick from yet.
+    bar.hidden = panels.length === 1 && !panels[0].channelId;
     showLimitCount(countPill, "ticketPanels", panels.length, max);
     newButton.disabled = panels.length >= max || selected === null;
-    listBody.replaceChildren(
-      h(
-        "ul",
-        { class: "panel-list" },
-        panels.map((panel) =>
-          h(
-            "li",
-            { class: panel.id === selected ? "selected" : "" },
-            h(
-              "div",
-              { class: "toolbar" },
-              h("strong", { class: "grow" }, ticketPanelLabel(panel, defaults)),
-              panel.id === "main" ? h("span", { class: "badge" }, t("ticketPanelMain")) : null,
-              h("span", { class: panel.channelId ? "muted" : "badge warn" }, panel.channelId ? channelName(panel.channelId) : t("ticketPanelNotPosted")),
-              panel.channelId && panel.messageId
-                ? h("a", { class: "button ghost small", href: `https://discord.com/channels/${guildId}/${panel.channelId}/${panel.messageId}`, target: "_blank", rel: "noopener noreferrer" }, t("rolePanelOpen"))
-                : null,
-              h("button", { class: "ghost small", type: "button", disabled: panel.id === selected, onclick: () => pick(panel.id) }, t("embedEdit")),
-              panel.id !== "main" || panel.channelId
-                ? h("button", { class: "ghost small danger", type: "button", onclick: () => remove(panel) }, t(panel.id === "main" ? "ticketPanelTakeDown" : "delete"))
-                : null,
-            ),
-            h(
-              "p",
-              { class: "muted small-text" },
-              [
-                t("ticketPanelTypesCount", { count: (panel.categories ?? []).length }),
-                panel.staffRoleIds?.length > 0 ? t("ticketPanelStaffList", { roles: roleNames(panel.staffRoleIds) }) : t("ticketPanelStaffDefault"),
-                panel.openRoleIds?.length > 0 ? t("ticketPanelOpenList", { roles: roleNames(panel.openRoleIds) }) : null,
-                closeRolesOf(panel).length > 0 ? t("ticketPanelCloseRoleList", { roles: roleNames(closeRolesOf(panel)) }) : null,
-              ]
-                .filter(Boolean)
-                .join(" · "),
-            ),
-          ),
+    picks.replaceChildren(
+      ...panels.map((panel) =>
+        h(
+          "button",
+          { class: "tk-panel", type: "button", "aria-pressed": String(panel.id === selected), onclick: () => panel.id !== selected && pick(panel.id) },
+          h("span", {}, ticketPanelLabel(panel, defaults)),
+          h("span", { class: "muted" }, panel.channelId ? channelName(panel.channelId) : t("ticketPanelNotPosted")),
         ),
       ),
+      ...(selected === null ? [h("button", { class: "tk-panel", type: "button", "aria-pressed": "true" }, t("ticketPanelNewTitle"))] : []),
     );
   }
 
   // Opens the editor for a panel ("main", an ID, or null for a new one).
-  function pick(panelId) {
-    if (state.unsaved && !confirm(t("ticketPanelSwitchUnsaved"))) {
+  function pick(panelId, { ask = true } = {}) {
+    if (ask && state.unsaved && !confirm(t("ticketPanelSwitchUnsaved"))) {
       return;
     }
     state.unsaved = false;
-    selected = panelId;
     const panel =
       panelId === null
         ? { id: null, channelId: null, staffRoleIds: [], openRoleIds: [], closeRoleIds: [], look: {}, categories: [] }
         : ticketPanelsOf(data).find((entry) => entry.id === panelId);
     if (!panel) {
-      return pick("main");
+      pick("main", { ask: false });
+      return;
     }
+    selected = panelId;
     editorSlot.replaceChildren(
       ticketPanelEditor(guildId, data, panel, {
         onSaved: (savedId) => {
           savedSettings();
-          selected = savedId;
-          pick(savedId);
+          pick(savedId, { ask: false });
         },
+        onReset: () => pick(panelId, { ask: false }),
+        actions: [
+          panel.channelId && panel.messageId
+            ? h("a", { class: "button ghost small", href: `https://discord.com/channels/${guildId}/${panel.channelId}/${panel.messageId}`, target: "_blank", rel: "noopener noreferrer" }, icon("external", "icon small"), t("rolePanelOpen"))
+            : null,
+          panel.channelId
+            ? h("button", { class: "ghost small danger-text", type: "button", onclick: () => remove(panel) }, t(panel.id === "main" ? "ticketPanelTakeDown" : "ticketPanelDelete"))
+            : null,
+        ].filter(Boolean),
       }),
     );
-    list();
-    if (panelId !== "main" || panel.channelId) {
-      editorSlot.scrollIntoView({ block: "start", behavior: "smooth" });
-    }
-    return undefined;
+    drawBar();
   }
 
   async function remove(panel) {
@@ -15358,19 +15392,14 @@ function ticketPanelManager(guildId, data) {
       data.settings = result.settings;
       savedSettings();
       toast(t(panel.id === "main" ? "ticketPanelTakenDown" : "ticketPanelDeleted"));
-      pick(panel.id === selected && panel.id !== "main" ? "main" : selected ?? "main");
+      pick("main", { ask: false });
     } catch (error) {
       failed(error);
     }
   }
 
   pick("main");
-  return h(
-    "div",
-    { class: "ticket-panel-manager" },
-    card(t("ticketPanelsTitle"), "layers", "purple", h("div", { class: "toolbar" }, h("p", { class: "help grow" }, t("ticketPanelsHelp", { max })), countPill, newButton), listBody),
-    editorSlot,
-  );
+  return [bar, editorSlot];
 }
 
 // The last 30 days of tickets, above the list.
@@ -15388,47 +15417,6 @@ function ticketStats(stats, openCount) {
       t("ticketsStatRatings", { count: formatNumber(stats.ratings) }),
     ),
   ];
-}
-
-// Auto-close after inactivity and ratings (tickets/support.js).
-function ticketSupportCard(guildId, data) {
-  const saved = data.settings.ticketSupport ?? { autoCloseHours: 0, ratings: false };
-  const hours = h("input", { id: "ticketAutoClose", type: "number", min: 0, max: 720, step: 1, value: String(saved.autoCloseHours), inputMode: "numeric" });
-  const ratings = h("input", { id: "ticketRatings", type: "checkbox", role: "switch", checked: saved.ratings, "aria-label": t("ticketsRatings") });
-  const save = h("button", { class: "primary", type: "submit" }, t("save"));
-  const form = h(
-    "form",
-    {
-      class: "stack",
-      onsubmit: async (event) => {
-        event.preventDefault();
-        const autoCloseHours = Number(hours.value);
-        if (!Number.isInteger(autoCloseHours) || autoCloseHours < 0 || autoCloseHours > 720) {
-          hours.reportValidity();
-          return;
-        }
-        setBusy(save, true);
-        try {
-          const result = await api(`/api/guilds/${guildId}/settings`, { method: "PUT", body: { ticketSupport: { autoCloseHours, ratings: ratings.checked } } });
-          data.settings = result.settings;
-          toast(t("saved"));
-        } catch (error) {
-          failed(error);
-        } finally {
-          setBusy(save, false);
-        }
-      },
-    },
-    field("ticketsAutoClose", "ticketsAutoCloseHelp", hours),
-    h(
-      "label",
-      { class: "switch-card" },
-      h("span", { class: "switch-text" }, h("strong", {}, t("ticketsRatings")), h("span", { class: "help" }, t("ticketsRatingsHelp"))),
-      h("span", { class: "switch" }, ratings),
-    ),
-    h("div", { class: "toolbar" }, save),
-  );
-  return card(t("ticketsSupportTitle"), "sliders", "purple", form);
 }
 
 // Closed tickets whose thread or channel is still in Discord (closed before
@@ -15691,7 +15679,7 @@ function ticketListQuery(query) {
   };
 }
 
-// `firstPage` is the first page of tickets, already on its way (showTickets
+// `firstPage` is the first page of tickets, already on its way (showTicketHistory
 // asks for it alongside the server itself, so neither waits for the other).
 async function showTicketList(guildId, data, query, firstPage) {
   const asked = ticketListQuery(query);
@@ -15700,7 +15688,7 @@ async function showTicketList(guildId, data, query, firstPage) {
   const go = (changes) => {
     const next = new URLSearchParams({ status: asked.status === "auto" ? "" : asked.status, user: userId, ...changes });
     [...next.entries()].forEach(([key, value]) => value === "" && next.delete(key));
-    navigate(`/g/${guildId}/tickets${next.size > 0 ? `?${next}` : ""}`);
+    navigate(`${ticketHistoryUrl(guildId)}${next.size > 0 ? `?${next}` : ""}`);
   };
   const userInput = h("input", {
     type: "search",
@@ -15745,7 +15733,12 @@ async function showTicketList(guildId, data, query, firstPage) {
   const list = h("ul", { class: "tk-list", "aria-busy": "true" }, h("li", { class: "tk-loading muted" }, t("loading")));
   const more = h("button", { class: "ghost", type: "button", hidden: true }, t("loadMore"));
   const summary = h("p", { class: "help tk-summary" });
-  const notice = h("p", { class: "help", hidden: true }, t("ticketsNoPanel"));
+  const notice = h(
+    "p",
+    { class: "help", hidden: true },
+    t("ticketsNoPanel"),
+    canManageGuild(data) ? [" ", h("a", { href: `/g/${guildId}/tickets` }, t("page_tickets"))] : null,
+  );
   const empty = h("p", { class: "muted empty", hidden: true });
   const statsRow = h("div", { class: "stats", "aria-busy": "true" });
   const cleanup = canManageGuild(data) ? ticketCleanupCard(guildId) : null;
@@ -15791,28 +15784,17 @@ async function showTicketList(guildId, data, query, firstPage) {
       setBusy(more, false);
     }
   });
-  // Managers get two views: the tickets themselves, and the setup (panels,
-  // auto-close, clean-up). A server with no panel posted yet starts on Setup.
-  const canSetUp = canManageGuild(data) && Boolean(data.ticketDefaults || data.settings);
-  const posted = Boolean(data.settings) && ticketPanelsOf(data).some((panel) => panel.channelId);
-  const views = canSetUp
-    ? pageViews("tickets", { views: ["list", "setup"], initial: posted ? "list" : "setup", labelKey: "ticketsViewLabel", textKey: (view) => `ticketsView_${view}` })
-    : null;
-  const inList = (element) => (views ? onlyIn("list", element) : element);
   show(
     guildLayout(
       data,
-      "tickets",
-      pageHero("tickets", t("ticketsIntro"), data, views?.control),
-      inList(statsRow),
-      canManageGuild(data) && data.ticketDefaults ? onlyIn("setup", ticketPanelManager(guildId, data)) : null,
-      canManageGuild(data) && data.settings ? onlyIn("setup", ticketSupportCard(guildId, data)) : null,
-      cleanup?.card ? onlyIn("setup", cleanup.card) : null,
-      inList(card(t("page_tickets"), "ticket", "cyan", toolbar, notice, h("div", { class: "tk-table" }, head, list), empty, h("div", { class: "tk-foot" }, summary, more))),
-      inList(ticketBlockCard(guildId, canManageGuild(data))),
+      "tickethistory",
+      pageHero("tickethistory", t("tickethistoryIntro"), data),
+      statsRow,
+      cleanup?.card,
+      card(t("page_tickethistory"), "ticket", "cyan", toolbar, notice, h("div", { class: "tk-table" }, head, list), empty, h("div", { class: "tk-foot" }, summary, more)),
+      ticketBlockCard(guildId, canManageGuild(data)),
     ),
   );
-  views?.apply();
   draw(await firstPage);
 }
 
@@ -15878,8 +15860,8 @@ async function showTicket(guildId, data, number) {
   show(
     guildLayout(
       data,
-      "tickets",
-      h("a", { class: "back", href: `/g/${guildId}/tickets` }, t("ticketsBack")),
+      "tickethistory",
+      h("a", { class: "back", href: ticketHistoryUrl(guildId) }, t("ticketsBack")),
       h(
         "section",
         { class: "card" },
@@ -15914,7 +15896,30 @@ async function showTicket(guildId, data, number) {
   );
 }
 
+// The Ticket setup page. Changing it takes Manage Server; anyone else who
+// follows a link here gets the tickets themselves.
 export async function showTickets(guildId) {
+  const data = await loadGuild(guildId);
+  if (!canManageGuild(data) || !data.ticketDefaults) {
+    navigate(ticketHistoryUrl(guildId), { replace: true });
+    return;
+  }
+  const hero = () =>
+    pageHero("tickets", t("ticketsIntro"), data, h("a", { class: "button ghost small", href: ticketHistoryUrl(guildId) }, icon("clock", "icon small"), t("page_tickethistory")));
+  let header = hero();
+  const panels = ticketPanelManager(guildId, data, {
+    // The sidebar's dot and the page's badge say whether a panel is posted.
+    onSaved: () => {
+      state.shell?.nav.replaceChildren(...navLinks(data, "tickets").filter(Boolean));
+      header.replaceWith((header = hero()));
+    },
+  });
+  show(guildLayout(data, "tickets", header, ...panels));
+}
+
+// The Ticket history page (under Logging): every ticket, or one ticket with
+// its history and transcript (?ticket=).
+export async function showTicketHistory(guildId) {
   const query = new URLSearchParams(location.search);
   const number = Number.parseInt(query.get("ticket") ?? "", 10);
   if (Number.isInteger(number) && number > 0) {
@@ -20139,7 +20144,7 @@ export async function showProblems(guildId) {
   const note = h("p", { class: "help" });
   const clear = h("button", { class: "button ghost small", type: "button", hidden: true }, t("problemsClear"));
   // tempVoice and the like have no page of their own.
-  const featureLabel = (feature) => (Object.hasOwn(state.english, `page_${feature}`) ? t(`page_${feature}`) : Object.hasOwn(state.english, `permFeature_${feature}`) ? t(`permFeature_${feature}`) : feature);
+  const featureLabel = (feature) => (Object.hasOwn(state.english, `page_${feature}`) ? featureName(feature) : Object.hasOwn(state.english, `permFeature_${feature}`) ? t(`permFeature_${feature}`) : feature);
   const hasPage = (feature) => Object.hasOwn(state.english, `page_${feature}`);
   const row = (problem) =>
     h(

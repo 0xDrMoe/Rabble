@@ -946,12 +946,12 @@ export const COMMAND_PARTS = [
         usages: [
           {
             usage: "/tickets panel channel [staff-role] [title] [message]",
-            what: `Posts a panel in that channel, with the look, staff roles, who can open and ticket types saved on the **Tickets** page. If that channel already has a panel, it's posted again in place; otherwise a new panel is added (the first one becomes the main panel), up to ${limitWords("ticketPanels", "per server")}. Each panel keeps its own settings. **Admins.**`,
+            what: `Posts a panel in that channel, with the look, staff roles, questions and ticket types saved on the **Ticket setup** page. If that channel already has a panel, it's posted again in place; otherwise a new panel is added (the first one becomes the main panel), up to ${limitWords("ticketPanels", "per server")}. Each panel keeps its own settings. **Admins.**`,
             options: [
-              ["channel", "Where the panel goes. Tickets from it open as private threads in this channel, or as channels of their own (set on the Tickets page)."],
-              ["staff-role", "Sets this panel's staff role: who answers its tickets and is pinged when one opens. Left out, the panel keeps the staff roles it has (the mod role when it has none). Add more staff roles on the Tickets page."],
+              ["channel", "Where the panel goes. Tickets from it open as private threads in this channel, or as channels of their own (set on the Ticket setup page)."],
+              ["staff-role", "Sets this panel's staff role: who answers its tickets and is pinged when one opens. Left out, the panel keeps the staff roles it has (the mod role when it has none). Add more staff roles on the Ticket setup page."],
               ["title", "The panel's title, up to 100 characters. It's saved with the panel's look, so you can leave it out next time."],
-              ["message", "The panel's text, up to 1000 characters. Saved the same way. The Tickets page allows up to 4096."],
+              ["message", "The panel's text, up to 1000 characters. Saved the same way. The Ticket setup page allows up to 4096."],
             ],
           },
           {
@@ -961,7 +961,7 @@ export const COMMAND_PARTS = [
           },
           {
             usage: "/tickets close [reason] [give-role]",
-            what: "Closes the ticket you're in: saves a transcript to the ticket log, then deletes the thread or channel 5 seconds later (or keeps it for staff, if the panel says so). The 🔒 button in the ticket does the same. If the ticket gives a role when staff close it (set on the Tickets page), this command gives it to the member who opened the ticket, while 🔒 first asks you whether they should get it. Members who close their own ticket don't get it. On panels with **Only the claimer can reply or close** on, a claimed ticket can only be closed by the staff member who claimed it.",
+            what: "Closes the ticket you're in: saves a transcript to the ticket log, then deletes the thread or channel 5 seconds later (or keeps it for staff, if the panel says so). The 🔒 button in the ticket does the same. If the ticket gives a role when staff close it (set on the Ticket setup page), this command gives it to the member who opened the ticket, while 🔒 first asks you whether they should get it. Members who close their own ticket don't get it. On panels with **Only the claimer can reply or close** on, a claimed ticket can only be closed by the staff member who claimed it.",
             options: [
               ["reason", "Why it's closed, up to 300 characters. Shown in the ticket and the log."],
               ["give-role", "`False` closes the ticket without giving the member its role, say when a check didn't work out. Left out, they get it. It changes nothing for a ticket that gives no role."],
@@ -987,7 +987,7 @@ export const COMMAND_PARTS = [
             what: "Stops a member from opening tickets on every panel, for someone who keeps misusing them. Pressing a panel's button tells them they can't open tickets here; they aren't told why or by whom. A ticket they already have open stays open until someone closes it. Up to 500 members can be blocked. **Ticket staff.**",
             options: [
               ["member", "The member to block. Not yourself, and not a bot."],
-              ["reason", "Why, up to 200 characters. Only staff see it, in `/tickets blocked` and on the dashboard's Tickets page."],
+              ["reason", "Why, up to 200 characters. Only staff see it, in `/tickets blocked` and on the dashboard's Ticket history page."],
             ],
           },
           {
@@ -997,7 +997,7 @@ export const COMMAND_PARTS = [
           },
           {
             usage: "/tickets blocked",
-            what: "Lists the members who can't open tickets, newest first, with who blocked them, when and why. The dashboard's Tickets page shows the same list under **Blocked from tickets**, where people who can manage the server can also block and unblock. **Ticket staff.**",
+            what: "Lists the members who can't open tickets, newest first, with who blocked them, when and why. The dashboard's Ticket history page shows the same list under **Blocked from tickets**, where people who can manage the server can also block and unblock. **Ticket staff.**",
             options: [],
           },
           {
@@ -1040,7 +1040,7 @@ export const COMMAND_PARTS = [
           },
           {
             usage: "/tickets ratings enabled",
-            what: "When a ticket closes, sends the member a DM with 1 to 5 star buttons. Ratings show on the ticket and as an average on the Tickets page. Members with DMs closed just aren't asked. **Admins.**",
+            what: "When a ticket closes, sends the member a DM with 1 to 5 star buttons. Ratings show on the ticket and as an average on the Ticket history page. Members with DMs closed just aren't asked. **Admins.**",
             options: [["enabled", "`True` asks for ratings, `False` stops."]],
           },
           {
@@ -1061,7 +1061,7 @@ export const COMMAND_PARTS = [
         tips: [
           "The ticket log also records changes made in Discord itself: renaming or archiving a thread, mentioning someone into it, people leaving. Give the bot **View Audit Log** to show who did them.",
           "Archiving a ticket's thread closes it; with *keep it for staff*, unarchiving reopens it (unless the member has opened another).",
-          `Everything else is set up on the **Tickets** page, with a live preview: the embed (colour, author, image, thumbnail, footer), buttons or a dropdown, up to ${limitWords("ticketCategories", "ticket types")} with their own questions, staff role, intro message and thread name, and whether staff are pinged. Saving updates the posted panel.`,
+          `Everything else is set up on the **Ticket setup** page, with a live preview: the questions members answer, the panel's look (colour, author, image, thumbnail, footer), buttons or a dropdown, up to ${limitWords("ticketCategories", "ticket types")} with their own questions, staff role, intro message and thread name, and whether staff are pinged. Saving updates the posted panel.`,
           "One open ticket per member, up to 50 per server.",
           "**Don't delete tickets by hand**, or the transcript is lost. Close them, and the bot deletes them once the transcript is saved.",
         ],

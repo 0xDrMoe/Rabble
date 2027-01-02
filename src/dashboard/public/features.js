@@ -95,10 +95,10 @@ export const FEATURE_PAGES = [
       ["Threads or channels", "Open tickets as private threads, or as channels in a category you choose, per panel."],
       ["Transcripts", "When a ticket closes, the conversation is kept as a transcript page your staff can open from the ticket log."],
       ["A role when it's done", "Give members a role when your staff close their ticket, like Verified once you've checked them. Set it for a whole panel or per ticket type."],
-      ["Know how support is going", "Members can rate the help they got, and the Tickets page shows how many tickets were opened and closed and how fast staff answered."],
+      ["Know how support is going", "Members can rate the help they got, and the Ticket history page shows how many tickets were opened and closed and how fast staff answered."],
       ["Staff statistics", "A page that shows who claimed and closed what, how long tickets waited, and the ratings each person got.", "pro"],
     ],
-    steps: ["Open the Tickets page and start the panel setup.", "Add your ticket types and the questions each one asks.", "Post the panel in a channel. Members press the button to open a ticket."],
+    steps: ["Open the Ticket setup page and pick a channel.", "Write the questions members answer. Add ticket types if you want more than one button.", "Press Save and post. Members press the button to open a ticket."],
     faq: [
       ["Can different teams handle different tickets?", "Yes. Each ticket type can bring in its own staff roles, so billing questions and player reports reach the right people."],
       ["What happens to a ticket when it is closed?", "Its transcript is saved and the thread or channel is removed, so closed tickets don't pile up."],

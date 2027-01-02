@@ -1,6 +1,6 @@
 // The ticket log: everything that happens to a ticket (opened, closed,
 // reopened, people added or removed, renamed, thread deleted) is saved in the
-// ticket's history, which the dashboard's Tickets page shows, and posted in the
+// ticket's history, which the dashboard's Ticket history page shows, and posted in the
 // ticket log channel (/tickets log, or the dashboard's Logging page). Without
 // one, entries go to the mod-log channel like before. Each kind of entry can
 // also have a channel of its own (the Logging page, "Where each log goes"),

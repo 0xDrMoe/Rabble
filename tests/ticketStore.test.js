@@ -50,7 +50,7 @@ describe("ticket lists on busy servers", () => {
     expect(store.stats(GUILD, 9000)).toEqual({ opened: 0, closed: 0, averageFirstResponseMs: null, averageRating: null, ratings: 0 });
   });
 
-  it("uses an index for each list the Tickets page asks for", () => {
+  it("uses an index for each list the Ticket history page asks for", () => {
     const db = openDatabase();
     const plan = (sql) => db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all().map((row) => row.detail).join(" | ");
     expect(plan("SELECT id FROM tickets WHERE guild_id = '1' AND closed_at IS NULL ORDER BY number DESC LIMIT 26")).toContain("tickets_open_by_number");
