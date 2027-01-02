@@ -24,6 +24,9 @@ export const HEALTH_REPORT = "process";
 // the slash command registration (commands/registration.js).
 export const BACKUP_REPORT = "backup";
 export const COMMANDS_REPORT = "commands";
+// What the bot shows as its status (stats/statusRotation.js): { text, values },
+// written with every change, or { off: true } while BOT_STATUS turns it off.
+export const STATUS_REPORT = "status";
 
 const HOUR_MS = 60 * 60 * 1000;
 // Problem counts cover the last day, an hour at a time.

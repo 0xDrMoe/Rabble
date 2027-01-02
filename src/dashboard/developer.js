@@ -147,6 +147,8 @@ export const DevAction = Object.freeze({
   INCIDENT: "incident",
   // Queued, tested or cancelled Rabble news (routes/news.js).
   NEWS: "news",
+  // Added, changed or deleted a message of the bot's status (routes/status.js).
+  STATUS: "status",
 });
 
 export class DevActionStore {

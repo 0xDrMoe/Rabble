@@ -76,6 +76,7 @@ const showDevLog = dashboardPage("showDevLog");
 const showDevAi = dashboardPage("showDevAi");
 const showDevIncidents = dashboardPage("showDevIncidents");
 const showDevNews = dashboardPage("showDevNews");
+const showDevStatus = dashboardPage("showDevStatus");
 const showModeration = dashboardPage("showModeration");
 const showRaid = dashboardPage("showRaid");
 const showAntiNuke = dashboardPage("showAntiNuke");
@@ -4771,6 +4772,8 @@ async function route() {
       await showDevIncidents();
     } else if (path === "/dev/news") {
       await showDevNews();
+    } else if (path === "/dev/status") {
+      await showDevStatus();
     } else {
       if (path !== "/") {
         history.replaceState(null, "", `/${location.search}`);

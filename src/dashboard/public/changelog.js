@@ -22,6 +22,17 @@
 
 export const CHANGELOG = [
   {
+    version: "3.114.0",
+    date: "2027-01-02",
+    changes: [
+      {
+        title: "Added",
+        items: ["For people who host the bot: a **Status messages** tab on the Developer page to choose the messages under Rabble's name in Discord, write new ones and pick the days they show."],
+      },
+      { title: "Fixed", items: ["Fixed an issue where some of the messages under Rabble's name came back more often than others."] },
+    ],
+  },
+  {
     version: "3.113.0",
     date: "2027-01-02",
     changes: [

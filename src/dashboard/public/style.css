@@ -17053,6 +17053,143 @@ dialog.quick-setup {
   flex-wrap: wrap;
 }
 
+/* --- Status messages (/dev/status) --------------------------------------------------- */
+
+.dev-status-now,
+.dev-status-write,
+.dev-status-group {
+  display: grid;
+  gap: 12px;
+}
+
+.dev-status-now > *,
+.dev-status-write > *,
+.dev-status-group > * {
+  margin: 0;
+}
+
+.dev-status-group h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.dev-status-group > .empty {
+  max-width: none;
+}
+
+.dev-status-line {
+  font-size: 1.15rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+/* A line between the messages keeps each switch and its buttons with their own text. */
+.dev-status-list {
+  gap: 0;
+}
+
+.dev-status-row {
+  padding-block: 10px;
+}
+
+.dev-status-row + .dev-status-row {
+  border-top: 1px solid var(--border);
+}
+
+.dev-status-row .grow {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+
+.dev-status-row.off .dev-status-text {
+  color: var(--muted);
+}
+
+.dev-status-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.dev-status-row .badge {
+  white-space: normal;
+}
+
+.dev-status-buttons {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
+.dev-status-form {
+  display: grid;
+  flex: 1;
+  gap: 12px;
+  min-width: 0;
+}
+
+.dev-status-form .field,
+.dev-status-form .toolbar {
+  margin: 0;
+}
+
+.dev-status-form .switch {
+  justify-self: start;
+  cursor: pointer;
+}
+
+.dev-status-skipped::before {
+  content: " · ";
+}
+
+.dev-status-days {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 20px;
+}
+
+.dev-status-days .help {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.dev-status-day {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dev-status-day select {
+  width: auto;
+}
+
+.dev-status-numbers dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+
+@media (max-width: 600px) {
+  /* Edit alone stays beside the text. With Delete they don't fit: they go under it, in line with it. */
+  .dev-status-list .dev-status-row:not(:has(.danger)) {
+    flex-wrap: nowrap;
+  }
+
+  .dev-status-row:has(.danger) .grow {
+    flex-basis: calc(100% - 60px);
+  }
+
+  .dev-status-buttons:has(.danger) {
+    flex-basis: 100%;
+    padding-inline-start: 50px;
+  }
+}
+
 .news-list {
   display: grid;
   gap: var(--gap);

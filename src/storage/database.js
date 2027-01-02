@@ -1928,6 +1928,21 @@ const MIGRATIONS = [
     left_at  INTEGER NOT NULL
   ) WITHOUT ROWID;
   `,
+  // 115: the messages that take turns as the bot's status, as its developers
+  // changed them (stats/statusMessages.js). A row with `original` is a change
+  // to one of Rabble's own messages (no text: only switched off); the others
+  // are messages the developers wrote. Days are "MM-DD", empty for all year.
+  `
+  CREATE TABLE IF NOT EXISTS status_messages (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    original   TEXT    UNIQUE,
+    text       TEXT,
+    first_day  TEXT,
+    last_day   TEXT,
+    shown      INTEGER NOT NULL DEFAULT 1,
+    updated_at INTEGER NOT NULL
+  );
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
