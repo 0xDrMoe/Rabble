@@ -1,5 +1,5 @@
 // The "Turn off" button that Rabble updates in staff channels and the setup
-// message had from 3.98.0 to 3.100.0. New messages say where to turn updates off
+// message had for a while on 2026-12-30. New messages say where to turn updates off
 // instead: on the dashboard or with /settings clear. The buttons already posted
 // have to keep working, for people with Manage Server.
 //

@@ -386,7 +386,7 @@ function contactHtml(contact) {
   return text;
 }
 const SESSION_COOKIE = "rabble_session";
-// The cookie's name before 3.57.2. Still read so nobody was logged out by the
+// The cookie's name before 2026-12-24. Still read so nobody was logged out by the
 // rename; logins last 7 days, so this can go any time after January 2027.
 const LEGACY_SESSION_COOKIE = "rv_session";
 const sessionTokenOf = (request) => request.cookies[SESSION_COOKIE] ?? request.cookies[LEGACY_SESSION_COOKIE];

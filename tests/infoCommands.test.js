@@ -541,6 +541,14 @@ describe("/botinfo and /ping", () => {
     expect(textOf(short)).toContain("- Only thing.");
   });
 
+  it("says that there is more when a day has more changes than fit", () => {
+    const items = Array.from({ length: 40 }, (_, index) => `Change ${index + 1}: ${"words ".repeat(20)}`.trim());
+    const other = fold(cardFor({ release: { ...release, changes: [{ title: "Added", items }] } }), "Other changes");
+    expect(other.description).toBe("37 more in this release");
+    expect(other.text.split("\n").length).toBeLessThan(37);
+    expect(other.text).toMatch(/words\n- …$/);
+  });
+
   it("never leaves half a bold or code pair when a change is too long for the card", () => {
     const paired = (line) => line.split("**").length % 2 === 1 && line.split("`").length % 2 === 1;
     // Whole sentences are kept while they fit.
@@ -563,12 +571,16 @@ describe("/botinfo and /ping", () => {
 
   it("shows the real changelog's newest version by default", async () => {
     const { CHANGELOG } = await import("../src/dashboard/public/changelog.js");
-    const message = buildBotInfoCard({ client, language: "en", color: 5, commandCount: 60, stats: botStats(client, { memoryBytes: 0 }), dashboardUrl: "https://rabble.example", buttons: buttons() });
-    expect(textOf(message)).toContain(`### What's new in ${CHANGELOG[0].version}`);
-    for (const layout of [message, plainLayout(message)]) {
-      const size = cardSize(layout);
-      expect(size.parts).toBeLessThanOrEqual(MAX_CARD_PARTS);
-      expect(size.text).toBeLessThanOrEqual(MAX_CARD_TEXT);
+    const real = (values) => buildBotInfoCard({ client, language: "en", color: 5, commandCount: 60, stats: botStats(client, { memoryBytes: 0 }), dashboardUrl: "https://rabble.example", buttons: buttons(), ...values });
+    expect(textOf(real())).toContain(`### What's new in ${CHANGELOG[0].version}`);
+    // The busiest day there was fits as well as today's.
+    const busiest = CHANGELOG.reduce((most, entry) => (JSON.stringify(entry).length > JSON.stringify(most).length ? entry : most));
+    for (const message of [real(), real({ release: busiest })]) {
+      for (const layout of [message, plainLayout(message)]) {
+        const size = cardSize(layout);
+        expect(size.parts).toBeLessThanOrEqual(MAX_CARD_PARTS);
+        expect(size.text).toBeLessThanOrEqual(MAX_CARD_TEXT);
+      }
     }
   });
 

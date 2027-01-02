@@ -309,7 +309,7 @@ export function buildBackup({ guildId, guildName, settings, secret, now = Date.n
   return secret ? { ...withChecksum, signature: signature(secret, guildId, saved) } : withChecksum;
 }
 
-// Backups from before 3.17.0 hold one staff role and one mod role
+// Backups from before 2026-12-07 hold one staff role and one mod role
 // (staffRoleId, modRoleId). They come back as lists of one, unless the file
 // already has the list.
 const LEGACY_TEAM_ROLES = Object.freeze({ staffRoleId: Setting.STAFF_ROLES, modRoleId: Setting.MOD_ROLES });

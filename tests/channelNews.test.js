@@ -410,7 +410,7 @@ describe("staff channels on the dashboard", () => {
     expect(await save({ rabbleUpdates: true })).toEqual({});
     // Nothing was turned off here, so nothing was chosen either.
     expect(await save({ updatesChannelId: null })).toEqual({});
-    // "No thanks" from a page opened before 3.98.0.
+    // "No thanks" from a page opened before 2026-12-30.
     expect(await save({ setupSkipped: ["updates", "logs"] })).toEqual({ on: false, skipped: ["logs"] });
     // Someone who can't manage the server can't pick it.
     expect((await send(cookies, "PUT", `/api/guilds/${G2}/settings`, { updatesChannelId: STAFF })).statusCode).toBe(403);

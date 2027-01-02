@@ -69,7 +69,7 @@ describe("the Rabble news buttons", () => {
     await handle(on);
     expect(prefs.newsOn(A)).toBe(true);
     expect(on.reply).toHaveBeenCalledWith({ content: translate("en", "newsNowOn"), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
-    // Nothing posts these any more. The ones posted before 3.106.1 still answer.
+    // Nothing posts these any more. The ones posted before 2026-12-31 still answer.
     await handle(press("news:off"));
     expect(prefs.newsOn(A)).toBe(false);
     expect(prefs.newsOn(B)).toBe(false);

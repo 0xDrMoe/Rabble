@@ -8,7 +8,7 @@ import { Setting } from "../settings/guildSettings.js";
 export const MAX_TEAM_ROLES = 5;
 
 // A saved staff or mod roles setting as a list of role IDs. Versions before
-// 3.17.0 saved a single role ID, which reads as a list of one.
+// 2026-12-07 saved a single role ID, which reads as a list of one.
 export function teamRoleList(value) {
   const list = Array.isArray(value) ? value : value === null || value === undefined ? [] : [value];
   return [...new Set(list.filter((id) => typeof id === "string" && id !== ""))].slice(0, MAX_TEAM_ROLES);

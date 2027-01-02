@@ -123,8 +123,8 @@ function fitLines(lines, limit) {
 //   What the bot is.
 //   12 servers · 3,456 members · 96 commands
 //   ─────────────────────────────────────────
-//   What's new in 3.51.0                     [Changelog ↗]
-//   - the first changes of the latest version
+//   What's new in 3.15.0                     [Changelog ↗]
+//   - the day's first changes
 //   ▸ Other changes     4 more in this release
 //   ▸ Status            Ping 42 ms · Memory 120 MB
 //   ─────────────────────────────────────────
@@ -141,7 +141,10 @@ export function buildBotInfoCard({ client, language, color, commandCount, stats 
   const memory = text("botInfoMemoryValue", { mb: number(stats.memoryMb) });
 
   const changes = changesOf(release);
-  const more = fitLines(changes.slice(HIGHLIGHTS), MORE_CHANGES_LIMIT);
+  const rest = changes.slice(HIGHLIGHTS);
+  const more = fitLines(rest, MORE_CHANGES_LIMIT);
+  // A busy day has more than fits: the Changelog button leads to all of it.
+  const moreText = [...more, ...(more.length < rest.length ? ["- …"] : [])].join("\n");
   const whatsNew =
     changes.length > 0
       ? beside(
@@ -159,7 +162,7 @@ export function buildBotInfoCard({ client, language, color, commandCount, stats 
       whatsNew,
       folds(
         more.length > 0
-          ? fold({ label: text("botInfoMoreChanges"), description: text("botInfoMoreChangesCount", { count: number(changes.length - HIGHLIGHTS) }) }, block(more.join("\n")))
+          ? fold({ label: text("botInfoMoreChanges"), description: text("botInfoMoreChangesCount", { count: number(rest.length) }) }, block(moreText))
           : null,
         fold(
           { label: text("botInfoStatus"), description: `${text("botInfoPing")} ${ping} · ${text("botInfoMemory")} ${memory}` },

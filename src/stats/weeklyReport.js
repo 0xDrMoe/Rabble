@@ -136,7 +136,7 @@ export function createWeeklyReport({ client, guildSettings, store, memberEvents,
 
   async function postFor(guild, week) {
     const channelId = guildSettings.get(guild.id, Setting.WEEKLY_REPORT_CHANNEL);
-    // The report comes with Pro (a server that had it before 3.67.0 keeps
+    // The report comes with Pro (a server that had it before 2026-12-25 keeps
     // it). Without it the week isn't marked, so the first report after
     // getting Pro is the next Monday's, as after picking a channel.
     if (!channelId || !hasFeature(guild.id, ProFeature.WEEKLY_REPORT)) {
