@@ -567,6 +567,7 @@ textarea:focus {
 
 .language,
 select.auto {
+  max-width: 100%;
   width: auto;
 }
 

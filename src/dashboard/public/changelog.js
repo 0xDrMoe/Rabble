@@ -44,11 +44,14 @@ export const CHANGELOG = [
         items: [
           "Quick setup now ends with something to try that shows up in Discord right away, like a test welcome, a ticket button or a check of your server.",
           "When Rabble leaves a server you manage, the dashboard says how long your setup is kept and asks one optional question: what was missing?",
+          "The dashboard's search (**Ctrl+K**) finds single settings too, and opens them for you.",
         ],
       },
       {
         title: "Changed",
         items: [
+          "**A simpler dashboard:** every page is a short list of sections. The main one is open, and each of the others says on one line how it's set.",
+          "The sidebar is shorter, every page has **Help** at the top right, and the Overview shows what needs you first.",
           "**Ticket setup** is now one short page: pick a channel, write your questions and save. The rest is ready as it is, and there if you want it.",
           "A panel with one button can ask its own questions, without adding a ticket type.",
           "Open and closed tickets and their transcripts are now on **Ticket history**, under Logging in the sidebar. Applications is now under Moderation.",
