@@ -191,6 +191,7 @@ import { createSuggestions } from "./suggestions.js";
 import { MAX_SHOWN, SUGGESTION_IDS, SuggestionStep } from "./public/featureSuggestions.js";
 import { SuggestionCounts } from "../stats/suggestionCounts.js";
 import { RemovalAnswers } from "../stats/removalAnswers.js";
+import { StatusMessageStore } from "../stats/statusMessages.js";
 import { registerRemovedRoutes } from "./routes/removed.js";
 import { createTicketAssistant, DEFAULT_BOT_MONTHLY_LIMIT } from "../ai/ticketAssistant.js";
 import { QuoteStore } from "../quotes/quoteStore.js";
@@ -214,6 +215,7 @@ import { registerFeedRoutes } from "./routes/feeds.js";
 import { registerLayoutRoutes } from "./routes/layouts.js";
 import { registerAccountPrivacyRoutes } from "./routes/accountPrivacy.js";
 import { registerNewsRoutes } from "./routes/news.js";
+import { registerStatusRoutes } from "./routes/status.js";
 import { registerSecretRoutes } from "./routes/secrets.js";
 import { registerStickyRoutes } from "./routes/stickies.js";
 import { registerApplicationRoutes } from "./routes/applications.js";
@@ -282,7 +284,7 @@ const escapeHtml = (text) => text.replace(/[&<>"']/g, (char) => `&#${char.charCo
 
 // Addresses the page draws itself (public/app.js routes them). Each one is
 // named in public/pageMeta.js, for its title and link preview.
-export const PAGE_PATHS = ["/servers", "/account", "/pro", "/guide", "/status", "/news", "/changelog", "/partners", "/honeypot", "/features", ...FEATURE_PAGES.map(featurePath), "/dev", "/dev/servers", "/dev/log", "/dev/incidents", "/dev/news", "/dev/ai", "/appeal/:guildId", "/g/:guildId", "/g/:guildId/:page"];
+export const PAGE_PATHS = ["/servers", "/account", "/pro", "/guide", "/status", "/news", "/changelog", "/partners", "/honeypot", "/features", ...FEATURE_PAGES.map(featurePath), "/dev", "/dev/servers", "/dev/log", "/dev/incidents", "/dev/news", "/dev/status", "/dev/ai", "/appeal/:guildId", "/g/:guildId", "/g/:guildId/:page"];
 // The private channels the dashboard makes for a server that has none to
 // pick: Quick setup's for logs, and the Overview's for Rabble updates.
 const SETUP_LOG_CHANNEL = "rabble-logs";
@@ -3772,6 +3774,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   registerLayoutRoutes(app, { layouts, requireSession });
   // Rabble news: each person's own switch, and the developers' page (routes/news.js).
   registerNewsRoutes(app, { news, prefs: accountPrefs, guildSettings, botHealth, discord, developers, devActions, requireSession, logger });
+  registerStatusRoutes(app, { messages: new StatusMessageStore(db), botHealth, developers, devActions, requireSession });
   registerAccountPrivacyRoutes(app, { optOut: createMessageOptOut({ prefs: accountPrefs, quoteStore: quotes }), requireSession });
   registerSecretRoutes(app, { secrets, requireSession, currentSession: (request) => sessions.get(sessionTokenOf(request)) });
   registerStickyRoutes(app, { discord, stickies, requireGuild, logAction, POSTABLE, discordRefused });

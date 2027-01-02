@@ -29,6 +29,7 @@ import { createSaveState } from "./saveState.js";
 import { canTick, countItems, emptiedCategories, FEATURE_PAGE, outOfRoom, planItems, suggestedItems, toggleItem } from "./templateSelection.js";
 import { setupStarted, setupSteps, thingsToTry } from "./setupSteps.js";
 import { MAX_REMOVAL_NOTE, REMOVAL_REASONS } from "./removalReasons.js";
+import { dayKey, daysInMonth, fillStatus, STATUS_NUMBERS, unknownNumbers } from "./statusText.js";
 import { HIDE_ALL, hiddenSuggestions, shownSuggestions, suggestionOf, SuggestionStep } from "./featureSuggestions.js";
 import {
   aiReady, api, ApiError, automationOn, AUTOMOD_RULES, canManageGuild, card, CHANNEL, channelLabel, channelPrefix, closeMenus, currentUrl, DAY_MS,
@@ -791,8 +792,8 @@ function messageCopyCard(off) {
 // --- Developer section -----------------------------------------------------------
 // For the bot's own developers (owner, Developer Portal team, DEVELOPER_IDS):
 // /dev the master dashboard, /dev/servers every server with invites,
-// /dev/incidents and /dev/news what the public is told, /dev/log what
-// developers did. The server checks every request (src/dashboard/developer.js);
+// /dev/incidents and /dev/news what the public is told, /dev/status the line
+// under the bot's name in Discord, /dev/log what developers did. The server checks every request (src/dashboard/developer.js);
 // the account menu only shows the link to people it says are developers.
 
 const DEV_TABS = [
@@ -800,6 +801,7 @@ const DEV_TABS = [
   { path: "/dev/servers", key: "devTabServers", iconName: "layers" },
   { path: "/dev/incidents", key: "devTabIncidents", iconName: "alert" },
   { path: "/dev/news", key: "devTabNews", iconName: "bell" },
+  { path: "/dev/status", key: "devTabStatus", iconName: "message" },
   { path: "/dev/ai", key: "devTabAi", iconName: "shield" },
   { path: "/dev/log", key: "devTabLog", iconName: "list" },
 ];
@@ -1668,6 +1670,9 @@ function devBars(values, firstAt, label, { hourly = false, tone = "accent" } = {
   );
 }
 
+// What a developer did with a status message (routes/status.js), as a line of the log.
+const DEV_STATUS_ACTIONS = { add: "devActionStatusAdd", edit: "devActionStatusEdit", on: "devActionStatusOn", off: "devActionStatusOff", reset: "devActionStatusReset", delete: "devActionStatusDelete" };
+
 function devActionItem(action) {
   const who = action.userName ?? action.userId;
   const where = action.guildName ?? action.guildId;
@@ -1688,6 +1693,8 @@ function devActionItem(action) {
                 })
             : action.action === "news"
               ? t({ cancel: "devActionNewsCancel", test: "devActionNewsTest", "site-on": "devActionNewsSiteOn", "site-off": "devActionNewsSiteOff" }[action.details?.what] ?? "devActionNews", { who, title: action.details?.title ?? "" })
+            : action.action === "status"
+              ? t(DEV_STATUS_ACTIONS[action.details?.what] ?? "devActionStatusEdit", { who, text: action.details?.text ?? "" })
             : `${who}: ${action.action}`;
   return h(
     "li",
@@ -2240,6 +2247,274 @@ function devNewsItem(post, apply) {
     stop,
     h("time", { class: "muted" }, formatDate(post.createdAt)),
   );
+}
+
+// /dev/status: the messages that take turns as the bot's status in Discord.
+// The developers' own can be added, changed and deleted; Rabble's original ones
+// can be switched off, reworded and put back. The bot reads them every minute.
+// The server checks everything again (src/dashboard/routes/status.js).
+
+// What is up now is read again this often while the page is open.
+const STATUS_REFRESH_MS = 30_000;
+
+// "MM-DD" the way the reader writes a day of the year.
+const statusDayName = (key) => new Intl.DateTimeFormat(state.language, { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`2024-${key}T00:00:00Z`));
+const statusDaysText = ({ first, last }) => (first === last ? statusDayName(first) : t("devStatusDays", { first: statusDayName(first), last: statusDayName(last) }));
+const statusSkippedText = (missing) => t("devStatusSkipped", { names: missing.map((name) => `{${name}}`).join(", ") });
+
+export async function showDevStatus() {
+  await devPage("/dev/status", t("devStatusIntro"), async (body, page) => {
+    const data = await api("/api/dev/status");
+    const list = { max: data.max, values: data.live.values, messages: new Map(data.messages.map((message) => [message.id, message])) };
+
+    const now = h("section", { class: "card dev-status-now" });
+    const drawNow = ({ off, text, fresh }) =>
+      now.replaceChildren(
+        h("h2", {}, t("devStatusNow")),
+        off || !fresh
+          ? h("div", { class: "dev-note warn", role: "status" }, icon("alert", "icon small"), t(off ? "devStatusOff" : "devStatusNotReported"))
+          : h("p", { class: "dev-status-line" }, h("bdi", {}, text ?? t("devStatusNothing"))),
+        h("p", { class: "help" }, t("devStatusNowHelp")),
+      );
+
+    // The two lists, each with how many of its messages are on.
+    const group = (own, title, help, empty) => {
+      const count = h("span", { class: "badge" });
+      const rows = h("ol", { class: "dev-list dev-status-list" });
+      const none = empty ? h("p", { class: "muted empty" }, empty) : null;
+      const mine = () => [...list.messages.values()].filter((message) => message.own === own);
+      const tally = () => {
+        const messages = mine();
+        count.textContent = t("devStatusCount", { on: formatNumber(messages.filter((message) => message.on).length), total: formatNumber(messages.length) });
+        count.hidden = messages.length === 0;
+        if (none) {
+          none.hidden = messages.length > 0;
+        }
+      };
+      rows.append(...mine().map((message) => devStatusRow(message, list)));
+      tally();
+      return { rows, tally, box: h("section", { class: "card dev-status-group" }, h("h2", {}, title, count), help ? h("p", { class: "help" }, help) : null, none, rows) };
+    };
+    // After a change to one message: a null one was deleted.
+    list.changed = (id, message) => {
+      if (message) {
+        list.messages.set(id, message);
+      } else {
+        list.messages.delete(id);
+      }
+      yours.tally();
+      originals.tally();
+    };
+    const yours = group(true, t("devStatusYours"), null, t("devStatusYoursEmpty"));
+    const originals = group(false, t("devStatusOriginals"), t("devStatusOriginalsHelp"));
+
+    // The form to write one starts over once its message is in the list.
+    const write = h("section", { class: "card dev-status-write" });
+    const drawWrite = () =>
+      write.replaceChildren(
+        h("h2", {}, t("devStatusWrite")),
+        devStatusEditor(null, list, {
+          done: (message) => {
+            list.changed(message.id, message);
+            yours.rows.prepend(devStatusRow(message, list));
+            drawWrite();
+          },
+        }),
+      );
+
+    const numbers = h(
+      "section",
+      { class: "card" },
+      h("h2", {}, t("devStatusNumbers")),
+      h("p", { class: "help" }, t("devStatusNumbersHelp")),
+      h(
+        "dl",
+        { class: "dev-kvs dev-status-numbers" },
+        STATUS_NUMBERS.map((name) =>
+          h("div", { class: "dev-kv" }, h("dt", {}, h("code", { dir: "ltr" }, `{${name}}`)), h("dd", {}, t(`devStatusNumber_${name}`), h("span", { class: "muted" }, statusNumberNow(list.values[name])))),
+        ),
+      ),
+    );
+
+    drawNow(data.live);
+    drawWrite();
+    body.removeAttribute("aria-busy");
+    body.replaceChildren(now, write, yours.box, originals.box, numbers);
+
+    // Only the top card changes by itself, so nothing being typed is lost.
+    const refresh = async () => {
+      if (page.isConnected) {
+        const next = await api("/api/dev/status").catch(() => null);
+        if (next) {
+          drawNow(next.live);
+        }
+        setTimeout(refresh, STATUS_REFRESH_MS);
+      }
+    };
+    setTimeout(refresh, STATUS_REFRESH_MS);
+  });
+}
+
+// What a live number says now, as the bot last reported it ("" before it ever did).
+const statusNumberNow = (value) => (value === undefined ? "" : value === null ? t("devStatusNumberNone") : t("devStatusNumberNow", { value }));
+
+// One message: on or off, how it reads now, and its days. Edit turns the row into the form.
+function devStatusRow(message, list) {
+  const row = h("li", { class: `dev-status-row${message.on ? "" : " off"}` });
+  const path = `/api/dev/status/${message.id}`;
+  const redraw = (next) => {
+    const fresh = devStatusRow(next, list);
+    row.replaceWith(fresh);
+    return fresh;
+  };
+  const { text, missing } = fillStatus(message.text, list.values);
+
+  const on = h("input", { type: "checkbox", role: "switch", checked: message.on, "aria-label": t("devStatusShow", { text }) });
+  on.addEventListener("change", async () => {
+    on.disabled = true;
+    try {
+      const { message: saved } = await api(path, { method: "PATCH", body: { on: on.checked } });
+      list.changed(saved.id, saved);
+      redraw(saved).querySelector('[role="switch"]').focus();
+    } catch (error) {
+      on.checked = message.on;
+      on.disabled = false;
+      failed(error);
+    }
+  });
+
+  const edit = h("button", { type: "button", class: "ghost small" }, icon("edit", "icon small"), t("devStatusEdit"));
+  edit.addEventListener("click", () => {
+    const back = (next) => redraw(next).querySelector("button").focus();
+    row.classList.add("editing");
+    row.replaceChildren(
+      devStatusEditor(message, list, {
+        done: (saved) => {
+          list.changed(saved.id, saved);
+          back(saved);
+        },
+        cancel: () => back(message),
+      }),
+    );
+    row.querySelector("input").focus();
+  });
+
+  const remove = message.own ? h("button", { type: "button", class: "ghost small danger" }, t("delete")) : null;
+  remove?.addEventListener("click", async () => {
+    if (!confirm(t("devStatusDeleteConfirm", { text }))) {
+      return;
+    }
+    setBusy(remove, true);
+    try {
+      await api(path, { method: "DELETE" });
+      row.remove();
+      list.changed(message.id, null);
+    } catch (error) {
+      failed(error);
+      setBusy(remove, false);
+    }
+  });
+
+  row.append(
+    h("span", { class: "switch" }, on),
+    h(
+      "span",
+      { class: "grow" },
+      h("span", { class: "dev-status-text", dir: "auto" }, text),
+      message.days ? h("span", { class: "badge" }, icon("calendar", "icon small"), statusDaysText(message.days)) : null,
+      message.edited ? h("span", { class: "badge badge-cyan" }, t("devStatusEdited")) : null,
+      message.on && missing.length > 0 ? h("span", { class: "badge badge-amber" }, statusSkippedText(missing)) : null,
+    ),
+    h("span", { class: "dev-status-buttons" }, edit, remove),
+  );
+  return row;
+}
+
+// A day of the year as two lists, month and day: { box, value() }.
+function statusDayPicker(label, key) {
+  const [pickedMonth, pickedDay] = key.split("-").map(Number);
+  const monthName = (month) => new Intl.DateTimeFormat(state.language, { month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2024, month - 1, 1)));
+  const numbers = (count) => Array.from({ length: count }, (_, index) => index + 1);
+  const month = h("select", { "aria-label": `${label}: ${t("devStatusMonth")}` }, numbers(12).map((value) => h("option", { value: String(value) }, monthName(value))));
+  const day = h("select", { "aria-label": `${label}: ${t("devStatusDay")}` });
+  const drawDays = (picked) => {
+    const last = daysInMonth(Number(month.value));
+    day.replaceChildren(...numbers(last).map((value) => h("option", { value: String(value) }, formatNumber(value))));
+    day.value = String(Math.min(picked, last));
+  };
+  month.value = String(pickedMonth);
+  drawDays(pickedDay);
+  month.addEventListener("change", () => drawDays(Number(day.value)));
+  return {
+    box: h("div", { class: "dev-status-day", role: "group", "aria-label": label }, h("span", { class: "field-label" }, label), month, day),
+    value: () => dayKey(Number(month.value), Number(day.value)),
+  };
+}
+
+// The form for a message: a new one (`message` is null) or one being changed.
+// `done(saved)` gets the message as the server saved it.
+function devStatusEditor(message, list, { done, cancel }) {
+  const words = h("input", { type: "text", maxLength: list.max.text, value: message?.text ?? "", placeholder: t("devStatusPlaceholder"), autocomplete: "off", dir: "auto" });
+  const chips = STATUS_NUMBERS.map((name) => {
+    const about = t(`devStatusNumber_${name}`);
+    return h(
+      "button",
+      { type: "button", class: "variable-chip", dir: "ltr", title: about, "aria-label": t("variableAdd", { token: `{${name}}`, about }), onclick: () => insertAtCursor(words, `{${name}}`) },
+      `{${name}}`,
+    );
+  });
+  const warning = h("span", { class: "variable-warning", role: "status", "aria-live": "polite" });
+  const preview = h("span", { class: "variable-preview", dir: "auto" });
+
+  const today = new Date().toISOString().slice(5, 10);
+  const someDays = h("input", { type: "checkbox", role: "switch", checked: Boolean(message?.days) });
+  const first = statusDayPicker(t("devStatusFirstDay"), message?.days?.first ?? today);
+  const last = statusDayPicker(t("devStatusLastDay"), message?.days?.last ?? today);
+  const days = h("div", { class: "dev-status-days", hidden: !someDays.checked }, first.box, last.box, h("p", { class: "help" }, t("devStatusDaysHelp")));
+  someDays.addEventListener("change", () => (days.hidden = !someDays.checked));
+
+  const save = h("button", { type: "submit", class: "primary" }, icon(message ? "check" : "plus", "icon small"), t(message ? "save" : "devStatusAdd"));
+  const reset = message?.edited ? h("button", { type: "button", class: "ghost" }, icon("undo", "icon small"), t("devStatusReset")) : null;
+  const send = async (button, method, content) => {
+    setBusy(button, true);
+    try {
+      const { message: saved } = await api(`/api/dev/status${message ? `/${message.id}` : ""}`, { method, body: content });
+      toast(t(message ? "devStatusSaved" : "devStatusAdded"));
+      done(saved);
+    } catch (error) {
+      failed(error);
+      setBusy(button, false);
+    }
+  };
+  reset?.addEventListener("click", () => send(reset, "PATCH", { reset: true }));
+
+  const update = () => {
+    const unknown = unknownNumbers(words.value);
+    const { text, missing } = fillStatus(words.value.trim(), list.values);
+    warning.replaceChildren(...unknown.map((token) => h("span", {}, icon("alert", "icon small"), t("api_statusUnknownNumber", { token }))));
+    warning.hidden = unknown.length === 0;
+    words.classList.toggle("has-variable-problem", unknown.length > 0);
+    preview.hidden = text === "";
+    preview.replaceChildren(h("span", { class: "variable-preview-label" }, t("variablesPreview")), text, missing.length > 0 ? h("span", { class: "dev-status-skipped" }, statusSkippedText(missing)) : "");
+    save.disabled = text === "" || unknown.length > 0;
+  };
+  words.addEventListener("input", update);
+  update();
+
+  const form = h(
+    "form",
+    { class: "dev-status-form" },
+    devField(t("devStatusText"), words, t("devStatusTextHelp", { max: formatNumber(list.max.text) })),
+    h("div", { class: "variable-tools" }, h("span", { class: "variable-bar", role: "group", "aria-label": t("devStatusNumbers") }, h("span", { class: "variable-bar-label" }, t("devStatusNumbers")), chips), warning, preview),
+    h("label", { class: "switch" }, someDays, h("span", {}, t("devStatusSomeDays"))),
+    days,
+    h("div", { class: "toolbar" }, save, reset, cancel ? h("button", { type: "button", class: "ghost", onclick: cancel }, t("cancel")) : null),
+  );
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    send(save, message ? "PATCH" : "POST", { text: words.value, days: someDays.checked ? { first: first.value(), last: last.value() } : null });
+  });
+  return form;
 }
 
 // /dev/incidents: report an incident, post its updates and say why it happened

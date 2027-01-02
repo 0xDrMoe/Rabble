@@ -13,6 +13,7 @@ import { createCommands } from "./commands/index.js";
 import { PlanStore, useLaunchOfferEnd, usePlanStore } from "./plans/plans.js";
 import { createTrialReminders } from "./plans/trialReminders.js";
 import { createBotListPoster, dblToken, topggToken } from "./stats/botLists.js";
+import { StatusMessageStore } from "./stats/statusMessages.js";
 import { createStatusRotation, statusRotationOn } from "./stats/statusRotation.js";
 import { useVoteStore, VoteStore } from "./stats/votes.js";
 import { createWeeklyReport, WeeklyReportStore } from "./stats/weeklyReport.js";
@@ -157,7 +158,7 @@ import { CUSTOM_BOT_HEARTBEAT_MS, CustomBotStore } from "./customBots/customBotS
 import { parseVaultKey } from "./customBots/vault.js";
 import { logger, onProblem, redact, registerSecret } from "./utils/logger.js";
 import { createErrorAlerts, createErrorTracker, errorWebhookUrl, ErrorGroupStore } from "./logs/errorGroups.js";
-import { BotHealthStore, createProblemCounter, GUILD_SYNC_MS, guildRow } from "./stats/botHealth.js";
+import { BotHealthStore, createProblemCounter, GUILD_SYNC_MS, guildRow, STATUS_REPORT } from "./stats/botHealth.js";
 import { isRenameLimited } from "./utils/rateLimits.js";
 import { RABBLE_VERSION } from "./utils/version.js";
 import { withoutChannel } from "./logs/logRoutes.js";
@@ -939,10 +940,16 @@ async function start() {
         botLists.start(() => ({ servers: readyClient.guilds.cache.size, shards: readyClient.ws.shards?.size ?? 1, botId: readyClient.user?.id ?? null }), {
           commands: commandPayload([...commands.values()].filter((command) => !command.devOnly)).filter((command) => (command.type ?? 1) === 1),
         });
-        // The status under the bot's name: live numbers and butterfly lines, a new one each minute.
+        // The status under the bot's name: live numbers and butterfly lines, a new one each
+        // minute. The Developer page (/dev/status) changes the messages and shows what is up.
         statusRotation?.stop();
-        if (statusRotationOn()) {
+        const reportStatus = (report) => countSafely("status report", () => botHealth.writeHealth(report, Date.now(), STATUS_REPORT));
+        if (!statusRotationOn()) {
+          reportStatus({ off: true });
+        } else {
+          const statusMessages = new StatusMessageStore(db);
           statusRotation = createStatusRotation({
+            messages: () => statusMessages.list(),
             read: () => {
               const totals = botStats.totals();
               return {
@@ -959,7 +966,8 @@ async function start() {
                 site: config.dashboardUrl ? new URL(config.dashboardUrl).host : null,
               };
             },
-            show: (text) => readyClient.user.setActivity({ name: text, state: text, type: ActivityType.Custom }),
+            show: (text) => (text === null ? readyClient.user.setActivity() : readyClient.user.setActivity({ name: text, state: text, type: ActivityType.Custom })),
+            report: reportStatus,
             logger,
           });
           statusRotation.start();
