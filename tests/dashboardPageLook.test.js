@@ -5,6 +5,7 @@ import { pageSource } from "./helpers/pageSource.js";
 // The look every page of a server shares: one header (pageHero), and a page that
 // is a list of sections (foldSection), which search finds by name.
 const page = pageSource();
+const guide = readFileSync(new URL("../src/dashboard/public/guide.js", import.meta.url), "utf8");
 const english = JSON.parse(readFileSync(new URL("../src/dashboard/public/locales/en.json", import.meta.url), "utf8"));
 
 const nav = page.match(/const NAV = \[([\s\S]*?)\n\];/)[1];
@@ -33,6 +34,16 @@ describe("dashboard page look", () => {
       // A result opens the first section with its title, so no two share one.
       const titles = keys.map((key) => english[key]);
       expect(new Set(titles).size, id).toBe(titles.length);
+    }
+  });
+
+  it("opens a Guide topic that is there from Help", () => {
+    const topics = new Set([...guide.matchAll(/^\s+id: "(\w+)"/gm)].map((match) => match[1]));
+    const chosen = [...page.match(/const HELP_TOPICS = \{([^}]*)\}/)[1].matchAll(/(\w+): "(\w+)"/g)];
+    expect(chosen.length).toBeGreaterThan(3);
+    for (const [, id, topic] of chosen) {
+      expect(navPages, id).toContain(id);
+      expect(topics.has(topic), topic).toBe(true);
     }
   });
 

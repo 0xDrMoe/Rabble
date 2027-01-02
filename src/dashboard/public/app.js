@@ -3325,6 +3325,7 @@ function navLinks(data, pageId) {
   const pinned = pinnedPages()
     .map((id) => pages.find((page) => page.id === id))
     .filter(Boolean);
+  const closers = [];
   const groups = NAV.map((section) => {
     const shown = pages.filter((page) => page.group === section.group);
     if (shown.length === 0) {
@@ -3341,7 +3342,12 @@ function navLinks(data, pageId) {
         type: "button",
         class: "nav-group",
         "aria-controls": id,
-        onclick: () => setOpen(list.hidden),
+        // One group at a time, so the list stays short.
+        onclick: () => {
+          const open = list.hidden;
+          closers.forEach((close) => close());
+          setOpen(open);
+        },
       },
       h("span", { class: `nav-icon tone-${section.tone}` }, icon(section.icon)),
       h("span", { class: "grow" }, t(`navGroup_${section.group}`)),
@@ -3351,6 +3357,7 @@ function navLinks(data, pageId) {
       list.hidden = !open;
       heading.setAttribute("aria-expanded", String(open));
     };
+    closers.push(() => setOpen(false));
     setOpen(shown.some((page) => page.id === pageId));
     return h("div", { class: "nav-section", "data-group": section.group }, heading, list);
   }).filter(Boolean);
@@ -3499,8 +3506,8 @@ function searchMatches(items, words) {
   const rank = (item) => {
     const title = searchable(item.title).replace(/^\//, "");
     const base = title === typed ? 0 : title.startsWith(typed) ? 1 : matchesWords(title, words) ? 2 : 3;
-    // This server's own pages and your servers lead the Guide's pages of the same name.
-    return base * 2 - (item.own && base < 3 ? 3 : 0);
+    // This server's own pages and settings, and your servers, lead the Guide's pages of the same name.
+    return base * 2 - (item.own && base < 3 ? 5 : 0);
   };
   return items
     .filter((item) => !item.recent && matchesWords(item.text, words))

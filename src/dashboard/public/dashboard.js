@@ -314,13 +314,13 @@ function pageMenu(pageId, data, actions) {
   return h("div", { class: "page-menu" }, button, menu);
 }
 
-// Pages explained in another page's Guide topic.
-const HELP_OF = { tickethistory: "tickets" };
+// The Guide topic behind Help, where a page has several or none of its own.
+const HELP_TOPICS = { overview: "dashboard", moderation: "settings", cases: "cases", members: "cases", access: "permissions", tickethistory: "tickets" };
 
 // Help: the page's Guide topic in a panel at the side, so nobody has to leave
 // the page (or what they typed on it) to read how it works.
 function helpButton(pageId, data) {
-  const topic = GUIDE_TOPICS.find((entry) => entry.page === (HELP_OF[pageId] ?? pageId));
+  const topic = GUIDE_TOPICS.find((entry) => (HELP_TOPICS[pageId] ? entry.id === HELP_TOPICS[pageId] : entry.page === pageId));
   return topic ? h("button", { type: "button", class: "ghost small", "aria-haspopup": "dialog", onclick: () => openHelp(topic, data) }, icon("help", "icon small"), t("pageHelp")) : null;
 }
 
