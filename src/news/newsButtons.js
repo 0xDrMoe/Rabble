@@ -2,7 +2,7 @@
 // pressed them (members/accountPrefs.js). They sat under /mydata, on the "Add
 // Rabble to a server" note and under every news DM.
 //
-// Since 3.106.1 nothing posts them: news is turned on and off in the
+// Since 2026-12-31 nothing posts them: news is turned on and off in the
 // dashboard's account menu only (dashboard/routes/news.js), so that off is as
 // easy to reach as on. Don't bring back a button for on without one for off.
 // The ones already posted keep answering, which is all that is left here.

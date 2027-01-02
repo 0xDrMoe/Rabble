@@ -64,7 +64,7 @@ describe("a server's choice", () => {
   });
 });
 
-describe("a no from before 3.98.0", () => {
+describe("a no from before 2026-12-30", () => {
   it("is moved out of the skipped setup steps, unless the server picked a channel later", async () => {
     const folder = await mkdtemp(join(tmpdir(), "rabble-updates-"));
     const file = join(folder, "bot.db");
@@ -96,7 +96,7 @@ describe("a no from before 3.98.0", () => {
   });
 });
 
-describe("the button under an update from before 3.100.1", () => {
+describe("the button under an update from 2026-12-30", () => {
   const press = async (guildSettings, { allowed = true, inGuild = true, locale = "en-US" } = {}) => {
     const interaction = {
       locale,

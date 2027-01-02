@@ -6,14 +6,15 @@ import { pageMeta, plainText, textParts } from "../src/dashboard/public/pageMeta
 
 const readJson = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
 const parts = (version) => version.split(".").map(Number);
-const newer = (a, b) => {
-  const [x, y] = [parts(a), parts(b)];
-  const index = x.findIndex((part, i) => part !== y[i]);
-  return index !== -1 && x[index] > y[index];
+// The versions that can come after `version`: no gaps.
+const nextVersions = (version) => {
+  const [major, minor, patch] = parts(version);
+  return [`${major}.${minor}.${patch + 1}`, `${major}.${minor + 1}.0`, `${major + 1}.0.0`];
 };
 
 describe("changelog", () => {
-  it("starts at 1.0.0 and lists versions newest first", () => {
+  // Moe's rule: everything done in a day is under one entry with one version.
+  it("has one entry and one version for each day, newest first from 1.0.0, without gaps", () => {
     expect(CHANGELOG.at(-1).version).toBe("1.0.0");
     for (const [index, entry] of CHANGELOG.entries()) {
       expect(entry.version).toMatch(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/);
@@ -21,8 +22,8 @@ describe("changelog", () => {
       expect(Number.isNaN(new Date(`${entry.date}T00:00:00Z`).getTime())).toBe(false);
       const older = CHANGELOG[index + 1];
       if (older) {
-        expect(newer(entry.version, older.version), `${entry.version} after ${older.version}`).toBe(true);
-        expect(entry.date >= older.date, `${entry.version} dated before ${older.version}`).toBe(true);
+        expect(entry.date > older.date, `${entry.version} (${entry.date}) after ${older.version} (${older.date}): add to a day's entry instead of making a second one`).toBe(true);
+        expect(nextVersions(older.version), `${entry.version} after ${older.version}`).toContain(entry.version);
       }
     }
   });

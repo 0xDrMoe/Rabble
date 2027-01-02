@@ -118,7 +118,7 @@ export const Setting = Object.freeze({
 
 const KNOWN_SETTINGS = new Set(Object.values(Setting));
 
-// Settings that held a single role before 3.17.0, and the list each became.
+// Settings that held a single role before 2026-12-07, and the list each became.
 const LEGACY_ROLE_SETTINGS = Object.freeze({ staffRoleId: Setting.STAFF_ROLES, modRoleId: Setting.MOD_ROLES });
 
 // guildSettings.derived(), or a plain derive(get()) for stand-ins without it (tests).

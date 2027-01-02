@@ -20,7 +20,7 @@ export function buildMyDataCommandData() {
 
 // Options: contact (LEGAL_CONTACT: where requests go), forcedLanguage, privacyUrl,
 // accountPrefs (members/accountPrefs.js): lets the Rabble news buttons posted
-// before 3.106.1 keep answering. The command itself has none: news is turned on
+// before 2026-12-31 keep answering. The command itself has none: news is turned on
 // and off on the dashboard only (Moe's rule).
 export function createMyDataCommand({ contact, forcedLanguage, privacyUrl, accountPrefs = null }) {
   async function execute(interaction) {

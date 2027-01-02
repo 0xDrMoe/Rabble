@@ -2191,9 +2191,9 @@ function statusContent(data, incidents = null) {
   ].filter(Boolean);
 }
 
-// /changelog: every release since 1.0.0, newest first. The versions live in
-// public/changelog.js, in English like the guide. The newest few are open;
-// older ones fold into one line each (their first item) so the page stays
+// /changelog: what each day brought since 1.0.0, newest first, one version a
+// day. It lives in public/changelog.js, in English like the guide. The newest
+// few are open; older ones fold into one line each (their first item) so the page stays
 // short on phones, and "Show all" opens them for reading straight through.
 // Each version groups its items under Added, Changed, Fixed and Security.
 // Items are written like Guide text, so they are drawn with guideText: put

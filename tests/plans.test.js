@@ -60,7 +60,7 @@ describe("plan limits", () => {
       expect(entry.legacy).toBeGreaterThanOrEqual(entry.free);
       expect(entry.kept).toBeGreaterThanOrEqual(entry.legacy);
     }
-    // The free limits from before 3.62.0, for grandfathered servers.
+    // The free limits from before 2026-12-25, for grandfathered servers.
     expect(limitFor(LEGACY_PLAN, "feeds")).toBe(10);
     expect(limitFor(LEGACY_PLAN, "autoResponders")).toBe(25);
     expect(limitFor(LEGACY_PLAN, "quotes")).toBe(1_000);
