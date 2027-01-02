@@ -56,13 +56,36 @@ describe("changelog", () => {
       }
     }
   });
+
+  // Moe's rule: the changelog is for people who use Rabble. Updates on the
+  // developers' side belong in the README.
+  it("leaves out developer-side updates", () => {
+    const developerSide = [
+      /\b(people who|whoever|if you) (self-)?hosts?\b/i,
+      /\bself-host/i,
+      /\bdevelopers?('s|s')? (page|dashboard|section|tab)\b/i,
+      /\/dev\b/i,
+      /\.env\b/i,
+      /\b[A-Z][A-Z0-9]*_[A-Z0-9_]+/,
+      /\b(database|data) backups?\b/i,
+      /\b(library|libraries|dependency|dependencies)\b/i,
+      /\bbehind[- ]the[- ]scenes\b/i,
+    ];
+    for (const entry of CHANGELOG) {
+      for (const item of entry.changes.flatMap((change) => change.items)) {
+        for (const pattern of developerSide) {
+          expect(item, `${entry.version} mentions something only developers see`).not.toMatch(pattern);
+        }
+      }
+    }
+  });
 });
 
 // Items are written with `code` and **bold** marks, like Guide text. Every
 // place that shows one has to draw the marks, not print them.
 describe("changelog text", () => {
   const items = CHANGELOG.flatMap((entry) => entry.changes.flatMap((change) => change.items.map((item) => [entry.version, item])));
-  // The pieces a reader sees, with code kept apart: `BACKUP_S3_*` may hold a star.
+  // The pieces a reader sees, with code kept apart: it may hold a star.
   const shown = (parts, inCode = false) =>
     parts.flatMap((part) => (typeof part === "string" ? [{ text: part, inCode }] : shown(part.parts, inCode || part.mark === "code")));
 
