@@ -1176,12 +1176,36 @@ describe("customized ticket panels", () => {
     expect(platform).toMatchObject({ style: 1, required: false, min_length: 2, max_length: 20, placeholder: "PC, Xbox…" });
     expect(happened).toMatchObject({ style: 2, required: true, max_length: 1000 });
     expect(happened.min_length).toBeUndefined();
+    expect(happened.placeholder).toBeUndefined();
 
     const form = t.interaction({ customId: "tk:form:bugs", userId: MEMBER_ID });
     const answers = { q0: "", q1: "It crashed" };
     form.fields = { getTextInputValue: (id) => answers[id] };
     await t.command.componentPrefixes["tk:form:"].handle(form);
     expect(t.tickets.openForUser(GUILD_ID, MEMBER_ID).subject).toBe("**Platform**\n—\n\n**What happened?**\nIt crashed");
+  });
+
+  it("asks a single button's own questions, without a ticket type", async () => {
+    const t = setup();
+    const ask = async () => {
+      const click = t.interaction({ customId: "tk:open", userId: MEMBER_ID });
+      await t.command.components[OPEN_BUTTON].handle(click);
+      return click.showModal.mock.calls[0][0].toJSON().components;
+    };
+    await t.postPanel();
+    const [builtIn] = await ask();
+    expect(builtIn.component).toMatchObject({ style: 2, placeholder: "Describe your question or problem." });
+
+    await t.guildSettings.set(GUILD_ID, Setting.TICKET_PANEL, { questions: [{ label: "Your name?", style: "short" }, { label: "What happened?" }] });
+    const asked = await ask();
+    expect(asked.map((field) => field.label)).toEqual(["Your name?", "What happened?"]);
+    expect(asked[0].component.placeholder).toBeUndefined();
+
+    const form = t.interaction({ customId: "tk:form", userId: MEMBER_ID });
+    const answers = { q0: "Alex", q1: "It crashed" };
+    form.fields = { getTextInputValue: (id) => answers[id] };
+    await t.command.components[FORM_ID].handle(form);
+    expect(t.tickets.openForUser(GUILD_ID, MEMBER_ID).subject).toBe("**Your name?**\nAlex\n\n**What happened?**\nIt crashed");
   });
 
   // What a sent form holds, the way discord.js gives it: each field by its id.

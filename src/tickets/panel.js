@@ -1,9 +1,12 @@
 // How the ticket panel looks and what new tickets start with, set on the
-// dashboard's Tickets page and saved as Setting.TICKET_PANEL:
+// dashboard's Ticket setup page and saved as Setting.TICKET_PANEL:
 //
 //   the panel's embed    title, description, colour, author, image, thumbnail, footer
 //   how members pick     "buttons" (one per category) or "menu" (a dropdown)
 //   the single button    its label, emoji and style, when there are no categories
+//   its questions        what that button's form asks; each category has its own
+//                        instead. Only there when it has some, so looks saved
+//                        before stay as they were.
 //   every new ticket     the intro message, the thread name and whether staff are pinged
 //   replies              whether each side is told when the other writes
 //                        (tickets/replyPing.js)
@@ -21,7 +24,7 @@
 // and the ping. Everything left empty uses the built-in text.
 
 import { fillVariables, variableError } from "../dashboard/public/variables.js";
-import { BUTTON_STYLES, isButtonEmoji } from "./categories.js";
+import { BUTTON_STYLES, isButtonEmoji, readPanelQuestions } from "./categories.js";
 
 export { BUTTON_STYLES };
 export const LAYOUTS = ["buttons", "menu"];
@@ -168,6 +171,10 @@ function readLook(value, problem) {
     }
   }
   choice("buttonStyle", BUTTON_STYLES, "button style");
+  const questions = readPanelQuestions(value.questions, problem);
+  if (questions.length > 0) {
+    look.questions = questions;
+  }
   limited("intro", PANEL_LIMITS.intro, "intro message", text, "ticket");
   limited("nameFormat", PANEL_LIMITS.nameFormat, "thread name", oneLine, "ticket");
   if (value.pingStaff !== undefined && value.pingStaff !== null) {
@@ -216,7 +223,11 @@ function readLook(value, problem) {
 // The saved look with every part filled in (broken parts use the default). Never throws.
 export const normalizeLook = (saved) => readLook(saved, () => {});
 
-export const isDefaultLook = (look) => Object.entries(DEFAULT_LOOK).every(([key, value]) => look[key] === value);
+export const isDefaultLook = (look) => !look.questions?.length && Object.entries(DEFAULT_LOOK).every(([key, value]) => look[key] === value);
+
+// What the form asks before a ticket opens: the category's questions, or the
+// panel's own for its single button. None means "What do you need help with?".
+export const askedQuestions = (panel, category) => (category ? category.questions : (panel.look?.questions ?? []));
 
 // Checks dashboard input. Returns what to save: null when it's all defaults.
 export function checkLook(value) {
@@ -234,6 +245,7 @@ export function describeLook(saved) {
       look.title ? `title "${look.title.length > 40 ? `${look.title.slice(0, 40)}…` : look.title}"` : "default title",
       look.layout === "menu" ? "dropdown" : "buttons",
       look.imageUrl || look.thumbnailUrl ? "images" : null,
+      look.questions ? `${look.questions.length} question(s)` : null,
       look.intro ? "own intro" : null,
       look.nameFormat ? `threads "${look.nameFormat}"` : null,
       look.pingStaff ? null : "no staff ping",

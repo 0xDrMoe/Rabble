@@ -25,6 +25,17 @@ describe("dashboard organisation", () => {
     }
   });
 
+  it("keeps ticket setup alone under Tickets, and the tickets themselves under Logging", () => {
+    const pagesIn = (group) => {
+      const block = nav.split(/\n  \{\n    group: /).find((part) => part.startsWith(`"${group}"`));
+      return [...block.matchAll(/\{ id: "(\w+)"/g)].map((match) => match[1]);
+    };
+    expect(pagesIn("tickets")).toEqual(["tickets"]);
+    expect(pagesIn("logs")).toEqual(["logging", "tickethistory"]);
+    // Links to one ticket, or to a filtered list, from before the move still open it.
+    expect(page).toContain('pageId === "tickets" && ["ticket", "status", "user"]');
+  });
+
   it("gives Basic/Advanced only to real pages, each hiding something in Basic", () => {
     const viewPages = [...page.matchAll(/pageViews\("(\w+)"/g)].map((match) => match[1]);
     expect(viewPages.length).toBeGreaterThanOrEqual(8);
@@ -32,7 +43,7 @@ describe("dashboard organisation", () => {
       expect(navPages, id).toContain(id);
       const start = page.indexOf(`pageViews("${id}"`);
       const body = page.slice(start, page.indexOf("\n}\n", start));
-      expect(body, id).toMatch(/onlyIn\("(advanced|setup)"/);
+      expect(body, id).toMatch(/onlyIn\("advanced"/);
     }
   });
 
@@ -40,8 +51,6 @@ describe("dashboard organisation", () => {
     for (const [view, other] of [
       ["basic", "advanced"],
       ["advanced", "basic"],
-      ["list", "setup"],
-      ["setup", "list"],
     ]) {
       expect(css).toContain(`.content[data-view="${view}"] .only-${other}`);
     }

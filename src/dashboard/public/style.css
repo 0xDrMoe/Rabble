@@ -5184,7 +5184,7 @@ th[aria-sort="descending"] .sort-head {
   }
 }
 
-/* The Tickets page list: tabs, search and the staff link on one bar, then a
+/* The Ticket history page's list: tabs, search and the staff link on one bar, then a
    five-column table that turns into labelled cards on narrow screens. */
 .tk-toolbar {
   display: flex;
@@ -5840,7 +5840,7 @@ a.tk-row:hover {
   min-width: 0;
 }
 
-/* Ticket categories (a collapsible card on the Tickets page) */
+/* A card that folds to its title (the Ticket setup page's options). */
 .collapsible > summary {
   display: flex;
   align-items: center;
@@ -6236,49 +6236,330 @@ a.tk-row:hover {
   min-width: 0;
 }
 
+/* A type's name, its questions, then More options. */
+.category-name {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: 0 12px;
+}
+
+/* What the type asks, in the closed row: one line, cut short. */
+.category-asks {
+  flex: 1.4;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 400;
+  font-size: 0.88rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.category-row[open] > summary .category-asks {
+  display: none;
+}
+
+.category-more {
+  margin-top: 14px;
+}
+
+.category-more > summary {
+  width: fit-content;
+  color: var(--accent);
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.category-more > summary + * {
+  margin-top: 12px;
+}
+
+/* A form's questions (the ticket setup): the question and how it's answered
+   on one line, the small controls under it. */
 .question-list .tag-list {
   margin-top: 0;
 }
 
-.question-row {
-  padding: 10px;
-  border: 1px dashed var(--border);
-  border-radius: 8px;
+.question-list > .toolbar {
+  margin-top: 10px;
 }
 
-.question-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 0.7fr) minmax(0, 0.7fr);
-  gap: 0 10px;
-  align-items: end;
+.category-row .question-list {
+  margin-top: 6px;
 }
 
-.question-row .field {
-  margin-bottom: 6px;
-}
-
-.question-choices-field {
-  grid-column: 1 / -1;
-}
-
-.question-row .field[hidden] {
+.question-list[hidden] {
   display: none;
 }
 
-@media (max-width: 900px) {
-  .question-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+.question-row {
+  padding: 10px 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.category-row .question-row {
+  background: var(--surface);
+}
+
+.question-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 210px);
+  gap: 8px;
+}
+
+.question-main .question-label {
+  font-weight: 600;
+}
+
+.question-row :is(input, select, textarea) {
+  background: var(--surface);
+}
+
+.question-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  margin-top: 6px;
+}
+
+.question-tools .check {
+  padding-inline-start: 0;
+}
+
+.question-buttons {
+  display: flex;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
+/* The first can't go up and the last can't go down. */
+.question-row:first-child .question-up,
+.question-row:last-child .question-down {
+  visibility: hidden;
+}
+
+.question-row:only-child :is(.question-up, .question-down) {
+  display: none;
+}
+
+.question-extra {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 110px 110px;
+  gap: 0 10px;
+  margin-top: 6px;
+}
+
+.question-row .field {
+  max-width: none;
+  margin-bottom: 0;
+}
+
+.question-row .question-choices-field {
+  margin-top: 8px;
+}
+
+.question-row .field[hidden],
+.question-extra[hidden] {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .category-grid,
+  .question-main {
+    grid-template-columns: 1fr;
   }
 
-  .question-grid .field:first-child {
+  .question-extra {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .question-extra .field:first-child {
     grid-column: 1 / -1;
+  }
+
+  .category-asks {
+    display: none;
+  }
+}
+
+/* The Ticket setup page: one panel's form with its preview alongside. */
+.tk-setup .field {
+  max-width: none;
+}
+
+.tk-setup .category-more .field,
+.tk-setup .collapsible :is(.field, .switch-card) {
+  margin-bottom: 12px;
+}
+
+.tk-types {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.tk-types,
+.tk-panel-bar .toolbar {
+  margin-bottom: 0;
+}
+
+.tag-list:empty + .tk-types {
+  margin-top: 16px;
+}
+
+/* How a folded part is set now, next to its name. */
+.tk-now {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.88rem;
+  text-align: end;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tk-fold > summary .card-title {
+  margin: 0;
+}
+
+.tk-fold[open] > summary .tk-now {
+  visibility: hidden;
+}
+
+.tk-actions {
+  justify-content: flex-end;
+}
+
+.tk-preview-tabs {
+  display: flex;
+  margin-bottom: 12px;
+}
+
+.tk-preview-tabs .segment {
+  flex: 1 0 auto;
+}
+
+/* The server's ticket panels, one to pick. */
+.tk-panels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tk-panel {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  max-width: 100%;
+  padding: 6px 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.tk-panel .muted {
+  font-weight: 400;
+}
+
+.tk-panel[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  border-color: var(--accent);
+}
+
+/* On phones and narrow windows the form comes first, its preview after it. */
+@media (max-width: 1100px) {
+  .tk-setup > .embed-side {
+    order: 1;
   }
 }
 
 @media (max-width: 640px) {
-  .category-grid {
-    grid-template-columns: 1fr;
+  .tk-now {
+    display: none;
   }
+}
+
+/* The form members fill in, as Discord shows it. */
+.discord-form {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  color: #dbdee1;
+  background: #313338;
+  border-radius: 8px;
+}
+
+.discord-form-title {
+  color: #f2f3f5;
+  font-size: 1.1rem;
+  overflow-wrap: anywhere;
+}
+
+.discord-form-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.discord-form-label {
+  color: #f2f3f5;
+  font-size: 0.9rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.discord-form-required {
+  color: #fa777c;
+}
+
+.discord-form-hint {
+  color: #b5bac1;
+  font-size: 0.82rem;
+}
+
+.discord-form-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 10px;
+  color: #949ba4;
+  font-size: 0.88rem;
+  background: #1e1f22;
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+}
+
+.discord-form-box:empty {
+  min-height: 36px;
+}
+
+.discord-form-box.tall {
+  min-height: 68px;
+}
+
+.discord-form-choices {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9rem;
+}
+
+.discord-form-choices li {
+  display: flex;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+
+.discord-form-foot {
+  display: flex;
+  justify-content: flex-end;
 }
 
 /* Buttons, dropdowns and thread names in the Discord previews */
@@ -11713,14 +11994,6 @@ p.empty[hidden] {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
 }
 
-.ticket-panels .panel-list li > p {
-  margin: 0;
-}
-
-.ticket-panels .panel-list .toolbar {
-  flex-wrap: wrap;
-}
-
 /* Quotes page: the card preview and the quote book. */
 .quote-preview {
   margin-top: 12px;
@@ -13483,9 +13756,7 @@ dialog.appearance::backdrop {
 /* --- Basic and Advanced views (pageViews in app.js) ----------------------------- */
 
 .content[data-view="basic"] .only-advanced,
-.content[data-view="advanced"] .only-basic,
-.content[data-view="list"] .only-setup,
-.content[data-view="setup"] .only-list {
+.content[data-view="advanced"] .only-basic {
   display: none !important;
 }
 

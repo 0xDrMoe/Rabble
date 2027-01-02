@@ -22,7 +22,7 @@
 
 export const CHANGELOG = [
   {
-    version: "3.113.0",
+    version: "3.114.0",
     date: "2027-01-02",
     changes: [
       {
@@ -30,6 +30,20 @@ export const CHANGELOG = [
         items: ["For people who host the bot: a **Status messages** tab on the Developer page to choose the messages under Rabble's name in Discord, write new ones and pick the days they show."],
       },
       { title: "Fixed", items: ["Fixed an issue where some of the messages under Rabble's name came back more often than others."] },
+    ],
+  },
+  {
+    version: "3.113.0",
+    date: "2027-01-02",
+    changes: [
+      {
+        title: "Changed",
+        items: [
+          "**Ticket setup** is now one short page: pick a channel, write your questions and save. The rest is ready as it is, and there if you want it.",
+          "A panel with one button can ask its own questions, without adding a ticket type.",
+          "Open and closed tickets and their transcripts are now on **Ticket history**, under Logging in the sidebar. Applications is now under Moderation.",
+        ],
+      },
     ],
   },
   {

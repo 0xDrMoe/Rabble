@@ -24,7 +24,7 @@ const TICKET_COLUMNS = `
   idle_warned_at, rating, panel_id, place_gone, ai_triage, ai_summary, ai_replies, ai_stopped, sub_reps,
   transcript IS NOT NULL AS has_transcript`;
 
-// The block list (/tickets block, and the dashboard's Tickets page): how long
+// The block list (/tickets block, and the dashboard's Ticket history page): how long
 // a reason may be, and how many members a server can keep blocked.
 export const MAX_BLOCK_REASON_LENGTH = 200;
 export const MAX_TICKET_BLOCKS = 500;

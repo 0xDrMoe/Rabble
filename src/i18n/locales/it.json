@@ -839,7 +839,7 @@
   "ticketPanelNoneThere": "Non c'è nessun pannello ticket in {channel}.",
   "ticketPanelPickChannel": "Questo server ha {count} pannelli ticket ({channels}). Indica quale rimuovere con `channel`.",
   "ticketPanelsFull": "Un server può avere fino a {max} pannelli ticket. Rimuovine prima uno con `/tickets off channel:`, o ripubblica in un canale che ne ha già uno.{note}",
-  "ticketPanelAdded": "Nuovo pannello ticket pubblicato in {channel}. Questo server ora ha {count} pannelli. Dagli il suo aspetto, categorie, ruoli staff e chi può aprire ticket nella pagina Ticket della dashboard.",
+  "ticketPanelAdded": "Nuovo pannello ticket pubblicato in {channel}. Questo server ora ha {count} pannelli. Dagli le sue domande, il suo aspetto, i ruoli staff e chi può aprire ticket nella pagina Configura i ticket della dashboard.",
   "ticketOpenNotAllowed": "Solo i membri con uno di questi ruoli possono aprire questo tipo di ticket: {roles}.",
   "ticketsCloseDescription": "Chiude il ticket in cui sei.",
   "ticketsReasonOptionDescription": "Perché viene chiuso (mostrato nel ticket).",

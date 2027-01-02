@@ -1381,7 +1381,7 @@ describe("dashboard", () => {
     expect(page.body).toContain("&lt;script&gt;x&lt;/script&gt;");
     expect(page.body).not.toContain("<script>");
     expect(page.body).toContain("Help &lt;b&gt;me&lt;/b&gt;");
-    expect(page.body).toContain(`href="/g/${GUILD_ID}/tickets?ticket=1"`);
+    expect(page.body).toContain(`href="/g/${GUILD_ID}/tickethistory?ticket=1"`);
     const framed = await app.inject({ method: "GET", url: `/transcripts/${GUILD_ID}/1?embed=1`, cookies });
     expect(framed.body).toContain('class="embedded"');
     expect(framed.body).not.toContain("Back to the dashboard");
@@ -2327,6 +2327,11 @@ describe("dashboard", () => {
     expect(guildSettings.get(GUILD_ID, Setting.TICKET_PANEL)).toMatchObject({ title: "Support" });
     expect(main.json().settings.tickets).toEqual({ channelId: LOGS_ID, messageId: "830000000000000002", staffRoleIds: [ROLE_ID], openRoleIds: [ROLE_ID], closeRoleIds: [] });
     expect(discord.postMessage.mock.calls[2][1].components[0].components[0].custom_id).toBe("tk:open");
+    // A panel with one button has its own questions.
+    const asking = (questions) => write(cookies, "PUT", `${base}/main`, panel({ look: { title: "Support", questions }, categories: [] }));
+    expect((await asking([{ label: "" }])).statusCode).toBe(400);
+    expect((await asking([{ label: "Your name?", style: "short" }])).json().settings.ticketPanel.questions).toMatchObject([{ label: "Your name?", style: "short", required: true }]);
+    expect((await asking([])).json().settings.ticketPanel).not.toHaveProperty("questions");
     // The main panel can wait unposted; another panel can't.
     expect((await write(cookies, "PUT", `${base}/main`, panel({ channelId: null }))).statusCode).toBe(200);
     expect(discord.deleteMessage).toHaveBeenLastCalledWith(LOGS_ID, "830000000000000002");
