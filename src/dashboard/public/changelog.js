@@ -13,6 +13,12 @@
 // few short lines what the feature does now, and leave the version as it is. The
 // same goes for its update post in Discord.
 //
+// Only what people who use Rabble can see (Moe's rule). Developer-side updates
+// never go in here: the Developer page, hosting, backups, error reports, .env
+// settings, libraries and anything behind the scenes. Those belong in the
+// README. A release with nothing else in it gets no entry and no new version.
+// The same goes for update posts in Discord.
+//
 // Style (Moe's rule): short and to the point, like the changelogs big
 // companies publish. Never name other bots or competitors. Keep items general:
 // one line per feature, and bug and security fixes only in broad terms
@@ -24,13 +30,7 @@ export const CHANGELOG = [
   {
     version: "3.114.0",
     date: "2027-01-02",
-    changes: [
-      {
-        title: "Added",
-        items: ["For people who host the bot: a **Status messages** tab on the Developer page to choose the messages under Rabble's name in Discord, write new ones and pick the days they show."],
-      },
-      { title: "Fixed", items: ["Fixed an issue where some of the messages under Rabble's name came back more often than others."] },
-    ],
+    changes: [{ title: "Fixed", items: ["Fixed an issue where some of the messages under Rabble's name came back more often than others."] }],
   },
   {
     version: "3.113.0",
@@ -474,7 +474,7 @@ export const CHANGELOG = [
       { title: "Changed", items: ["The Privacy Policy now says what Rabble keeps of an error: what failed, where and why, and nothing about any person."] },
       {
         title: "Fixed",
-        items: ["Fixed an issue with copying some roles with /role clone.", "Fixed an issue with dashboard pages that were open when the bot left a server.", "Fixed an issue with the daily database backup."],
+        items: ["Fixed an issue with copying some roles with /role clone.", "Fixed an issue with dashboard pages that were open when the bot left a server."],
       },
     ],
   },
@@ -1215,7 +1215,6 @@ export const CHANGELOG = [
         items: [
           "`/help` and `/guide` pages are cards with a folding section for each part of a topic, and for each way to run a command.",
           "`/userinfo` lists up to 60 of a member's roles.",
-          "Updated to the latest Discord library.",
         ],
       },
     ],
@@ -1442,32 +1441,6 @@ export const CHANGELOG = [
     ],
   },
   {
-    version: "3.35.0",
-    date: "2026-12-10",
-    changes: [
-      {
-        title: "Added",
-        items: [
-          "For people who host the bot: every error is counted per message and kept across restarts, listed on the Developer page with how often it happened and when. An optional private webhook (`ERROR_WEBHOOK_URL`) gets a note for new errors and crashes.",
-        ],
-      },
-      {
-        title: "Changed",
-        items: ["Restarts are gentler: the bot and the dashboard finish what they are doing before they stop, and never hang while stopping."],
-      },
-    ],
-  },
-  {
-    version: "3.34.0",
-    date: "2026-12-10",
-    changes: [
-      {
-        title: "Added",
-        items: ["For people who host the bot: each nightly database backup can also be uploaded to S3-compatible storage somewhere else (`BACKUP_S3_*` in `.env`), so losing the server does not lose the data. The Developer page shows the last upload and warns when one fails."],
-      },
-    ],
-  },
-  {
     version: "3.33.0",
     date: "2026-12-10",
     changes: [
@@ -1527,16 +1500,6 @@ export const CHANGELOG = [
           "**Quick setup** on the dashboard: four short questions set up logs, moderators, spam protection and welcome messages in one pass. It opens right after you add Rabble, and from the Setup card on the Overview.",
           "Quick setup can make a private logs channel for you.",
         ],
-      },
-    ],
-  },
-  {
-    version: "3.27.0",
-    date: "2026-12-10",
-    changes: [
-      {
-        title: "Changed",
-        items: ["Behind-the-scenes improvements to how we measure and improve the first-time setup experience."],
       },
     ],
   },
@@ -2105,7 +2068,7 @@ export const CHANGELOG = [
       },
       {
         title: "Security",
-        items: ["Security and reliability improvements, including nightly data backups."],
+        items: ["Security and reliability improvements."],
       },
     ],
   },
