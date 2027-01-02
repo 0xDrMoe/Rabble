@@ -527,7 +527,7 @@ describe("the card on the Overview", () => {
   it("is only for people who manage the server, and waits for the welcome to be over", () => {
     expect(page).toContain("const suggested = manage && !justAdded ? featureSuggestions(data, stats.suggestions) : NO_SUGGESTIONS;");
     // A place in each person's own layout, next to the checkup.
-    expect(page).toContain('{ id: "suggestions", element: suggested.card, span: 12, label: t("suggestTitle") },');
+    expect(page).toContain('{ id: "suggestions", element: suggested.card, label: t("suggestTitle"), open: ');
   });
 
   it("counts on the page only, and nothing for a developer's look", () => {

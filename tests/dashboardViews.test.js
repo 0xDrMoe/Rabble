@@ -25,13 +25,23 @@ describe("dashboard organisation", () => {
     }
   });
 
+  it("gives every group an icon and a color, and shows one with a single page as a plain link", () => {
+    for (const block of nav.split(/\n  \{\n    group: /).slice(1)) {
+      expect(block, block.slice(0, 20)).toMatch(/^"\w+",\n    icon: "\w+",\n    tone: "\w+",/);
+    }
+    expect(groups.length).toBeLessThanOrEqual(11);
+    // Only the open page's group lists its pages.
+    expect(css).toContain(".nav-pages");
+    expect(page).toContain("aria-expanded");
+  });
+
   it("keeps ticket setup alone under Tickets, and the tickets themselves under Logging", () => {
     const pagesIn = (group) => {
       const block = nav.split(/\n  \{\n    group: /).find((part) => part.startsWith(`"${group}"`));
       return [...block.matchAll(/\{ id: "(\w+)"/g)].map((match) => match[1]);
     };
     expect(pagesIn("tickets")).toEqual(["tickets"]);
-    expect(pagesIn("logs")).toEqual(["logging", "tickethistory"]);
+    expect(pagesIn("logs")).toEqual(["logging", "tickethistory", "activity", "problems"]);
     // Links to one ticket, or to a filtered list, from before the move still open it.
     expect(page).toContain('pageId === "tickets" && ["ticket", "status", "user"]');
   });

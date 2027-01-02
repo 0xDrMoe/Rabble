@@ -2,45 +2,51 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { pageSource } from "./helpers/pageSource.js";
 
-// The shared page look (page facts in headers, "Good to know" cards) reads the
-// page list and the guide, so a renamed page or topic must not leave them behind.
+// The look every page of a server shares: one header (pageHero), and a page that
+// is a list of sections (foldSection), which search finds by name.
 const page = pageSource();
-const guide = readFileSync(new URL("../src/dashboard/public/guide.js", import.meta.url), "utf8");
 const english = JSON.parse(readFileSync(new URL("../src/dashboard/public/locales/en.json", import.meta.url), "utf8"));
 
-const navPages = [...page.match(/const NAV = \[([\s\S]*?)\n\];/)[1].matchAll(/\{ id: "(\w+)"/g)].map((match) => match[1]);
-const ownLayout = JSON.parse(page.match(/const OWN_LAYOUT_PAGES = new Set\((\[[^\]]*\])\)/)[1]);
-const factPages = [...page.match(/const PAGE_FACTS = \{([\s\S]*?)\n\};/)[1].matchAll(/^  (\w+): \(/gm)].map((match) => match[1]);
-const guidePages = new Set([...guide.matchAll(/page: "(\w+)"/g)].map((match) => match[1]));
-const withGuidePages = [...page.matchAll(/withGuide\(\s*"(\w+)"/g)].map((match) => match[1]);
+const nav = page.match(/const NAV = \[([\s\S]*?)\n\];/)[1];
+const navPages = [...nav.matchAll(/\{ id: "(\w+)"/g)].map((match) => match[1]);
+const sections = [...page.match(/const PAGE_SECTIONS = \{([\s\S]*?)\n\};/)[1].matchAll(/^  (\w+): (\[[^\]]*\]),$/gm)].map(([, id, keys]) => [id, JSON.parse(keys)]);
 
 describe("dashboard page look", () => {
-  it("gives page facts only to real pages that keep the shared header", () => {
-    expect(factPages.length).toBeGreaterThan(10);
-    for (const id of factPages) {
-      expect(navPages, id).toContain(id);
-      expect(ownLayout, id).not.toContain(id);
-    }
-  });
-
-  it("names pages that exist in the list of pages redesigned on their own", () => {
-    for (const id of ownLayout) {
+  it("gives the shared header only to real pages", () => {
+    const withHeader = [...page.matchAll(/pageHero\(\s*"(\w+)"/g)].map((match) => match[1]);
+    expect(withHeader.length).toBeGreaterThan(15);
+    for (const id of withHeader) {
       expect(navPages, id).toContain(id);
     }
   });
 
-  it("puts a Good to know card only next to pages with a guide topic", () => {
-    expect(withGuidePages.length).toBeGreaterThan(0);
-    for (const id of withGuidePages) {
-      expect(guidePages.has(id), id).toBe(true);
+  it("lists for search only sections that are there, on pages that are there", () => {
+    expect(sections.length).toBeGreaterThan(20);
+    for (const [id, keys] of sections) {
+      expect(navPages, id).toContain(id);
+      expect(keys.length, id).toBeGreaterThan(0);
+      for (const key of keys) {
+        expect(english, `${id}: ${key}`).toHaveProperty(key);
+        // The title of a card somewhere: t("key"), or a name handed to a helper that makes one.
+        expect(page.split(`"${key}"`).length, `${id}: ${key}`).toBeGreaterThan(2);
+      }
+      // A result opens the first section with its title, so no two share one.
+      const titles = keys.map((key) => english[key]);
+      expect(new Set(titles).size, id).toBe(titles.length);
     }
   });
 
-  it("has an English label for every page fact", () => {
-    const keys = [...page.match(/const PAGE_FACTS = \{([\s\S]*?)\n\};/)[1].matchAll(/\bt\("(\w+)"/g)].map((match) => match[1]);
-    for (const key of keys) {
-      expect(english, key).toHaveProperty(key);
-    }
+  it("keeps the layout ids of cards whose title changed", () => {
+    expect(page).toContain('layoutAs("appealsSettings", ');
+    expect(page).toContain('layoutAs("guideHowTo", ');
+  });
+
+  it("only hides what is folded, so a form still reads and saves every field", () => {
+    const body = page.slice(page.indexOf("function foldSection("), page.indexOf("// The menu line that opens every section"));
+    expect(body).toContain("body.hidden = !next;");
+    expect(body).not.toMatch(/disabled/);
+    // A field the browser won't accept unfolds its section instead of failing silently.
+    expect(page).toContain("revealInvalid(form, views);");
   });
 
   it("names every Appearance choice in English", () => {

@@ -88,8 +88,10 @@ export function createLayoutBoards({ t, api, toast, remember, recall, userId }) 
   // the page's own order, where `span` is the card's usual width in columns.
   // Cards may sit deeper inside the container; they're lifted out while the
   // board is in charge and put back when it isn't.
-  // Returns { control }: the "Edit layout" bar to place above the container.
-  return function layoutBoard({ page, container, items: given }) {
+  // Returns { control, action }: the bar to place above the container, empty
+  // until someone edits, and action(), the "Edit layout" line for the page's
+  // menu. `onLeave` runs once editing ends, to put the focus back.
+  return function layoutBoard({ page, container, items: given, onLeave }) {
     const items = given.filter((item) => item?.element);
     const defaults = items.map(({ id, span }) => ({ id, span }));
     const elementOf = new Map(items.map((item) => [item.id, item.element]));
@@ -607,7 +609,7 @@ export function createLayoutBoards({ t, api, toast, remember, recall, userId }) 
       stopEditing();
       const changed = !same(before, arranged);
       render();
-      control.querySelector(".layout-edit")?.focus({ preventScroll: true });
+      onLeave?.();
       if (!changed) {
         return;
       }
@@ -620,7 +622,7 @@ export function createLayoutBoards({ t, api, toast, remember, recall, userId }) 
       stopEditing();
       arranged = before;
       render();
-      control.querySelector(".layout-edit")?.focus({ preventScroll: true });
+      onLeave?.();
     }
 
     function reset() {
@@ -634,17 +636,7 @@ export function createLayoutBoards({ t, api, toast, remember, recall, userId }) 
     function renderControl() {
       control.classList.toggle("is-editing", editing);
       if (!editing) {
-        const hidden = arranged.filter((item) => item.hidden).length;
-        control.replaceChildren(
-          h(
-            "button",
-            { type: "button", class: "ghost small layout-edit", onclick: startEditing },
-            icon("layout", "icon small"),
-            t("layoutEdit"),
-            hidden > 0 ? h("span", { class: "layout-count" }, t("layoutHiddenCount", { count: hidden })) : null,
-          ),
-          live,
-        );
+        control.replaceChildren(live);
         return;
       }
       const atDefault = isDefaultLayout(defaults, arranged);
@@ -715,6 +707,12 @@ export function createLayoutBoards({ t, api, toast, remember, recall, userId }) 
       }
     });
 
-    return { control };
+    // What opens editing, for the page's menu: { icon, text, run }.
+    const action = () => {
+      const hidden = arranged.filter((item) => item.hidden).length;
+      return editing ? null : { icon: "layout", text: [t("layoutEdit"), hidden > 0 ? t("layoutHiddenCount", { count: hidden }) : null].filter(Boolean).join(" · "), run: startEditing };
+    };
+
+    return { control, action };
   };
 }
