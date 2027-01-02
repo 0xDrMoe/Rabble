@@ -4,8 +4,7 @@
 // One day, one entry, one version (Moe's rule). Everything done on a day (UTC)
 // goes under that day's entry, however many pull requests it took:
 //   - The day has an entry already: add your lines to it and leave its version
-//     as it is. Later work on the same thing rewrites the line that is there,
-//     so the entry says what the day left.
+//     as it is.
 //   - It has none: put a new one at the top, and set the same version in
 //     package.json and package-lock.json. The number is the next one after the
 //     day before, with no gaps: the middle number goes up by one, or the last
@@ -15,6 +14,13 @@
 // leave out any group with nothing in it. Put the day's main feature first: a
 // folded entry shows its first line. tests/changelog.test.js checks all this.
 // Discord gets one update post a day too.
+//
+// Added and changed on the same day is only added (Moe's rule). When a feature
+// that came out today is changed again today, rewrite its line under Added to
+// say what it does now, and add nothing under Changed. A hotfix is the
+// exception: it gets its own line under Fixed. Changes to the Terms or the
+// Privacy Policy always keep their line: the policy says it can be found here.
+// The same goes for the day's update post in Discord.
 //
 // One feature, one entry (Moe's rule). Finetuning a feature that came out on an
 // earlier day goes into the entry it already has, so it says in a few short
@@ -98,15 +104,13 @@ export const CHANGELOG = [
           "The Overview's card for Rabble updates can now make a private **#rabble-updates** channel for you, so turning them on takes one press.",
           "Rabble news on the dashboard now names your servers that don't get it in Discord yet, with a link to set each one up.",
           "The home page now shows the newest Rabble news at the top, and **News** is in its top bar.",
-          "`/birthday set` and `/birthday show` now offer a menu to pick your time zone with one tap, so nobody has to type one.",
+          "**Birthdays in your own time**: the birthday greeting and role now arrive when your day starts in your own time zone, and the role comes off when your day ends. Pick your time zone with one tap in `/birthday set`. Without one, Rabble uses your country role's if that country has a single time zone, or else the server's. `/birthday upcoming` shows when each birthday starts.",
           "The home page has a link to add Rabble to your own account, for the commands that work in any server or DM.",
         ],
       },
       {
         title: "Changed",
         items: [
-          "**Birthdays in your own time**: the birthday greeting and role now arrive when your day starts in your own time zone, and the role comes off when your day ends. Save your time zone with `/time set`. Without one, Rabble uses your country role's if that country has a single time zone, or else the server's.",
-          "`/birthday upcoming` now shows when each birthday starts, in your own time, and lists the earliest first.",
           "The setup message is half as long and asks for one thing: open the dashboard and answer five quick questions.",
           "/checkup now says first when Rabble is missing the permissions it asks for.",
           "The card for Rabble updates stands out more while a server gets none, and shows the newest post.",
@@ -134,12 +138,9 @@ export const CHANGELOG = [
       {
         title: "Added",
         items: [
-          "**Rabble updates for your staff**: hear about new features and important changes in a staff channel. At most one post a day, and nobody gets pinged. Pick the channel in Quick setup, on the Overview or Logging page, or with /settings updates-channel, and move it or turn it off any time.",
-          "On Community servers that haven't chosen a channel, Rabble updates start by themselves where Discord already posts for your moderators, if Rabble can post there and members can't see it. Servers that turned them off get none.",
-          "If Rabble can't post in that channel yet, the dashboard shows how to let it in.",
-          "/test updates posts a sample.",
-          "**A role when staff close a ticket**, for example after a verification. Pick it for a whole panel or per ticket type. The Close ticket button asks staff first: close it with the role, close it without, or keep it open.",
-          "/tickets close has a give-role option, to close a ticket without giving the role.",
+          "**Rabble updates for your staff**: hear about new features and important changes in a staff channel. At most one post a day, and nobody gets pinged. Pick the channel in Quick setup, on the Overview or Logging page, or with /settings updates-channel, and move it or turn it off any time. /test updates posts a sample.",
+          "On Community servers that haven't chosen a channel, Rabble updates start by themselves where Discord already posts for your moderators, if members can't see it. If Rabble can't post there, the dashboard shows how to let it in. Servers that turned them off get none.",
+          "**A role when staff close a ticket**, for example after a verification. Pick it for a whole panel or per ticket type. Staff are asked before it's given, and /tickets close has a give-role option to close without it.",
         ],
       },
       {
@@ -147,8 +148,7 @@ export const CHANGELOG = [
         items: [
           "The extras that come with Pro now stop when a server's Pro ends, and work again once it has Pro. What you set up stays saved, and other features keep working.",
           "The dashboard shows which settings are paused without Pro.",
-          "The message Rabble posts when it's added to a server now always mentions Rabble updates.",
-          "Rabble updates, news DMs and the setup message now say where to turn updates off, instead of having a button for it.",
+          "News DMs now say where to turn them off, instead of having a button for it.",
           "A ticket's history on the dashboard shows names instead of IDs.",
           "The server checkup now also mentions channels that Rabble can't see.",
           "On phones, the language menu in the top bar is now a globe button.",
@@ -175,15 +175,13 @@ export const CHANGELOG = [
       {
         title: "Added",
         items: [
-          "Server templates: set up a gaming, creator, community or support server in one go, on the dashboard's new Templates page. See every channel, role and feature first, untick what you don't want, and Rabble adds the rest. It never changes or deletes what you already have.",
-          "Server templates can be undone: Rabble takes back the channels, roles and features one added, as long as nobody uses them yet.",
-          "Status page: every incident now says what was done about it, next to why it happened.",
+          "Server templates: set up a gaming, creator, community or support server in one go, on the dashboard's new Templates page. See every channel, role and feature first, untick what you don't want, and Rabble adds the rest. It never changes or deletes what you already have, and you can undo a template as long as nobody uses what it added.",
+          "Status page: every incident now says what was done about it, next to why it happened, and how Rabble came back after an outage.",
         ],
       },
       {
         title: "Changed",
         items: [
-          "When Rabble comes back after an outage, the status page says how: after a restart, on a new version or by itself.",
           "Members page: the list of people who left now opens right away.",
           "The feature pages and the Guide now mark the extras that come with Pro.",
           "The Terms of Service now say that the basic and safety features are free, and that extra features can stop working when Pro ends.",
@@ -309,8 +307,6 @@ export const CHANGELOG = [
           "**Pro page**: a new look that matches the home page, in three tabs that always sit in the same order: Plans, Compare and Questions. It is the same page whether you are signed in or not.",
           "**Pro page**: Free, Pro and Custom branding sit side by side, with one switch for paying by the month, by the year or once, and **What Pro adds** shows the extras that come with Pro at a glance.",
           "**Your Pro and billing**: everything that is yours moved to its own page in the dashboard, opened from the account menu: your plan and billing, the servers your Pro covers, gifts, your invite link and the free Pro request.",
-          "**Your Pro and billing**: a plan that covers more servers than new plans do now says it keeps them from your original plan.",
-          "Cards on both pages now line up. Cards that sit side by side are the same height, the plan cards keep their prices, lists and buttons level with each other, and forms use the full width of their card.",
           "**Compared to other bots**: the table now covers more bots and more features, and a new **Single-purpose bots** section shows bots that do one job Rabble already includes.",
         ],
       },
@@ -354,7 +350,6 @@ export const CHANGELOG = [
           "The free plan now has lower limits for tags, auto-responders, scheduled messages, role panels, ticket panels, level rewards, stat counters and open polls. Pro's limits went up for most of these, and for color roles, calendars and banned words.",
           "Servers that already had more than a new free limit keep every free limit from before, for good. Nothing saved is removed on any server.",
           "The monthly limit on AI requests is now your own optional cap. Credits decide how much the assistant can do.",
-          "Rabble news by DM is unchanged: it is still off unless you turn it on.",
         ],
       },
       {
@@ -372,7 +367,7 @@ export const CHANGELOG = [
       {
         title: "Added",
         items: [
-          "A set of commands now works anywhere for people who added Rabble to their own account, in DMs and in servers that don't have Rabble: `/remind`, `/userinfo`, `/whois`, `/avatar`, `/timestamp`, `/time`, `/coinflip`, `/roll`, `/choose`, `/8ball`, `/guide`, `/help`, `/botinfo`, `/ping` and `/mydata`.",
+          "A set of commands now works anywhere for people who added Rabble to their own account, in DMs and in servers that don't have Rabble: `/remind`, `/userinfo`, `/whois`, `/avatar`, `/timestamp`, `/time`, `/coinflip`, `/roll`, `/choose`, `/8ball`, `/guide`, `/help`, `/botinfo`, `/ping` and `/mydata`. Commands that need Rabble in the server aren't offered where it's missing.",
           "**Make it a quote** makes a quote card anywhere. Outside a server with Rabble the card is posted and nothing is saved.",
           "Reminders set outside a server with Rabble are your own list and always arrive by DM.",
           "**Rabble news**: an opt-in DM, now and then, about new features. It is off unless you turn it on, in the dashboard's account menu or with `/mydata`, and every news DM has a button to stop it.",
@@ -381,7 +376,7 @@ export const CHANGELOG = [
           "**Dropdown role panels**: a role panel can show its roles as one dropdown instead of buttons, which keeps a long list tidy, and members can pick several roles in one go. Choose it in `/rolepanel setup`, with `/rolepanel create`, or on the **Roles & panels** page.",
           "**Ticket block list**: `/tickets block` stops a member from opening tickets, `/tickets unblock` lets them again, and `/tickets blocked` lists who is blocked.",
           "**Boost thank-you**: the bot thanks members in a channel when they start boosting the server, in your own words. Set it with `/welcome boost` or on the **Welcome & leave** page, and try it with `/test boost`.",
-          "**Flagged media rule in automod**: removes pictures, videos and link previews that Discord itself marks as explicit, gore or self-harm, and can warn or time out like any other rule. The bot never opens the files. Explicit media is left alone in age-restricted channels.",
+          "**Flagged media rule in automod**: removes pictures, videos and link previews that Discord itself marks as explicit, gore or self-harm, and can warn or time out like any other rule. The bot never opens the files. Explicit media is left alone in age-restricted channels. The **Balanced** and **Strict** presets switch it on when you pick them.",
           "The rule also acts when Discord marks a picture a few seconds after it was posted, and on files sent with a ticket form.",
           "**Moderate from a right-click**: staff can right-click a member or a message, choose **Apps**, then **Moderate member** or **Moderate message**, and warn, time out, kick, ban or add a note from one short form. It does the same as the slash commands, and only lists what that moderator may do.",
           "**Moderate message** can delete the message in the same step.",
@@ -393,13 +388,10 @@ export const CHANGELOG = [
       {
         title: "Changed",
         items: [
-          "Commands that need Rabble in the server are no longer offered in servers that don't have it.",
-          "A command used in a server that doesn't have Rabble is now followed by a note saying it needs Rabble there.",
           "The dashboard's login cookies have new names, listed in the **Privacy Policy**. Nobody is logged out by the change.",
           "**Automod reads forwarded messages and polls**: a forward is checked as the message it carries, and a poll's question and answers are checked for scam links, banned words, invites and links.",
-          "The **Balanced** and **Strict** automod presets switch the new rule on when you pick them. Servers already on a preset keep their setup until they do.",
           "**Pick-one questions** in ticket forms show every choice at once when there are up to 5, instead of a dropdown.",
-          "A hint on a list or file question now shows under the question.",
+          "A hint on a list question now shows under the question.",
         ],
       },
       {
@@ -419,14 +411,14 @@ export const CHANGELOG = [
       {
         title: "Added",
         items: [
-          "**Now playing card**: the music player shows the song with its artwork beside it, the next songs under an **Up next** fold, and a **⋯** menu with Back, Shuffle, Loop, Lyrics, Send to my DMs and Open the song.",
+          "**Now playing card**: the music player shows the song with its artwork beside it, the next songs under an **Up next** fold, and Pause, Skip, Stop and Queue as its main buttons. A **⋯** menu has Back, Shuffle, Loop, Lyrics, Send to my DMs and Open the song.",
           "**Colour picker**: the `/embed` form lets you pick the embed's colour instead of typing a hex code.",
           "**`/purge everywhere`**: deletes one member's newest messages in every channel at once, with a transcript in the mod log.",
           "**Messages on `/userinfo`**: the card shows how many messages a member has sent in the server.",
           "**Song as the voice channel's status**: while music plays, the line under the voice channel's name shows the song. A status a member wrote is left alone. Turn it off on the Music page or with `/music settings channel-status`.",
           "**Voice status log**: the server log can post when a voice channel's status is set, changed or cleared, and who did it.",
-          "**Card layouts**: `/botinfo`, `/serverinfo`, `/userinfo`, `/roleinfo` and the **User info** app now answer with cards, with the picture beside the text and the link buttons inside the card.",
-          "**Folding sections**: long lists such as roles, key permissions and server features fold away under a heading that sums them up. Open one to read it all.",
+          "**Card layouts**: `/botinfo`, `/serverinfo`, `/userinfo`, `/roleinfo`, `/help`, `/guide` and the **User info** app now answer with cards, with the picture beside the text and the link buttons inside the card.",
+          "**Folding sections**: long lists such as roles, key permissions and server features, and each part of a `/help` or `/guide` topic, fold away under a heading that sums them up. Open one to read it all.",
           "`/botinfo` shows what's new in the latest version, with a button to the changelog.",
           "`/userinfo` says when a member is server muted or deafened in voice.",
           "**Server tags on `/userinfo`**: the card shows the server tag a person wears beside their name, and says when it is this server's own.",
@@ -436,8 +428,6 @@ export const CHANGELOG = [
       {
         title: "Changed",
         items: [
-          "The music player's main buttons are Pause, Skip, Stop and Queue. The rest moved into the **⋯** menu.",
-          "`/help` and `/guide` pages are cards with a folding section for each part of a topic, and for each way to run a command.",
           "`/userinfo` lists up to 60 of a member's roles.",
           "**Exact member counts**: `/roleinfo`, `/role list` and `/role delete` take each role's member count from Discord, so the numbers are right on a server of any size and show at once.",
           "**Bigger files in logs**: deleted and edited messages keep attachments of up to 20 MB in the log, up from 10 MB, and quote GIFs can be larger before they are made smaller.",
@@ -586,8 +576,7 @@ export const CHANGELOG = [
         items: [
           "**Custom branding plan**: everything in Pro, plus your own bot on the servers you choose. Monthly or yearly, on the Pro page.",
           "**Lifetime plans**: pay once for Pro or Custom branding and keep it, with nothing to renew.",
-          "**Quick setup** on the dashboard: four short questions set up logs, moderators, spam protection and welcome messages in one pass. It opens right after you add Rabble, and from the Setup card on the Overview.",
-          "Quick setup can make a private logs channel for you.",
+          "**Quick setup** on the dashboard: four short questions set up logs, moderators, spam protection and welcome messages in one pass, and it can make a private logs channel for you. It opens right after you add Rabble, and from the Setup card on the Overview.",
           "**Buttons in custom commands**: up to 3 under an answer. A button can open a link, give or take a role, or show another custom command privately.",
           "**Limits for custom commands**: let only chosen roles post an answer, or allow it only in chosen channels. Set both under **Buttons and limits** on the Custom commands page.",
           "**Feature pages** on the site: one page each for moderation, automod, tickets, leveling, welcome and autoroles, server logs, role panels, raid and anti-nuke, giveaways and polls, custom commands, feeds and music. Each says what you get, how to set it up, and links to the Guide. Find them under **Features** in the footer, the home page and search.",
@@ -684,7 +673,7 @@ export const CHANGELOG = [
       {
         title: "Added",
         items: [
-          "A server can have up to 5 staff roles and up to 5 mod roles. A member with any one of them counts, for `/country-staff`, every moderation command, tickets and automod.",
+          "A server can have up to 5 staff roles and up to 5 mod roles, set on the dashboard or with `/settings staff-role` and `/settings mod-role`. A member with any one of them counts, for `/country-staff`, every moderation command, tickets and automod. The role you had is kept.",
           "Edit layout on the dashboard: arrange the cards of the Overview and of every settings page your own way. Drag a card to move it, drag its edge to make it wider or taller, hide the cards you don't use, and reset to the default at any time.",
           "Every layout change also works with the keyboard and on touch screens. On a phone the cards stay in one column.",
           "Your layout is saved to your account, so it follows you to any browser you log in from.",
@@ -693,8 +682,6 @@ export const CHANGELOG = [
       {
         title: "Changed",
         items: [
-          "The dashboard's Staff roles and Mod roles settings are lists you add roles to, shown in your server's role order. The role you had is kept.",
-          "`/settings staff-role` and `/settings mod-role` add a role, or remove it if it already is one.",
           "Test messages now ping the same roles and people as the real message, in every channel, so you can check that a ping works. This covers `/test` and the dashboard's test buttons.",
           "A test never pings @everyone or @here.",
         ],
@@ -733,8 +720,8 @@ export const CHANGELOG = [
         items: [
           "Staff commands work as soon as a role is allowed: the mod role and roles given a command on the Permissions page no longer need to be added under Discord's Server Settings → Integrations.",
           "Staff commands now show in everyone's command list. Only members who are allowed can use them, and admins can still hide commands under Integrations.",
-          "Roles with admin or moderator permissions can no longer be given to many members at once with `/massrole` or `/role in`, by anyone.",
-          "`/role add`, `/role change` and `/temprole add` only give a role with admin or moderator permissions when the server owner or an administrator runs them.",
+          "Roles with admin or moderator permissions can no longer be given to many members at once with `/massrole`, by anyone.",
+          "`/role add` and `/temprole add` only give a role with admin or moderator permissions when the server owner or an administrator runs them.",
           "The website loads faster: visitors no longer download the dashboard, and pages are kept by the browser between visits.",
           "Guide links inside a server's dashboard open the public Guide, so a Guide address is the same for everyone. Old links still work.",
           "Website: pages load their numbers with fewer requests, and search engines and link previews can read every public page.",
@@ -780,7 +767,7 @@ export const CHANGELOG = [
       {
         title: "Added",
         items: [
-          "Rabble Pro: higher limits for servers that want more, at about double the free plan. Free keeps every feature, with no ads, and safety tools work the same on both plans.",
+          "Rabble Pro: higher limits for servers that want more, at about double the free plan. Free keeps every feature, with no ads, and safety tools work the same on both plans. Servers already above a free limit keep everything they have.",
           "A 7-day free Pro trial, once per server.",
           "Pay for Pro monthly or yearly by card. One subscription covers 3 servers you pick, and you can manage billing or cancel at any time.",
           "A Pro page with your plan, renewal date, servers used, a full Free vs Pro table and billing answers.",
@@ -791,7 +778,7 @@ export const CHANGELOG = [
           "An optional supporter role in your server for whoever gives it Pro.",
           "Your own footer text on the bot's embeds (Pro).",
           "Automatic settings backups on Pro, daily or weekly, restored with one click.",
-          "Faster feed checks and 15 and 30 minute repeats for scheduled messages on Pro, and a 3-hour repeat for everyone.",
+          "Faster feed checks, more AI ticket assistant use and 15 and 30 minute repeats for scheduled messages on Pro, and a 3-hour repeat for everyone.",
           "A 90-day leaderboard period on Pro.",
           "Referrals: share your link and get a free month for every new subscriber it brings.",
           "A free Pro program for non-profit, education, partner and community servers, applied for on the Pro page.",
@@ -802,10 +789,7 @@ export const CHANGELOG = [
       {
         title: "Changed",
         items: [
-          "Each server shows its plan (Free, Pro or Trial) in the server list, sidebar and Overview, and every limited list shows its free and Pro limits.",
-          "Servers already above a free limit keep everything they have, and it keeps working.",
           "The Activity page keeps more history: 500 changes on free, up to 2,000 on Pro.",
-          "Pro servers get more AI ticket assistant use each month.",
           "Clearer promises on the home page, with a banner confirming we never sell your personal data.",
           "Server log: deleting or editing messages in a log channel is no longer logged.",
           "Home page and status page totals for members, commands, cases and tickets are now rounded down to the nearest hundred.",
@@ -844,7 +828,7 @@ export const CHANGELOG = [
           "Smaller Appearance menu that fits on one screen and closes when you click outside it.",
           "Refreshed home page: simpler layout, a livelier background and gentle animations.",
           "Every permission the bot asks for is explained under Questions on the home page.",
-          "Feeds, form feeds and bump reminders can ping several roles.",
+          "Feeds and bump reminders can ping several roles.",
           "Log, warning and ignore settings moved from /settings to the dashboard.",
           "Dashboard error messages follow your language.",
           "Faster home page.",
@@ -1110,7 +1094,7 @@ export const CHANGELOG = [
       {
         title: "Changed",
         items: [
-          "Dashboard overhaul: automod presets, leveling curves, per-event log channels, ticket and role panel editors, and shared message variables.",
+          "Dashboard overhaul: automod presets, leveling curves, per-event log channels, and shared message variables.",
           "Country roles are optional for new servers.",
           "Faster message handling.",
         ],
@@ -1182,13 +1166,6 @@ export const CHANGELOG = [
           "Numbered cases.",
           "Server logs.",
           "Mod role.",
-        ],
-      },
-      {
-        title: "Changed",
-        items: [
-          "Refreshed dashboard design and faster log posting.",
-          "Redesigned dashboard navigation.",
         ],
       },
     ],
