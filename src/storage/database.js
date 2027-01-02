@@ -1909,6 +1909,25 @@ const MIGRATIONS = [
   SELECT 'honeypot_caught', COUNT(*) FROM cases WHERE reason LIKE 'Honeypot · posted in %'
   ON CONFLICT (name) DO NOTHING;
   `,
+  // 114: why servers removed the bot, as the people who manage them answered
+  // on the dashboard (stats/removalAnswers.js). removal_answers names no
+  // server and no person; removal_answered only says which removal was
+  // answered, so each is asked about once.
+  `
+  CREATE TABLE IF NOT EXISTS removal_answers (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    reason    TEXT    NOT NULL,
+    note      TEXT,
+    stayed_ms INTEGER,
+    source    TEXT,
+    at        INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS removal_answers_by_time ON removal_answers (at);
+  CREATE TABLE IF NOT EXISTS removal_answered (
+    guild_id TEXT    PRIMARY KEY,
+    left_at  INTEGER NOT NULL
+  ) WITHOUT ROWID;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

@@ -41,7 +41,7 @@ const FEATURE_PARTS = [
         summary: "The few things to do once, after Rabble joins a server. The **Setup** card on the Overview page ticks them off as you go, and you can skip the ones you don't need.",
         who: "Admins (Manage Server).",
         steps: [
-          "**Open the dashboard.** When Rabble joins, it posts a setup message with an **Open dashboard** button. Five quick questions there cover the basics. `/dashboard` gives anyone the same link later, and the dashboard only shows what they may manage.",
+          "**Open the dashboard.** When Rabble joins, it posts a setup message with an **Open dashboard** button. Five quick questions there cover the basics, and the last step has something to try that shows up in Discord right away. `/dashboard` gives anyone the same link later, and the dashboard only shows what they may manage.",
           "**Does the setup message say Rabble was added without its permissions?** Press **Fix permissions** under it and confirm on Discord's page. Nothing else in your server changes. `/checkup` and the Overview's **Server checkup** have the same button.",
           "**Starting from scratch?** The **Templates** page adds the channels, roles and features of a whole server in one go. Then carry on below.",
           "**Check the bot's role.** Drag it above every role it should give or take (country roles, autoroles, level rewards, the quarantine role) in *Server Settings → Roles*. The bot can never manage a role at or above its own.",

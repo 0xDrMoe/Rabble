@@ -97,6 +97,7 @@ const showVoiceTime = dashboardPage("showVoiceTime");
 const showCountry = dashboardPage("showCountry");
 const showAccess = dashboardPage("showAccess");
 const showOverview = dashboardPage("showOverview");
+const showRemoved = dashboardPage("showRemoved");
 const showTemplates = dashboardPage("showTemplates");
 const showCases = dashboardPage("showCases");
 const showMembers = dashboardPage("showMembers");
@@ -962,14 +963,23 @@ function translateApiMessage(data) {
 
 // Shows a friendly message for anything that went wrong, except a logged-out session.
 function failed(error) {
+  const message = failureText(error);
+  if (message) {
+    toast(message, "error");
+  }
+}
+
+// The same message as text, for a place a toast can't be seen from (a window
+// over the page). Empty for a logged-out session.
+function failureText(error) {
   if (error instanceof ApiError && error.status === 401) {
-    return;
+    return "";
   }
   const messages = { 403: t("errorForbidden"), 404: t("errorNotFound"), 429: t("errorTooFast") };
   const message = error instanceof ApiError && error.body?.message ? error.body.message : messages[error.status];
   // A server error carries a code that matches the dashboard's log line.
   const ref = error instanceof ApiError && typeof error.body?.ref === "string" ? error.body.ref : null;
-  toast(message ?? (ref ? t("errorGenericRef", { ref }) : t("errorGeneric")), "error");
+  return message ?? (ref ? t("errorGenericRef", { ref }) : t("errorGeneric"));
 }
 
 // --- Account -----------------------------------------------------------------
@@ -4759,6 +4769,12 @@ async function route() {
       await showHome();
     }
   } catch (error) {
+    // The bot was removed from this server: its manager is told so, and asked why.
+    const removed = match && error instanceof ApiError && error.body?.error === "bot-not-in-server" && (await showRemoved(match[1]).catch(() => false));
+    if (removed) {
+      updatePageMeta();
+      return;
+    }
     failed(error);
     if (!(error instanceof ApiError && error.status === 401) && match) {
       show(h("p", { class: "muted empty" }, t("errorGeneric")), h("a", { class: "button ghost", href: "/servers" }, t("backToServers")));
@@ -4871,7 +4887,7 @@ start();
 // What dashboard.js uses from here.
 export {
   aiReady, api, ApiError, automationOn, AUTOMOD_RULES, canManageGuild, card, CHANNEL, channelLabel, channelPrefix, closeMenus, currentUrl, DAY_MS,
-  discordPermissionLabel, earlyStageNote, failed, field, fillPermissionSlot, filterKeys, formatCount, formatDate, formatDuration, formatMoney, formatNumber,
+  discordPermissionLabel, earlyStageNote, failed, failureText, field, fillPermissionSlot, filterKeys, formatCount, formatDate, formatDuration, formatMoney, formatNumber,
   formatShortDate, formatUptime, GUIDE_TOPICS, guideEnglish, guideEnglishNote, guideLink, guideText, guildIcon, guildPlan, hero,
   INCIDENT_STAGES, INCIDENT_TONES, incidentAnswerBoxes, incidentBadge, incidentSeenText, incidentStageName, incidentSteps, incidentTitle, incidentUpdateText,
   incidentWhen, initials, isMac,
