@@ -125,10 +125,6 @@ const showProblems = dashboardPage("showProblems");
 
 
 const LANGUAGES = { en: "English", es: "Español", de: "Deutsch", fr: "Français", pt: "Português", it: "Italiano", ar: "العربية" };
-const AUTOMOD_RULES = ["scamLinks", "flaggedMedia", "bannedWords", "invites", "links", "mentions", "spam", "duplicates", "caps", "emojis", "lines", "zalgo"];
-// The starboard's limits and defaults (community/starboard.js).
-const STARBOARD_DEFAULTS = { threshold: 3, emoji: "⭐" };
-const MAX_ROLE_MULTIPLIERS = 10;
 const CHANNEL = { TEXT: 0, VOICE: 2, CATEGORY: 4, ANNOUNCEMENT: 5, FORUM: 15 };
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -173,21 +169,23 @@ const DEFAULT_APPEARANCE = {
 
 // The pages of one server, in sidebar groups. `manage` pages need Manage
 // Server; the others are also open to dashboard roles. `on` says whether the
-// feature is switched on, for the dot in the sidebar and the overview.
+// feature is switched on, for the dot in the sidebar and the overview. A group
+// with one page is a plain link in the sidebar (Overview, Ticket setup), and a
+// `footer` page is listed at the sidebar's foot instead.
 const NAV = [
   {
     group: "general",
+    icon: "home",
+    tone: "blue",
     pages: [
       { id: "overview", icon: "home", tone: "blue" },
-      { id: "guide", icon: "book", tone: "green" },
-      { id: "templates", icon: "layout", tone: "pink", manage: true },
-      { id: "activity", icon: "activity", tone: "purple", manage: true },
-      { id: "problems", icon: "alert", tone: "amber", manage: true },
-      { id: "counters", icon: "chart", tone: "blue", manage: true },
+      { id: "guide", icon: "book", tone: "green", footer: true },
     ],
   },
   {
     group: "moderation",
+    icon: "gavel",
+    tone: "red",
     pages: [
       { id: "cases", icon: "folder", tone: "pink" },
       { id: "members", icon: "users", tone: "purple" },
@@ -199,12 +197,16 @@ const NAV = [
   },
   {
     group: "tickets",
+    icon: "ticket",
+    tone: "cyan",
     pages: [
       { id: "tickets", icon: "ticket", tone: "cyan", manage: true, on: (s) => Boolean(s.tickets?.channelId) || (s.ticketPanels ?? []).length > 0 },
     ],
   },
   {
     group: "protection",
+    icon: "shield",
+    tone: "blue",
     pages: [
       { id: "automod", icon: "bot", tone: "blue", manage: true, on: (s) => Boolean(s.automod?.enabled) },
       { id: "raid", icon: "shield", tone: "red", manage: true, on: (s) => Boolean(s.joinGate?.minAgeDays || s.joinGate?.noAvatar || s.joinGate?.alertJoins) },
@@ -214,6 +216,8 @@ const NAV = [
   },
   {
     group: "community",
+    icon: "users",
+    tone: "green",
     pages: [
       { id: "welcome", icon: "userPlus", tone: "pink", manage: true, on: (s) => Boolean(s.welcomeChannelId || s.welcomeDm || s.welcomeDmEmbed || s.leaveChannelId || s.boostThanks) },
       { id: "roles", icon: "layers", tone: "green", manage: true, on: (s) => Boolean(s.rolePersist?.enabled) || (s.autoroleIds ?? []).length > 0 || (s.rolePanels ?? []).length > 0 },
@@ -225,6 +229,8 @@ const NAV = [
   },
   {
     group: "fun",
+    icon: "gamepad",
+    tone: "pink",
     pages: [
       { id: "music", icon: "music", tone: "pink", manage: true },
       { id: "starboard", icon: "star", tone: "amber", manage: true, on: (s) => Boolean(s.starboard?.channelId) },
@@ -236,6 +242,8 @@ const NAV = [
   },
   {
     group: "messages",
+    icon: "message",
+    tone: "purple",
     pages: [
       { id: "embeds", icon: "edit", tone: "purple", manage: true },
       { id: "scheduled", icon: "calendar", tone: "blue", manage: true },
@@ -247,30 +255,74 @@ const NAV = [
   },
   {
     group: "feeds",
+    icon: "rss",
+    tone: "amber",
     pages: [
       { id: "feeds", icon: "rss", tone: "amber", manage: true },
       { id: "forms", icon: "file", tone: "green", manage: true },
+      { id: "counters", icon: "chart", tone: "blue", manage: true },
     ],
   },
   {
     group: "logs",
+    icon: "list",
+    tone: "cyan",
     pages: [
       { id: "logging", icon: "list", tone: "amber", manage: true, on: (s) => Boolean(s.logsChannelId || s.serverLogChannelId) },
       { id: "tickethistory", icon: "clock", tone: "cyan" },
+      { id: "activity", icon: "activity", tone: "purple", manage: true },
+      { id: "problems", icon: "alert", tone: "amber", manage: true },
     ],
   },
   {
     group: "settings",
+    icon: "sliders",
+    tone: "purple",
     pages: [
       { id: "access", icon: "key", tone: "purple", manage: true },
       { id: "branding", icon: "palette", tone: "pink", manage: true },
       { id: "custombot", icon: "bot", tone: "purple", manage: true },
       { id: "backup", icon: "archive", tone: "cyan", manage: true },
+      { id: "templates", icon: "layout", tone: "pink", manage: true },
       { id: "ai", icon: "sparkles", tone: "purple", manage: true, on: (s) => Boolean(s.ticketAi?.enabled), soon: () => !aiReady() },
     ],
   },
 ];
 const PAGES = NAV.flatMap((section) => section.pages.map((page) => ({ ...page, group: section.group })));
+
+// What search finds inside a server's pages: the titles of their sections, by
+// string name, so "slowmode" leads straight to it on Channel automation. A
+// result opens its page with that section unfolded (showAskedSection in
+// dashboard.js). A section called what its page is called isn't listed.
+const PAGE_SECTIONS = {
+  moderation: ["sectionRoles", "thresholdsTitle", "sectionModLog", "sectionQuarantine", "sectionDehoist"],
+  appeals: ["appealsList", "appealsSettings", "appealsQuestions"],
+  applications: ["applicationForms", "applicationsReceived"],
+  tickets: ["ticketSectionSetup", "ticketCategoryQuestions", "ticketSectionPanel", "ticketSectionNew", "ticketSectionClose"],
+  automod: ["amListsTitle", "amTestTitle", "amRulesTitle", "amPunishTitle", "amExemptRoles", "amExemptChannels", "mediaOnlyTitle"],
+  raid: ["raidGateTitle", "raidAlertTitle", "raidJoinsTitle", "raidRecentTitle", "raidNativeTitle", "raidLockdownTitle"],
+  antinuke: ["antinukeLimits", "antinukeTrusted"],
+  welcome: ["sectionWelcome", "sectionLeave", "welcomeDm", "sectionMilestones", "sectionBoostThanks", "sectionInviteTracking"],
+  roles: ["sectionAutoroles", "sectionBotAutoroles", "sectionPersist", "sectionRoleConfirm", "sectionRolePanels"],
+  colors: ["colorWizardTitle", "sectionColorList", "sectionColorOptions", "sectionColorAccess"],
+  country: ["countryWhere", "placesTitle", "countryGuideTitle", "countryGuidePostTitle"],
+  levels: ["levelsAnnounceTitle", "levelsRewardsTitle", "levelsRatesTitle", "levelsCurveTitle", "weeklyBoardTitle", "levelsExtrasTitle", "levelsNoXpChannels", "levelsNoXpRoles", "levelsBoard", "levelImportTitle", "boardArchiveTitle"],
+  music: ["musicSectionControl", "musicSectionPlayback", "musicSectionSources"],
+  quotes: ["sectionQuoteLook", "sectionQuoteAccess", "sectionQuoteReaction", "sectionQuoteBook"],
+  economy: ["economySettings", "economyShop", "economyTop"],
+  events: ["eventsCalendars", "eventsUpcoming", "eventsEventCard", "eventsManagers"],
+  embeds: ["embedOpenTitle", "embedRecent"],
+  scheduled: ["scheduledNew", "scheduledUpcoming"],
+  sticky: ["stickyNew"],
+  automation: ["autoPublishTitle", "autoThreadsTitle", "keepAliveTitle", "autoDeleteTitle", "autoSlowmodeTitle", "autoReactionsTitle", "countingTitle", "bumpTitle", "linkPreviewsTitle"],
+  feeds: ["feedsNew"],
+  forms: ["formsNew"],
+  counters: ["countersNew"],
+  logging: ["logWhereTitle", "weeklyReportTitle", "updatesTitle", "logQuickTitle", "logRoutesTitle", "sectionServerLog", "logOptionsTitle", "sectionTicketLog", "ignoredChannels", "ignoredRoles"],
+  tickethistory: ["ticketBlocksTitle"],
+  access: ["permChoose"],
+  backup: ["backupDownloadTitle", "backupRestoreTitle", "autoBackupTitle"],
+};
 
 // The page's address without the origin: "/g/<id>/cases?user=1".
 function currentUrl() {
@@ -458,7 +510,7 @@ function guildIcon(guild, size = "md") {
     : h("span", { class: `guild-icon ${size} placeholder`, "aria-hidden": "true" }, initials(guild.name));
 }
 
-function hero(title, intro, tone, { iconName, extra, lead, banner, eyebrow, facts } = {}) {
+function hero(title, intro, tone, { iconName, extra, lead, banner, eyebrow } = {}) {
   return h(
     "header",
     { class: `hero tone-${tone}${banner ? ` hero-banner ${banner}` : ""}` },
@@ -469,29 +521,11 @@ function hero(title, intro, tone, { iconName, extra, lead, banner, eyebrow, fact
       eyebrow ? h("span", { class: "hero-eyebrow" }, eyebrow) : null,
       h("h1", {}, title),
       intro ? h("p", {}, intro) : null,
-      facts?.length ? h("ul", { class: "hero-facts", "aria-label": t("pageFactsLabel") }, facts) : null,
     ),
     extra ? h("div", { class: "hero-extra" }, extra) : null,
   );
 }
 
-// --- Page facts: a glance at how a page is set up, in its header -------------------
-//
-// Each entry reads the saved settings and returns [{ icon, label, value, state }],
-// where state is "on", "off" or "unset" (shown muted). They're rebuilt after every
-// save, so they always match what's saved. Pages redesigned on their own (the
-// overview, members, protection pages and so on) keep their own headers.
-
-const factChannel = (data, id) => (id ? channelName(data, id) : null);
-const factRole = (data, id) => (id ? roleName(data, id) : null);
-// The highest of several roles, with "+2" when there are more; null for none.
-function factRoles(data, ids = []) {
-  const known = data.roles.filter((role) => ids.includes(role.id));
-  const first = known[0]?.id ?? ids[0];
-  return first ? `${roleName(data, first)}${ids.length > 1 ? ` +${ids.length - 1}` : ""}` : null;
-}
-const factOnOff = (on) => ({ value: t(on ? "featureOn" : "featureOff"), state: on ? "on" : "off" });
-const factCount = (count, max) => ({ value: max ? `${formatNumber(count)}/${formatNumber(max)}` : formatNumber(count), state: count > 0 ? "on" : "unset" });
 // --- Plans (public/planLimits.js) -----------------------------------------------
 // The open server's plan, "free" or "pro", from GET /api/guilds/:id.
 const guildPlan = () => state.guild?.plan?.id ?? Plan.FREE;
@@ -499,140 +533,6 @@ const guildPlan = () => state.guild?.plan?.id ?? Plan.FREE;
 const planLimit = (key) => state.guild?.plan?.limits?.[key] ?? limitFor(guildPlan(), key);
 // "Pro" next to a server's name, or (with another title) something that comes with Pro.
 const proBadge = (titleKey = "planProTitle") => h("span", { class: "pro-badge", title: t(titleKey) }, icon("sparkles", "icon small"), t("planBadgePro"));
-
-const factValue = (value, emptyKey = "notSet") => (value ? { value } : { value: t(emptyKey), state: "unset" });
-
-const PAGE_FACTS = {
-  welcome: (s, data) => [
-    { icon: "userPlus", label: t("factWelcomeChannel"), ...factValue(factChannel(data, s.welcomeChannelId), "featureOff") },
-    { icon: "send", label: t("factWelcomeDm"), ...factOnOff(Boolean(s.welcomeDm || s.welcomeDmEmbed)) },
-    { icon: "userX", label: t("factLeaveChannel"), ...factValue(factChannel(data, s.leaveChannelId), "featureOff") },
-  ],
-  roles: (s) => [
-    { icon: "userPlus", label: t("factAutoroles"), ...factCount((s.autoroleIds ?? []).length, planLimit("autoroles")) },
-    { icon: "layers", label: t("factRolePanels"), ...factCount((s.rolePanels ?? []).length, planLimit("rolePanels")) },
-    { icon: "repeat", label: t("factRolePersist"), ...factOnOff(Boolean(s.rolePersist?.enabled)) },
-  ],
-  colors: (s, data) => [
-    { icon: "palette", label: t("factColorRoles"), ...factCount((s.colorRoles ?? []).length) },
-    { icon: "image", label: t("factColorPicture"), ...factOnOff(s.colorOptions?.image !== false) },
-    { icon: "hash", label: t("factChannel"), ...factValue(factChannel(data, s.colorOptions?.channelId), "factAnyChannel") },
-  ],
-  honeypot: (s, data) => [
-    { icon: "hash", label: t("factChannel"), ...factValue(factChannel(data, s.honeypot?.channelId), "featureOff") },
-    { icon: "userX", label: t("factHoneypotAction"), value: t(`honeypotActionShort_${s.honeypot?.action ?? "softban"}`) },
-    { icon: "alert", label: t("factHoneypotWarning"), ...factOnOff(s.honeypot?.warning !== false) },
-  ],
-  starboard: (s, data) => [
-    { icon: "hash", label: t("factChannel"), ...factValue(factChannel(data, s.starboard?.channelId), "featureOff") },
-    { icon: "star", label: t("factStarsNeeded"), value: formatNumber(s.starboard?.threshold ?? STARBOARD_DEFAULTS.threshold) },
-    { icon: "smile", label: t("factEmoji"), value: s.starboard?.emoji || STARBOARD_DEFAULTS.emoji },
-  ],
-  quotes: (s, data) => [
-    { icon: "message", label: t("factQuoteBook"), ...factOnOff(s.quotes?.enabled !== false) },
-    { icon: "hash", label: t("factChannel"), ...factValue(factChannel(data, s.quotes?.channelId), "factQuoteHere") },
-  ],
-  birthdays: (s, data) => [
-    { icon: "hash", label: t("factChannel"), ...factValue(factChannel(data, s.birthdays?.channelId), "featureOff") },
-    { icon: "cake", label: t("factBirthdayRole"), ...factValue(factRole(data, s.birthdays?.roleId), "factNone") },
-    { icon: "clock", label: t("factTimeZone"), ...factValue(s.birthdays?.timezone ?? null, "factUtc") },
-  ],
-  levels: (s) => [
-    { icon: "trophy", label: t("factLeveling"), ...factOnOff(Boolean(s.leveling?.enabled)) },
-    { icon: "gift", label: t("factLevelRewards"), ...factCount((s.leveling?.rewards ?? []).length, planLimit("levelRewards")) },
-    { icon: "zap", label: t("factXpBoosts"), ...factCount((s.leveling?.roleMultipliers ?? []).length, MAX_ROLE_MULTIPLIERS) },
-  ],
-  voicetime: (s) => [{ icon: "volume", label: t("factVoiceTime"), ...factOnOff(s.voiceTime !== false) }],
-  counters: (s) => [{ icon: "chart", label: t("factCounters"), ...factCount((s.statsCounters ?? []).length) }],
-  tags: (s) => [{ icon: "tag", label: t("factSavedAnswers"), ...factCount((s.tags ?? []).length, planLimit("tags")) }],
-  responders: (s) => [{ icon: "repeat", label: t("factResponders"), ...factCount((s.autoResponders ?? []).length, planLimit("autoResponders")) }],
-  automation: (s) => [
-    { icon: "zap", label: t("factAutomationRules"), ...factCount(AUTOMATION_LISTS.reduce((total, key) => total + (s.channelAutomation?.[key] ?? []).length, 0)) },
-    { icon: "hash", label: t("factCounting"), ...factOnOff(Boolean(s.channelAutomation?.countingChannelId)) },
-    { icon: "bell", label: t("factBump"), ...factOnOff(Boolean(s.channelAutomation?.bump)) },
-  ],
-  moderation: (s, data) => [
-    { icon: "shield", label: t("factModRole"), ...factValue(factRoles(data, s.modRoleIds ?? [])) },
-    { icon: "alert", label: t("factWarnSteps"), ...factCount((s.warnThresholds ?? []).length, MAX_WARN_THRESHOLDS) },
-    { icon: "list", label: t("factModLog"), ...factValue(factChannel(data, s.modLogChannelId ?? s.logsChannelId)) },
-  ],
-  logging: (s, data) => [
-    { icon: "list", label: t("factLogsChannel"), ...factValue(factChannel(data, s.logsChannelId)) },
-    { icon: "activity", label: t("factServerLog"), ...factValue(factChannel(data, s.serverLogChannelId), "featureOff") },
-    { icon: "eyeOff", label: t("factEventsOff"), value: formatNumber((s.disabledLogEvents ?? []).length) },
-  ],
-  automod: (s) => [
-    { icon: "bot", label: t("factAutomod"), ...factOnOff(Boolean(s.automod?.enabled)) },
-    { icon: "check", label: t("factRulesOn"), ...factCount(AUTOMOD_RULES.filter((rule) => s.automod?.rules?.[rule]?.enabled).length, AUTOMOD_RULES.length) },
-  ],
-  access: (s) => [
-    { icon: "key", label: t("factDashboardRoles"), ...factCount((s.dashboardRoleIds ?? []).length, planLimit("dashboardRoles")) },
-    { icon: "sliders", label: t("factPreset"), ...factValue(s.permissionPreset ? presetName(s.permissionPreset) : null, "permPresetNone") },
-  ],
-};
-
-function heroFacts(pageId, data) {
-  const build = PAGE_FACTS[pageId];
-  if (!build || !data?.settings || !canManageGuild(data)) {
-    return [];
-  }
-  try {
-    return build(data.settings, data).map((fact) =>
-      h(
-        "li",
-        { class: `hero-fact${fact.state ? ` is-${fact.state}` : ""}` },
-        h("span", { class: "hero-fact-icon", "aria-hidden": "true" }, icon(fact.icon, "icon small")),
-        h("span", { class: "hero-fact-text" }, h("span", { class: "hero-fact-label" }, fact.label), h("strong", { class: "hero-fact-value" }, fact.value)),
-      ),
-    );
-  } catch {
-    // A fact that can't be read never breaks the page.
-    return [];
-  }
-}
-
-// The header of a server page, from its entry in NAV.
-function pageHero(pageId, intro, data, extra) {
-  const page = PAGES.find((entry) => entry.id === pageId);
-  const soon = page?.soon?.() === true;
-  const on = !soon && page?.on && data?.settings ? page.on(data.settings) : undefined;
-  const status = soon
-    ? h("span", { class: "status soon" }, t("comingSoon"))
-    : on === undefined
-      ? null
-      : h("span", { class: `status ${on ? "on" : "off"}` }, t(on ? "featureOn" : "featureOff"));
-  const topic = pageId === "guide" ? undefined : GUIDE_TOPICS.find((entry) => entry.page === pageId);
-  const help = topic && data?.guild ? h("a", { class: "button ghost small", href: guideLink(data.guild.id, topic.id) }, icon("book", "icon small"), t("guideHowTo")) : null;
-  return hero(t(`page_${pageId}`), intro, page?.tone ?? "blue", {
-    iconName: page?.icon,
-    extra: [status, help, page && data?.guild ? pinButton(pageId, data) : null, extra].flat().filter(Boolean),
-    eyebrow: page?.group ? t(`navGroup_${page.group}`) : null,
-    facts: heroFacts(pageId, data),
-  });
-}
-
-// "Pin to sidebar": the page is also listed at the top of the sidebar.
-function pinButton(pageId, data) {
-  const label = () => t(pinnedPages().includes(pageId) ? "unpinPage" : "pinPage");
-  const button = h(
-    "button",
-    {
-      type: "button",
-      class: "ghost small pin-page",
-      "aria-pressed": String(pinnedPages().includes(pageId)),
-      onclick: () => {
-        const pinned = togglePinned(pageId);
-        button.setAttribute("aria-pressed", String(pinned));
-        button.replaceChildren(icon("pin", "icon small"), label());
-        toast(t(pinned ? "pagePinned" : "pageUnpinned"));
-        state.shell?.nav.replaceChildren(...navLinks(data, pageId).filter(Boolean));
-      },
-    },
-    icon("pin", "icon small"),
-    label(),
-  );
-  return button;
-}
 
 function card(title, iconName, tone, ...children) {
   return h("section", { class: `card toned tone-${tone}` }, h("h2", { class: "card-title" }, iconChip(iconName, tone), title), ...children);
@@ -3393,85 +3293,79 @@ const canManageGuild = (data) => data.access === "manage";
 
 const visiblePages = (data) => PAGES.filter((page) => !page.manage || canManageGuild(data));
 
-// The sidebar's links, grouped, with a dot on features that are switched on.
 // Whether the AI assistant is out of "Coming soon" on this bot (AI_ASSISTANT=on):
 // from /api/me, or /api/public/stats for visitors. Unknown counts as not yet.
 const aiReady = () => state.me?.aiReady ?? state.publicAiReady ?? false;
 
+// One link in the sidebar. `iconName` only on links that stand on their own:
+// inside a group the group's icon says enough.
+function navLink(data, page, pageId, { iconName, tone = page.tone, current = true } = {}) {
+  const soon = page.soon?.() === true;
+  const on = !soon && page.on && data.settings ? page.on(data.settings) : undefined;
+  const active = page.id === pageId;
+  return h(
+    "a",
+    {
+      class: `nav-link${active ? " active" : ""}`,
+      href: page.id === "guide" ? guideLink() : `/g/${data.guild.id}/${page.id}`,
+      "data-page": page.id,
+      "aria-current": active && current ? "page" : undefined,
+    },
+    iconName ? h("span", { class: `nav-icon tone-${tone}` }, icon(iconName)) : null,
+    h("span", { class: "grow" }, t(`page_${page.id}`)),
+    on ? h("span", { class: "nav-dot", title: t("featureOn") }) : null,
+    soon ? h("span", { class: "nav-soon" }, t("comingSoon")) : null,
+  );
+}
+
+// The sidebar: a short list of groups, with only the open page's group
+// unfolded. Another group unfolds when it's clicked, until the next page.
 function navLinks(data, pageId) {
-  const pages = visiblePages(data);
+  const pages = visiblePages(data).filter((page) => !page.footer);
   const pinned = pinnedPages()
-    .map((id) => PAGES.find((page) => page.id === id))
-    .filter((page) => page && pages.some((entry) => entry.id === page.id));
-  const sections = pinned.length > 0 ? [{ group: "pinned", pages: pinned, pinnedSection: true }, ...NAV] : NAV;
-  return sections.map((section) => {
-    const links = section.pages
-      .filter((page) => pages.some((entry) => entry.id === page.id))
-      .map((page) => {
-        const soon = page.soon?.() === true;
-        const on = !soon && page.on && data.settings ? page.on(data.settings) : undefined;
-        return h(
-          "a",
-          {
-            class: `nav-link${page.id === pageId ? " active" : ""}`,
-            href: page.id === "guide" ? guideLink() : `/g/${data.guild.id}/${page.id}`,
-            "data-page": page.id,
-            "aria-current": page.id === pageId && !section.pinnedSection ? "page" : undefined,
-          },
-          h("span", { class: `nav-icon tone-${page.tone}` }, icon(page.icon)),
-          h("span", { class: "grow" }, t(`page_${page.id}`)),
-          on ? h("span", { class: "nav-dot", title: t("featureOn") }) : null,
-          soon ? h("span", { class: "nav-soon" }, t("comingSoon")) : null,
-        );
-      });
-    if (links.length === 0) {
+    .map((id) => pages.find((page) => page.id === id))
+    .filter(Boolean);
+  const closers = [];
+  const groups = NAV.map((section) => {
+    const shown = pages.filter((page) => page.group === section.group);
+    if (shown.length === 0) {
       return null;
     }
-    if (section.pinnedSection) {
-      return h("div", { class: "nav-section nav-pinned" }, h("span", { class: "nav-heading" }, t("navGroup_pinned")), links);
+    if (shown.length === 1) {
+      return navLink(data, shown[0], pageId, { iconName: shown[0].icon });
     }
-    // Groups fold away so the sidebar stays short: the current page's group is
-    // always open, and others stay open once opened (remembered per browser).
-    const current = section.pages.some((page) => page.id === pageId);
-    const element = h("div", { class: "nav-section collapsible-nav", "data-group": section.group });
-    const setOpen = (open) => {
-      element.classList.toggle("collapsed", !open);
-      heading.setAttribute("aria-expanded", String(open));
-    };
+    const id = `nav-${section.group}`;
+    const list = h("div", { class: "nav-pages", id }, shown.map((page) => navLink(data, page, pageId)));
     const heading = h(
       "button",
       {
         type: "button",
-        class: "nav-heading nav-group-toggle",
+        class: "nav-group",
+        "aria-controls": id,
+        // One group at a time, so the list stays short.
         onclick: () => {
-          const open = element.classList.contains("collapsed");
-          setOpen(open || current);
-          rememberNavGroup(section.group, open);
+          const open = list.hidden;
+          closers.forEach((close) => close());
+          setOpen(open);
         },
       },
+      h("span", { class: `nav-icon tone-${section.tone}` }, icon(section.icon)),
       h("span", { class: "grow" }, t(`navGroup_${section.group}`)),
-      h("span", { class: "nav-count" }, formatNumber(links.length)),
       icon("chevronDown", "icon small nav-chevron"),
     );
-    element.append(heading, ...links);
-    setOpen(current || openNavGroups().includes(section.group));
-    return element;
-  });
-}
-
-// Which sidebar groups are open besides the current page's. Unknown: just General.
-const openNavGroups = () => {
-  const saved = recall("navOpenGroups");
-  return Array.isArray(saved) ? saved : ["general"];
-};
-function rememberNavGroup(group, open) {
-  const groups = new Set(openNavGroups());
-  if (open) {
-    groups.add(group);
-  } else {
-    groups.delete(group);
+    const setOpen = (open) => {
+      list.hidden = !open;
+      heading.setAttribute("aria-expanded", String(open));
+    };
+    closers.push(() => setOpen(false));
+    setOpen(shown.some((page) => page.id === pageId));
+    return h("div", { class: "nav-section", "data-group": section.group }, heading, list);
+  }).filter(Boolean);
+  if (pinned.length === 0) {
+    return groups;
   }
-  remember("navOpenGroups", [...groups]);
+  const pins = pinned.map((page) => navLink(data, page, pageId, { iconName: page.icon, current: false }));
+  return [h("div", { class: "nav-section nav-pinned" }, h("span", { class: "nav-heading" }, t("navGroup_pinned")), pins), ...groups];
 }
 
 // --- Search (Ctrl+K) -------------------------------------------------------------
@@ -3546,6 +3440,21 @@ function searchItems() {
         own: true,
       });
     }
+    for (const page of visiblePages(data)) {
+      for (const section of PAGE_SECTIONS[page.id] ?? []) {
+        const title = t(section);
+        items.push({
+          kind: "section",
+          icon: page.icon,
+          tone: page.tone,
+          title,
+          sub: t(`page_${page.id}`),
+          text: searchable(`${title} ${t(`page_${page.id}`)}`),
+          href: `/g/${data.guild.id}/${page.id}?open=${section}`,
+          own: true,
+        });
+      }
+    }
   }
   const sitePages = [
     ["/", "home", "purple", t("topHome")],
@@ -3597,8 +3506,8 @@ function searchMatches(items, words) {
   const rank = (item) => {
     const title = searchable(item.title).replace(/^\//, "");
     const base = title === typed ? 0 : title.startsWith(typed) ? 1 : matchesWords(title, words) ? 2 : 3;
-    // This server's own pages and your servers lead the Guide's pages of the same name.
-    return base * 2 - (item.own && base < 3 ? 3 : 0);
+    // This server's own pages and settings, and your servers, lead the Guide's pages of the same name.
+    return base * 2 - (item.own && base < 3 ? 5 : 0);
   };
   return items
     .filter((item) => !item.recent && matchesWords(item.text, words))
@@ -3652,7 +3561,7 @@ function openSearch() {
     const words = searchable(input.value).split(/\s+/).filter(Boolean);
     // Recent pages lead while nothing is typed; typing searches everything else.
     const recentHrefs = new Set(items.filter((item) => item.recent).map((item) => item.href));
-    shown = (words.length === 0 ? items.filter((item) => item.recent || !recentHrefs.has(item.href)) : searchMatches(items, words)).slice(0, 30);
+    shown = (words.length === 0 ? items.filter((item) => item.recent || (item.kind !== "section" && !recentHrefs.has(item.href))) : searchMatches(items, words)).slice(0, 30);
     selected = 0;
     paint();
   };
@@ -3751,20 +3660,6 @@ const channelLabel = (channel, channels) => {
   const parent = channels.find((other) => other.id === channel.parentId);
   return parent ? `${channelPrefix(channel)}${channel.name} (${parent.name})` : `${channelPrefix(channel)}${channel.name}`;
 };
-
-// Warning steps, "Automatic punishments for warnings" (moderation/warnThresholds.js):
-// one row per step, read as a sentence. They run after every warning,
-// automod's included.
-const MAX_WARN_THRESHOLDS = 5;
-const roleName = (data, id) => {
-  const role = data.roles.find((entry) => entry.id === id);
-  return role ? `@${role.name}` : t("unknownOption", { id });
-};
-const channelName = (data, id) => {
-  const channel = data.channels.find((entry) => entry.id === id);
-  return channel ? channelLabel(channel, data.channels) : t("unknownOption", { id });
-};
-const presetName = (preset) => t(preset ? `permPreset_${preset}` : "permPresetNone");
 
 // "ManageRoles" -> "Manage Roles".
 const discordPermissionLabel = (name) => name.replace(/([a-z])([A-Z])/g, "$1 $2");
@@ -3887,11 +3782,20 @@ function fillPermissionSlot(slot, check, data, pageId) {
     t("permWarnRecheck"),
   );
   const required = problems.some((problem) => !problem.optional);
+  // One line until it's opened; a check after a save keeps it as it was.
+  const open = slot.querySelector("details")?.open === true;
   slot.replaceChildren(
     h(
-      "section",
-      { class: `card perm-warn${required ? "" : " soft"}`, role: "status" },
-      h("h2", { class: "card-title" }, iconChip("alert", "amber"), t(required ? "permWarnTitle" : "permWarnTitleSoft")),
+      "details",
+      { class: `card perm-warn${required ? "" : " soft"}`, open },
+      h(
+        "summary",
+        { role: "status" },
+        icon("alert"),
+        h("strong", { class: "grow" }, t(required ? "permWarnTitle" : "permWarnTitleSoft")),
+        h("span", { class: "muted" }, t("permWarnCount", { count: formatNumber(problems.length) })),
+        icon("chevronDown", "icon small section-chevron"),
+      ),
       h("p", { class: "help" }, t("permWarnIntro")),
       h(
         "ul",
@@ -4899,12 +4803,12 @@ start();
 
 // What dashboard.js uses from here.
 export {
-  aiReady, api, ApiError, automationOn, AUTOMOD_RULES, canManageGuild, card, CHANNEL, channelLabel, channelPrefix, closeMenus, currentUrl, DAY_MS,
-  discordPermissionLabel, earlyStageNote, failed, failureText, field, fillPermissionSlot, filterKeys, formatCount, formatDate, formatDuration, formatMoney, formatNumber,
-  formatShortDate, formatUptime, GUIDE_TOPICS, guideEnglish, guideEnglishNote, guideLink, guideText, guildIcon, guildPlan, hero,
-  INCIDENT_STAGES, INCIDENT_TONES, incidentAnswerBoxes, incidentBadge, incidentSeenText, incidentStageName, incidentSteps, incidentTitle, incidentUpdateText,
-  incidentWhen, initials, isMac,
-  landingUptimeStrip, LANGUAGES, loadGuide, loadNews, main, markNewsSeen, matchesWords, MAX_ROLE_MULTIPLIERS, MAX_WARN_THRESHOLDS, navigate, navLinks, pageHero, PAGES,
-  permissionCheck, pickOne, planLimit, presetName, prioritySupportPerk, proBadge, proContent, recall, refreshIncidentStrip, remember, renderChrome, roleName, route,
-  searchable, searchWords, segmented, setBusy, show, skeleton, STARBOARD_DEFAULTS, state, t, toast, unreadNews, updatesAsk, warnChannelName, warnPermissionName,
+  aiReady, api, ApiError, automationOn, canManageGuild, card, CHANNEL, channelLabel, channelPrefix, closeMenus, currentUrl, DAY_MS,
+  discordPermissionLabel, earlyStageNote, failed, failureText, field, fillPermissionSlot, filterKeys, formatCount, formatDate, formatDuration,
+  formatMoney, formatNumber, formatShortDate, formatUptime, GUIDE_TOPICS, guideEnglish, guideEnglishNote, guideLink, guideText, guideTopicBody,
+  guildIcon, guildPlan, hero, INCIDENT_STAGES, INCIDENT_TONES, incidentAnswerBoxes, incidentBadge, incidentSeenText, incidentStageName,
+  incidentSteps, incidentTitle, incidentUpdateText, incidentWhen, initials, isMac, landingUptimeStrip, LANGUAGES, loadGuide, loadNews, main,
+  markNewsSeen, matchesWords, navigate, navLinks, PAGES, permissionCheck, pickOne, pinnedPages, planLimit, prioritySupportPerk, proBadge, proContent,
+  recall, refreshIncidentStrip, remember, renderChrome, route, searchable, searchWords, segmented, setBusy, show, skeleton, state, t, toast,
+  togglePinned, unreadNews, updatesAsk, warnChannelName, warnPermissionName,
 };

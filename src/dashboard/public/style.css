@@ -567,6 +567,7 @@ textarea:focus {
 
 .language,
 select.auto {
+  max-width: 100%;
   width: auto;
 }
 
@@ -639,6 +640,11 @@ textarea {
 .content > * + *,
 form.settings > * + * {
   margin-top: var(--gap);
+}
+
+/* Sections under a form belong to the same list as the ones in it. */
+.content > :is(.settings-cards, form.settings) + :is(.settings-cards, form.settings) {
+  margin-top: 10px;
 }
 
 .card-title {
@@ -1197,43 +1203,17 @@ form.settings > * + * {
   padding: 28px 32px 120px;
 }
 
-/* On wide screens settings cards flow into two columns, filled top to bottom
-   like a masonry wall, so pages use the whole width without gaps under short cards. */
-.settings-cards > * + * {
-  margin-top: var(--gap);
+/* The sections of a page, one under the other. Wide screens keep them at a
+   width that reads well, unless someone arranged them (Edit layout). */
+.settings-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
 }
 
-@media (min-width: 1400px) {
-  .settings-cards {
-    columns: 2;
-    column-gap: var(--gap);
-  }
-
-  .settings-cards > * {
-    break-inside: avoid;
-    margin: 0 0 var(--gap);
-  }
-
-  .settings-cards > * + * {
-    margin-top: 0;
-  }
-
-  /* Side-by-side editors with a live preview need the full width. */
-  .settings-cards > .embed-layout,
-  .settings-cards > .span-all {
-    column-span: all;
-  }
-
-  /* A page with one card keeps it full width. */
-  .settings-cards:has(> :only-child) {
-    columns: auto;
-  }
-}
-
-@media (min-width: 2300px) {
-  .settings-cards:not(:has(> :only-child)) {
-    columns: 3;
-  }
+.content[data-width="reading"]:not(:has(.layout-board)) > * {
+  max-width: 1120px;
+  margin-inline: auto;
 }
 
 .nav-scrim {
@@ -1294,7 +1274,7 @@ form.settings > * + * {
 
 .nav {
   display: grid;
-  gap: 14px;
+  gap: 2px;
 }
 
 .nav-section {
@@ -1304,67 +1284,68 @@ form.settings > * + * {
 
 .nav-heading {
   margin: 0 10px 4px;
-  font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
+  font-size: 0.8rem;
+  font-weight: 650;
   color: var(--muted);
 }
 
-/* Sidebar groups fold open and shut from their heading. */
-.nav-group-toggle {
+/* A group of pages: its name unfolds the pages under it. */
+.nav-group {
   display: flex;
   align-items: center;
-  gap: 6px;
-  width: calc(100% - 8px);
-  min-height: 28px;
-  margin: 0 4px 2px;
-  padding: 4px 6px;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  padding: 5px 10px;
   border: 0;
   border-radius: var(--radius-sm);
   background: none;
   box-shadow: none;
+  color: color-mix(in srgb, var(--text) 85%, var(--muted));
+  font-weight: 550;
   text-align: start;
   cursor: pointer;
 }
 
-.nav-group-toggle:hover {
-  background: var(--surface-2);
+.nav-group:hover,
+.nav-group[aria-expanded="true"] {
   color: var(--text);
 }
 
-.nav-count {
-  min-width: 1.6em;
-  padding: 0 5px;
-  border-radius: 999px;
+.nav-group:hover {
   background: var(--surface-2);
-  font-size: 0.68rem;
-  letter-spacing: 0;
-  text-align: center;
+}
+
+.nav-group[aria-expanded="true"] {
+  font-weight: 650;
 }
 
 .nav-chevron {
+  flex: none;
+  color: var(--muted);
   transition: transform 0.15s ease;
 }
 
-.collapsible-nav.collapsed .nav-chevron {
+.nav-group[aria-expanded="false"] .nav-chevron {
   transform: rotate(-90deg);
 }
 
-[dir="rtl"] .collapsible-nav.collapsed .nav-chevron {
+[dir="rtl"] .nav-group[aria-expanded="false"] .nav-chevron {
   transform: rotate(90deg);
 }
 
-.collapsible-nav:not(.collapsed) .nav-count {
-  visibility: hidden;
+/* Its pages hang on a line under the group's icon. */
+.nav-pages {
+  display: grid;
+  gap: 1px;
+  margin: 2px 0 8px;
+  margin-inline-start: 18px;
+  padding-inline-start: 8px;
+  border-inline-start: 1px solid var(--border);
 }
 
-.collapsible-nav.collapsed > .nav-link {
-  display: none;
-}
-
-.nav:has(.collapsible-nav) {
-  gap: 6px;
+.nav > .nav-link {
+  min-height: 38px;
 }
 
 .nav-link {
@@ -1405,6 +1386,14 @@ form.settings > * + * {
   border-radius: 4px 0 0 4px;
 }
 
+/* In a group the mark sits on the group's line. */
+.nav-pages .nav-link.active::before {
+  inset-block: 0;
+  inset-inline-start: -10px;
+  width: 3px;
+  border-radius: 3px;
+}
+
 /* Each page keeps its own color in the sidebar. */
 .nav-icon {
   display: inline-grid;
@@ -1428,8 +1417,16 @@ form.settings > * + * {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 18%, transparent);
 }
 
+.sidebar-foot {
+  display: grid;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
 .sidebar-note {
-  margin: 0 6px;
+  margin: 0 10px;
 }
 
 /* --- Search (Ctrl+K) -------------------------------------------------------------- */
@@ -1540,10 +1537,6 @@ dialog.shortcuts h2 {
   border-bottom: 1px dashed var(--border);
 }
 
-.pin-page[aria-pressed="true"] {
-  color: var(--accent);
-}
-
 /* --- Overview -------------------------------------------------------------------- */
 
 .stats {
@@ -1638,8 +1631,7 @@ a.stat:hover {
 }
 
 .feature.on {
-  border-color: color-mix(in srgb, var(--tone) 35%, var(--border));
-  background: linear-gradient(120deg, color-mix(in srgb, var(--tone) 11%, var(--surface)), var(--surface) 80%);
+  border-color: color-mix(in srgb, var(--tone) 28%, var(--border));
 }
 
 /* A feature tile with a quick on/off switch: the switch sits over the status pill's spot. */
@@ -1755,11 +1747,44 @@ a.stat:hover {
 
 /* A page's permission warning (permissionSlot in app.js). */
 .perm-warn {
+  padding: 0 var(--pad);
   border-color: color-mix(in srgb, var(--amber, #f59e0b) 45%, var(--border));
+  background: color-mix(in srgb, var(--amber, #f59e0b) 7%, var(--surface));
+}
+
+.perm-warn[open] {
+  padding-bottom: 16px;
+}
+
+.perm-warn > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.perm-warn > summary::-webkit-details-marker {
+  display: none;
+}
+
+.perm-warn > summary > .muted {
+  flex: none;
+}
+
+.perm-warn > summary > .icon:first-child {
+  flex: none;
+  color: var(--amber, #f59e0b);
+}
+
+.perm-warn[open] .section-chevron {
+  transform: rotate(180deg);
 }
 
 .perm-warn.soft {
   border-color: var(--border);
+  background: var(--surface);
 }
 
 .perm-warn .checkup-list li.optional {
@@ -2501,60 +2526,6 @@ a.stat:hover {
   transform: scaleX(-1) translateX(2px);
 }
 
-/* Overview: the five list cards in fixed places, sized by the space the
-   content area has (not the window, since the sidebar takes some of it). Cards
-   in a row stretch to the same height. */
-.overview-lists-frame {
-  container-type: inline-size;
-}
-
-.overview-lists {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--gap);
-}
-
-.overview-lists > .card {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  margin: 0;
-}
-
-.overview-lists > .card > .button {
-  align-self: flex-start;
-  margin-top: auto;
-}
-
-@container (min-width: 620px) {
-  .overview-lists {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .overview-lists .ol-recent {
-    grid-column: 1 / -1;
-  }
-
-  .overview-lists:not(.has-commands) .ol-actions {
-    grid-column: 1 / -1;
-    order: 1;
-  }
-}
-
-@container (min-width: 1100px) {
-  .overview-lists {
-    grid-template-columns: repeat(12, minmax(0, 1fr));
-  }
-
-  .overview-lists.has-commands .ol-recent { grid-column: span 7; }
-  .overview-lists.has-commands .ol-commands { grid-column: span 5; }
-  .overview-lists.has-commands :is(.ol-actions, .ol-mods, .ol-members) { grid-column: span 4; }
-
-  .overview-lists:not(.has-commands) .ol-recent { grid-column: span 8; }
-  .overview-lists:not(.has-commands) .ol-actions { grid-column: span 4; order: 0; }
-  .overview-lists:not(.has-commands) :is(.ol-mods, .ol-members) { grid-column: span 6; }
-}
-
 /* One case in a window (Cases page, ?case=12). */
 dialog.case-window {
   width: min(580px, calc(100vw - 24px));
@@ -2770,25 +2741,31 @@ dialog.case-window {
 
 .switch-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 0 36px;
 }
 
+/* One switch with its name and what it does, on a line of its own. */
 .switch-card {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--surface-2);
+  gap: 16px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--border);
   cursor: pointer;
 }
 
-.switch-card:has(input:checked) {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
-  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+.switch-card:last-child {
+  border-bottom: 0;
+}
+
+.switch-card + :not(.switch-card) {
+  margin-top: 14px;
+}
+
+.am-quick + .help {
+  margin-top: 14px;
 }
 
 .switch-text {
@@ -3691,23 +3668,6 @@ dialog textarea {
 
 .am-preset .help {
   margin: 0;
-}
-
-.am-points {
-  margin: 4px 0 0;
-  padding-inline-start: 18px;
-  font-size: 0.85rem;
-  color: var(--muted);
-  overflow-wrap: anywhere;
-}
-
-.am-points li + li {
-  margin-top: 2px;
-}
-
-.am-points strong {
-  color: var(--text);
-  font-weight: 600;
 }
 
 .am-quick-rules {
@@ -5318,10 +5278,6 @@ a.tk-row:hover {
 }
 
 /* The ticket block list: who can't open tickets. */
-.block-card .card-title .count-pill {
-  margin-inline-start: auto;
-}
-
 .block-form {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
@@ -5545,79 +5501,7 @@ a.tk-row:hover {
   background: var(--surface-2);
 }
 
-/* --- Country -----------------------------------------------------------------------
-   One grid for the whole page so every card lines up. Wide screens: "What members
-   pick" and the guide editor in the main column; the channel card, the post card
-   and the preview in a side column of the same width all the way down. Narrow
-   screens: one column, preview above the editor like the other message editors. */
-
-.country-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-areas:
-    "where"
-    "places"
-    "preview"
-    "guide"
-    "post";
-  gap: var(--gap);
-  align-items: start;
-}
-
-.country-layout > .card {
-  margin: 0;
-}
-
-.country-where {
-  grid-area: where;
-}
-
-.country-places {
-  grid-area: places;
-}
-
-.country-post {
-  grid-area: post;
-}
-
-.country-guide {
-  grid-area: guide;
-}
-
-.country-preview {
-  grid-area: preview;
-}
-
-.country-layout .field {
-  max-width: none;
-}
-
-/* The last field, toolbar or tip in a card adds no space under itself, so the
-   cards' bottom padding matches their top. */
-.country-layout .card > :last-child {
-  margin-bottom: 0;
-}
-
-@media (min-width: 1200px) {
-  .country-layout {
-    grid-template-columns: minmax(0, 1fr) clamp(320px, 34%, 440px);
-    grid-template-rows: auto 1fr auto;
-    grid-template-areas:
-      "places where"
-      "places post"
-      "guide preview";
-  }
-
-  /* Its bottom lines up with the post card beside it. */
-  .country-places {
-    align-self: stretch;
-  }
-
-  .country-preview {
-    position: sticky;
-    top: 72px;
-  }
-}
+/* --- Country ----------------------------------------------------------------------- */
 
 /* When the card has room, continents sit two to a row; an open one takes the full row. */
 .country-places {
@@ -5635,51 +5519,7 @@ a.tk-row:hover {
   }
 }
 
-/* --- Anti-nuke ---------------------------------------------------------------------
-   The switch and what happens across the top, then the limits and the trusted
-   people side by side on wide screens, stacked on narrow ones. */
-
-.antinuke-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--gap);
-  align-items: start;
-}
-
-.antinuke-layout > .tip {
-  margin: 0;
-}
-
-.antinuke-status {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
-}
-
-.antinuke-status .switch-card {
-  padding: 14px 16px;
-}
-
-.antinuke-status .field {
-  margin: 0;
-}
-
-@media (min-width: 1100px) {
-  .antinuke-layout {
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-  }
-
-  .antinuke-layout > .tip,
-  .antinuke-layout > .antinuke-status {
-    grid-column: 1 / -1;
-  }
-
-  .antinuke-status {
-    grid-template-columns: minmax(0, 1.6fr) minmax(260px, 1fr);
-    align-items: center;
-  }
-}
+/* --- Anti-nuke --------------------------------------------------------------------- */
 
 .limit-grid {
   display: grid;
@@ -5880,7 +5720,7 @@ a.tk-row:hover {
 /* Ticket panel editor */
 .ticket-editor {
   display: grid;
-  gap: var(--gap);
+  gap: 10px;
   min-width: 0;
 }
 
@@ -6390,8 +6230,7 @@ a.tk-row:hover {
   max-width: none;
 }
 
-.tk-setup .category-more .field,
-.tk-setup .collapsible :is(.field, .switch-card) {
+.tk-setup .category-more .field {
   margin-bottom: 12px;
 }
 
@@ -6408,25 +6247,6 @@ a.tk-row:hover {
 
 .tag-list:empty + .tk-types {
   margin-top: 16px;
-}
-
-/* How a folded part is set now, next to its name. */
-.tk-now {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  font-size: 0.88rem;
-  text-align: end;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tk-fold > summary .card-title {
-  margin: 0;
-}
-
-.tk-fold[open] > summary .tk-now {
-  visibility: hidden;
 }
 
 .tk-actions {
@@ -6475,12 +6295,6 @@ a.tk-row:hover {
 @media (max-width: 1100px) {
   .tk-setup > .embed-side {
     order: 1;
-  }
-}
-
-@media (max-width: 640px) {
-  .tk-now {
-    display: none;
   }
 }
 
@@ -6674,6 +6488,11 @@ a.tk-row:hover {
   align-items: start;
 }
 
+.content > .settings-cards + .embed-layout,
+.content > .embed-layout + .settings-cards {
+  margin-top: 10px;
+}
+
 .embed-form > * + * {
   margin-top: var(--gap);
 }
@@ -6821,22 +6640,6 @@ a.tk-row:hover {
 }
 
 /* Embed builder: import from JSON. */
-.json-import > summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-}
-
-.json-import[open] > summary {
-  margin-bottom: 10px;
-}
-
-.json-import > * + * {
-  margin-top: 10px;
-}
-
 .json-box {
   width: 100%;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -7344,12 +7147,6 @@ a.tk-row:hover {
 
 /* --- Permissions ---------------------------------------------------------------- */
 
-.perm-tabs .segment {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
 .preset-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
@@ -7481,15 +7278,18 @@ a.tk-row:hover {
 }
 
 .perm-roles {
+  margin-top: 16px;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 0 14px;
 }
 
 .perm-current {
-  display: grid;
-  gap: 6px;
-  justify-items: start;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-bottom: 14px;
 }
 
 .perm-current .help {
@@ -10741,9 +10541,8 @@ details[open] > summary .changelog-titles {
 
 /* --- Livelier pages: shared touches for every server page -----------------------
    The page's color (tone-* on .content, from NAV) tints the top of the page,
-   page headers get a group eyebrow and a row of "glance" facts, cards built
-   with card() get a soft wash in their color, and empty lists get a friendly
-   placeholder instead of a grey line. All of it is styling: nothing moves. */
+   cards built with card() get a soft wash in their color, and empty lists get a
+   dashed box instead of a lone grey line. All of it is styling: nothing moves. */
 
 .content {
   position: relative;
@@ -10833,80 +10632,6 @@ details[open] > summary .changelog-titles {
   color: color-mix(in srgb, var(--tone, var(--accent)) 75%, var(--ink));
 }
 
-/* Glance chips: how the page is set up right now. */
-.hero-facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 14px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.hero-fact {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  min-width: 0;
-  max-width: 100%;
-  padding: 6px 12px 6px 6px;
-  border: 1px solid color-mix(in srgb, var(--tone, var(--accent)) 20%, var(--border));
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--surface) 78%, transparent);
-  backdrop-filter: blur(6px);
-  box-shadow: 0 1px 2px rgb(16 24 40 / 4%);
-}
-
-.hero-fact-icon {
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--tone, var(--accent)) 14%, transparent);
-  color: color-mix(in srgb, var(--tone, var(--accent)) 85%, var(--ink));
-}
-
-.hero-fact-icon .icon {
-  width: 15px;
-  height: 15px;
-}
-
-.hero-fact-text {
-  display: grid;
-  min-width: 0;
-  line-height: 1.2;
-}
-
-.hero-fact-label {
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: var(--muted);
-}
-
-.hero-fact-value {
-  font-size: 0.9rem;
-  font-weight: 700;
-  overflow-wrap: anywhere;
-}
-
-.hero-fact.is-on .hero-fact-value {
-  color: color-mix(in srgb, var(--ok) 85%, var(--ink));
-}
-
-.hero-fact.is-off .hero-fact-value,
-.hero-fact.is-unset .hero-fact-value {
-  color: var(--muted);
-  font-weight: 600;
-}
-
-.hero-fact.is-off .hero-fact-icon,
-.hero-fact.is-unset .hero-fact-icon {
-  background: var(--surface-2);
-  color: var(--muted);
-}
-
 /* Cards made with card(): a wash of their color behind the title and a divider under it. */
 .card.toned {
   background:
@@ -10936,33 +10661,13 @@ details[open] > summary .changelog-titles {
     0 4px 10px color-mix(in srgb, var(--tone, var(--accent)) 28%, transparent);
 }
 
-/* Empty lists: a dashed box with a little sparkle, instead of a lone grey line. */
+/* Empty lists: a quiet line in a dashed box. */
 p.empty {
-  position: relative;
-  display: grid;
-  justify-items: center;
-  gap: 10px;
   margin-block: 8px;
-  padding: 26px 20px;
-  border: 1.5px dashed color-mix(in srgb, var(--tone, var(--accent)) 28%, var(--border));
-  border-radius: var(--radius);
-  background:
-    radial-gradient(circle at 50% 0, color-mix(in srgb, var(--tone, var(--accent)) 7%, transparent), transparent 70%),
-    color-mix(in srgb, var(--surface-2) 55%, transparent);
+  padding: 16px 20px;
+  border: 1.5px dashed var(--border);
+  border-radius: var(--radius-sm);
   color: var(--muted);
-  font-weight: 550;
-}
-
-p.empty::before {
-  content: "✦";
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, color-mix(in srgb, var(--tone, var(--accent)) 22%, transparent), color-mix(in srgb, var(--accent-2) 14%, transparent));
-  color: color-mix(in srgb, var(--tone, var(--accent)) 85%, var(--ink));
-  font-size: 1.1rem;
 }
 
 p.empty[hidden] {
@@ -10984,124 +10689,11 @@ p.empty[hidden] {
     height: 46px;
     border-radius: 13px;
   }
-
-  .hero-fact {
-    flex: 1 1 140px;
-  }
-}
-
-/* "Good to know": the page's guide topic in short, at the end of settings pages. */
-.guide-side-block + .guide-side-block {
-  margin-top: 16px;
-}
-
-.guide-side-block h3 {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0 0 8px;
-  font-size: 0.78rem;
-  font-weight: 750;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: color-mix(in srgb, var(--tone, var(--accent)) 70%, var(--muted));
-}
-
-.guide-side-commands,
-.guide-side-tips {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.guide-side-commands li {
-  display: grid;
-  gap: 3px;
-  padding: 9px 12px;
-  border: 1px solid var(--border);
-  border-inline-start: 3px solid color-mix(in srgb, var(--tone, var(--accent)) 55%, var(--border));
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
-  font-size: 0.88rem;
-}
-
-.guide-side-commands code {
-  justify-self: start;
-  max-width: 100%;
-  font-weight: 650;
-  color: color-mix(in srgb, var(--tone, var(--accent)) 80%, var(--ink));
-  overflow-wrap: anywhere;
-}
-
-.guide-side-commands span {
-  color: var(--muted);
-}
-
-.guide-side-tips li {
-  position: relative;
-  padding-inline-start: 22px;
-  font-size: 0.9rem;
-  color: color-mix(in srgb, var(--text) 85%, var(--muted));
-}
-
-.guide-side-tips li::before {
-  content: "✦";
-  position: absolute;
-  inset-inline-start: 2px;
-  top: 0;
-  color: var(--tone, var(--accent));
-}
-
-.guide-side > .button {
-  margin-top: 16px;
-}
-
-.guide-side > .tip {
-  margin-top: 0;
-}
-
-/* Pages with their own cards (feeds, scheduled, sticky...) put "Good to know" beside them. */
-.page-main > * + *,
-.page-side > * + * {
-  margin-top: var(--gap);
-}
-
-@media (min-width: 1400px) {
-  .page-columns {
-    display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(320px, 1fr);
-    gap: var(--gap);
-    align-items: start;
-  }
-
-  .page-side {
-    position: sticky;
-    top: calc(var(--topbar) + 16px);
-  }
-}
-
-@media (max-width: 1399px) {
-  .page-side {
-    margin-top: var(--gap);
-  }
 }
 
 /* The rumble style's full-color headers: glass chips in white. */
 [data-style="rumble"] .hero-eyebrow {
   color: rgb(255 255 255 / 85%);
-}
-
-[data-style="rumble"] .hero-fact {
-  border: 2px solid var(--outline);
-  background: rgb(255 255 255 / 92%);
-  color: #1b1530;
-  box-shadow: var(--pop-sm);
-}
-
-[data-style="rumble"] .hero-fact-label {
-  color: #5b5470;
 }
 
 [data-style="rumble"] .card.toned > .card-title {
@@ -12648,7 +12240,7 @@ dialog.appearance::backdrop {
   border-color: transparent;
 }
 
-[data-style="soft"] :is(button, .button):not(.segment, .swatch, .style-card, .icon-button, .nav-toggle, .nav-group-toggle, .chip-link) {
+[data-style="soft"] :is(button, .button):not(.segment, .swatch, .style-card, .icon-button, .nav-toggle, .nav-group, .section-toggle, .chip-link) {
   border-radius: 999px;
 }
 
@@ -12767,16 +12359,6 @@ dialog.appearance::backdrop {
 [data-headers="bold"] .hero:not(.hero-banner) .chip-icon.lg {
   background: rgb(255 255 255 / 95%);
   color: color-mix(in srgb, var(--tone, var(--accent)) 85%, #000);
-}
-
-[data-headers="bold"] .hero-fact {
-  border-color: rgb(255 255 255 / 40%);
-  background: rgb(255 255 255 / 92%);
-  color: #101828;
-}
-
-[data-headers="bold"] .hero-fact-label {
-  color: #667085;
 }
 
 /* --- Reduced motion, picked in the menu (the device setting is honored already). */
@@ -13764,32 +13346,19 @@ dialog.appearance::backdrop {
   min-width: 5.5em;
 }
 
-.advanced-hint {
+/* Between the Basic sections and the rest: a line in Basic, a heading in Advanced. */
+.advanced-line > h2 {
+  margin: 14px 2px 2px;
+  font-size: 1rem;
+}
+
+.advanced-line > p {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px 16px;
-  border-style: dashed;
-  background: color-mix(in srgb, var(--accent) 4%, var(--surface));
-}
-
-.advanced-hint-text {
-  display: grid;
-  flex: 1 1 320px;
-  gap: 8px;
-  min-width: 0;
-}
-
-.advanced-hint-text > strong {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.advanced-hint-list {
-  display: flex;
-  flex-wrap: wrap;
   gap: 6px;
+  margin: 8px 2px 0;
+  color: var(--muted);
 }
 
 .chip-link {
@@ -15627,17 +15196,12 @@ dialog.appearance::backdrop {
 .layout-bar {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
   gap: 10px;
 }
 
-.layout-count {
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: var(--surface-2);
-  color: var(--muted);
-  font-size: 0.78rem;
-  font-weight: 600;
+/* Nothing shows there until someone edits. */
+.layout-bar:not(.is-editing) + * {
+  margin-top: 0;
 }
 
 .layout-bar.is-editing {
@@ -15683,11 +15247,6 @@ dialog.appearance::backdrop {
   gap: 8px;
 }
 
-/* The Overview's cards, spaced as they were when they sat in the page itself. */
-.overview-cards:not(.layout-board) > * + * {
-  margin-top: var(--gap);
-}
-
 .layout-board,
 .settings-cards.layout-board {
   display: grid;
@@ -15731,17 +15290,6 @@ dialog.appearance::backdrop {
 
 .layout-board:not(.is-editing) > .layout-hidden {
   display: none;
-}
-
-/* The Overview's list cards keep their button at the bottom when lifted out of their own grid. */
-.overview-cards.layout-board > :is(.ol-recent, .ol-commands, .ol-actions, .ol-mods, .ol-members) {
-  display: flex;
-  flex-direction: column;
-}
-
-.overview-cards.layout-board > .ol-recent > .button {
-  align-self: flex-start;
-  margin-top: auto;
 }
 
 /* While editing: each card is covered by a shield that carries its controls. */
@@ -17864,6 +17412,280 @@ p.blueprint-note {
   }
 }
 
+/* --- Page header and sections ------------------------------------------------------
+   Every page of a server starts with the same short header and is a list of
+   sections (foldSection in dashboard.js): one line each, with how they are set,
+   until they're opened. These sit after the styles of Appearance, so they have
+   the last word on a card's padding in all of them. */
+
+/* The header: one row, without the shapes the public pages have. */
+.hero.page-head {
+  z-index: 5;
+  overflow: visible;
+  gap: 14px;
+  margin-bottom: 16px;
+  padding: 14px 18px;
+}
+
+.hero.page-head::before,
+.hero.page-head::after {
+  content: none;
+}
+
+.hero.page-head:not(.hero-banner) .chip-icon.lg {
+  align-self: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+}
+
+.hero.page-head:not(.hero-banner) .chip-icon.lg .icon {
+  width: 21px;
+  height: 21px;
+}
+
+.page-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+
+.hero.page-head .guild-icon {
+  width: 46px;
+  height: 46px;
+}
+
+.hero.page-head h1 {
+  margin: 0;
+  font-size: 1.4rem;
+}
+
+.hero.page-head p {
+  max-width: none;
+  margin-top: 2px;
+}
+
+.page-menu {
+  position: relative;
+}
+
+.hero-banner .page-more,
+[data-headers="bold"] .page-head .page-more {
+  color: #fff;
+}
+
+.checkup-list + button {
+  margin-top: 8px;
+}
+
+.feature-grid + button {
+  margin-top: 12px;
+}
+
+/* Cards that don't fold (number tiles aside) are as quiet as the sections. */
+.content .card.toned {
+  background: var(--surface);
+}
+
+.content .card-title > .chip-icon,
+.content .collapsible > summary > .chip-icon {
+  background: color-mix(in srgb, var(--tone, var(--accent)) 13%, transparent);
+  color: color-mix(in srgb, var(--tone, var(--accent)) 85%, var(--ink));
+  box-shadow: none;
+}
+
+/* A section with a message in it: the form, and how it will look beside it. */
+.with-preview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 400px);
+  gap: 24px;
+  align-items: start;
+}
+
+.with-preview > aside {
+  position: sticky;
+  top: 72px;
+}
+
+@media (max-width: 1100px) {
+  .with-preview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .with-preview > aside {
+    position: static;
+  }
+}
+
+/* A section: its line, then what's in it. */
+.card.section {
+  /* Scrolled to, it stops under the top bar. */
+  scroll-margin-top: 76px;
+  padding: 0;
+  background: var(--surface);
+}
+
+.card.section > .card-title {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 1rem;
+}
+
+.section-toggle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 10px var(--pad);
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  box-shadow: none;
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.section-toggle:hover {
+  background: color-mix(in srgb, var(--tone, var(--accent)) 5%, transparent);
+}
+
+/* The chips of sections are quiet: the page's own icon is the colorful one. */
+.section-toggle > .chip-icon {
+  background: color-mix(in srgb, var(--tone, var(--accent)) 13%, transparent);
+  color: color-mix(in srgb, var(--tone, var(--accent)) 85%, var(--ink));
+  box-shadow: none;
+}
+
+.section-text {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 20px;
+  min-width: 0;
+}
+
+.section-name {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.section-now {
+  overflow: hidden;
+  max-width: 100%;
+  color: var(--muted);
+  font-size: 0.92rem;
+  font-weight: 450;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.section:not(.is-folded) .section-now {
+  display: none;
+}
+
+.section-chevron {
+  flex: none;
+  color: var(--muted);
+  transition: transform 0.15s ease;
+}
+
+.section:not(.is-folded) .section-chevron {
+  transform: rotate(180deg);
+}
+
+.section-body {
+  padding: 16px var(--pad) var(--pad);
+  border-top: 1px solid color-mix(in srgb, var(--tone, var(--accent)) 14%, var(--border));
+}
+
+.section-body > :last-child {
+  margin-bottom: 0;
+}
+
+.layout-board > .layout-tall.is-folded {
+  height: auto;
+}
+
+/* Help: the page's guide in a panel at the side. */
+dialog.side-panel {
+  width: min(560px, 100vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  margin-inline-start: auto;
+  padding: 0;
+  overflow-y: auto;
+  border: 0;
+  border-inline-start: 1px solid var(--border);
+  border-radius: 0;
+  background: var(--surface);
+  box-shadow: var(--shadow-lift);
+}
+
+dialog.side-panel::backdrop {
+  background: rgb(10 10 20 / 35%);
+  backdrop-filter: none;
+}
+
+.side-panel-body {
+  padding: 0 24px 32px;
+}
+
+.side-panel-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 -24px 12px;
+  padding: 14px 24px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.side-panel-head h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.side-panel-body > .button {
+  margin-top: 20px;
+}
+
+@media (max-width: 600px) {
+  .hero.page-head {
+    padding: 12px 14px;
+  }
+
+  .hero.page-head .hero-text {
+    flex-basis: calc(100% - 80px);
+  }
+
+  .hero.page-head .hero-extra > .page-view-switch {
+    flex: 1;
+  }
+
+  .section-toggle {
+    padding-inline: 14px;
+  }
+
+  .section-body {
+    padding: 14px 14px 16px;
+  }
+}
+
 /* --- Every screen size ------------------------------------------------------------
    Rules for how the site is held and pointed at, not for one page.
 
@@ -17877,7 +17699,8 @@ p.blueprint-note {
   .small,
   summary,
   .nav-link,
-  .nav-group-toggle,
+  .nav-group,
+  .section-toggle,
   .guide-nav-link,
   .guide-nav-part,
   .guide-nav-toggle,
@@ -17908,8 +17731,6 @@ p.blueprint-note {
 
   /* Icon-only buttons and links that stand alone get a full square to hit. */
   .brand,
-  .pin-page,
-  .layout-edit,
   .plan-hint,
   .landing-feature-link {
     display: inline-flex;
@@ -17918,7 +17739,6 @@ p.blueprint-note {
   }
 
   .brand,
-  .pin-page,
   .guide-nav-toggle {
     min-width: 44px;
   }
@@ -17975,7 +17795,6 @@ p.blueprint-note {
 
 /* The smallest labels were under 11px, which is hard to read on a phone held
    at arm's length and on dense laptop screens. */
-.nav-count,
 .plan-free-chip,
 .pro-badge,
 .compare-note,

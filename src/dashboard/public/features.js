@@ -62,7 +62,7 @@ export const FEATURE_PAGES = [
     description: "Automod that checks every new and edited message for spam, invites, links, caps and banned words, with presets to start from and a test box.",
     intro: "Automod reads every new and edited message and acts on the first rule it breaks, so obvious problems are gone before a moderator has to look.",
     points: [
-      ["Start from a preset", "Simple mode has ready-made levels. Switch to Advanced to tune each rule, its limit and what happens."],
+      ["Start from a preset", "The Basic view has ready-made levels. Switch to Advanced to tune each rule, its limit and what happens."],
       ["Rules for the usual trouble", "Spam and repeated messages, invite links, other links, too many capitals or mentions, and your own list of banned words."],
       ["Choose the response", "Delete, warn, time out, or only log it while you watch how a rule behaves. Warnings feed the same escalation steps as a moderator's."],
       ["Exceptions that make sense", "Skip roles and channels you trust, and allow the links you want."],
