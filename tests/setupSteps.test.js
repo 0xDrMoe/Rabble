@@ -1,7 +1,7 @@
 // The Overview's Setup steps, and who is greeted with the quick setup
 // (public/setupSteps.js).
 import { describe, expect, it } from "vitest";
-import { setupStarted, setupSteps } from "../src/dashboard/public/setupSteps.js";
+import { MAX_TRIES, setupStarted, setupSteps, thingsToTry } from "../src/dashboard/public/setupSteps.js";
 import { SETUP_STEPS } from "../src/dashboard/settingsRules.js";
 import { introEmbed } from "../src/guilds/guildJoin.js";
 import { dashboardSource } from "./helpers/pageSource.js";
@@ -75,5 +75,19 @@ describe("the hello message's way to the dashboard", () => {
     const text = introEmbed({ language: "en", dashboardUrl: "https://rabble.example.com", countriesOff: false }).toJSON().description;
     expect(text).toContain("**Open dashboard**");
     expect(text).not.toMatch(/https?:\/\//);
+  });
+});
+
+describe("things to try after the quick setup", () => {
+  it("start with a sample in the channel just picked, the welcome first", () => {
+    expect(thingsToTry({ logsChannelId: CHANNEL })).toEqual(["logs", "tickets"]);
+    expect(thingsToTry({ logsChannelId: CHANNEL, welcomeChannelId: CHANNEL })).toEqual(["welcome", "tickets"]);
+  });
+
+  it("leave out a ticket button that is already there, and always offer something", () => {
+    expect(thingsToTry()).toEqual(["tickets", "audit"]);
+    expect(thingsToTry({ logsChannelId: CHANNEL, tickets: { channelId: CHANNEL } })).toEqual(["logs", "audit"]);
+    expect(thingsToTry({ ticketPanels: [{ id: "a", channelId: CHANNEL }] })).toEqual(["audit"]);
+    expect(thingsToTry({ ticketPanels: [{ id: "a", channelId: null }] }).length).toBeLessThanOrEqual(MAX_TRIES);
   });
 });

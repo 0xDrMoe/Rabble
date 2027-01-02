@@ -27,11 +27,12 @@ import { createLayoutBoards } from "./layoutBoard.js";
 import { GRID_COLUMNS } from "./layoutModel.js";
 import { createSaveState } from "./saveState.js";
 import { canTick, countItems, emptiedCategories, FEATURE_PAGE, outOfRoom, planItems, suggestedItems, toggleItem } from "./templateSelection.js";
-import { setupStarted, setupSteps } from "./setupSteps.js";
+import { setupStarted, setupSteps, thingsToTry } from "./setupSteps.js";
+import { MAX_REMOVAL_NOTE, REMOVAL_REASONS } from "./removalReasons.js";
 import { HIDE_ALL, hiddenSuggestions, shownSuggestions, suggestionOf, SuggestionStep } from "./featureSuggestions.js";
 import {
   aiReady, api, ApiError, automationOn, AUTOMOD_RULES, canManageGuild, card, CHANNEL, channelLabel, channelPrefix, closeMenus, currentUrl, DAY_MS,
-  discordPermissionLabel, earlyStageNote, failed, field, fillPermissionSlot, filterKeys, formatCount, formatDate, formatDuration, formatMoney, formatNumber,
+  discordPermissionLabel, earlyStageNote, failed, failureText, field, fillPermissionSlot, filterKeys, formatCount, formatDate, formatDuration, formatMoney, formatNumber,
   formatShortDate, formatUptime, GUIDE_TOPICS, guideEnglish, guideEnglishNote, guideLink, guideText, guildIcon, guildPlan, hero,
   INCIDENT_STAGES, INCIDENT_TONES, incidentAnswerBoxes, incidentBadge, incidentSeenText, incidentStageName, incidentSteps, incidentTitle, incidentUpdateText,
   incidentWhen, initials, isMac,
@@ -1416,6 +1417,42 @@ function devOverviewContent(data, { requests, refresh }) {
         ],
   );
 
+  // Why servers removed the bot, as the people who manage them answered on the
+  // dashboard (stats/removalAnswers.js). Never who or which server.
+  const removals = data.removals;
+  const removalsCard = card(
+    t("devGoneTitle"),
+    "message",
+    "red",
+    h("p", { class: "help" }, t("devGoneHelp", { days: removals?.days ?? 90 })),
+    !removals || removals.total === 0
+      ? h("p", { class: "muted empty" }, t("devGoneNone"))
+      : [
+          devMeters(removals.reasons.filter((entry) => entry.count > 0).map((entry) => ({ label: t(`goneReason_${entry.id}`), value: entry.count })), removals.total),
+          ...(removals.notes.length > 0
+            ? [
+                h("h3", { class: "dev-subtitle" }, t("devGoneNotes")),
+                h(
+                  "ul",
+                  { class: "dev-removal-notes" },
+                  removals.notes.map((entry) =>
+                    h(
+                      "li",
+                      {},
+                      h("p", { dir: "auto" }, entry.note),
+                      h(
+                        "p",
+                        { class: "muted small" },
+                        [t(`goneReason_${entry.reason}`), entry.stayedMs === null ? null : t("devGoneStayed", { time: formatDuration(entry.stayedMs) }), formatShortDate(entry.at)].filter(Boolean).join(" · "),
+                      ),
+                    ),
+                  ),
+                ),
+              ]
+            : []),
+        ],
+  );
+
   const biggestCard = card(
     t("devBiggestTitle"),
     "trophy",
@@ -1589,7 +1626,7 @@ function devOverviewContent(data, { requests, refresh }) {
     jump,
     devSection("glance", null, tiles),
     devSection("health", t("devSectionHealthHelp"), h("div", { class: "dev-grid" }, uptimeCard, incidentsCard, errorsCard)),
-    devSection("use", t("devSectionUseHelp"), h("div", { class: "dev-grid wide" }, growthCard, newServersCard, upgradesCard, commandsCard, newFeaturesCard, suggestionsCard, featureCard, biggestCard)),
+    devSection("use", t("devSectionUseHelp"), h("div", { class: "dev-grid wide" }, growthCard, newServersCard, removalsCard, upgradesCard, commandsCard, newFeaturesCard, suggestionsCard, featureCard, biggestCard)),
     devSection("system", t("devSectionSystemHelp"), h("div", { class: "dev-grid wide" }, processCard, maintenanceCard)),
     devSection("team", t("devSectionTeamHelp"), h("div", { class: "dev-grid" }, newsCard, requests, actionsCard)),
   ].filter(Boolean);
@@ -3015,13 +3052,11 @@ const testWhere = (data, entry) => {
   return channel ? `#${channel.name}` : t("unknownOption", { id: entry.channelId });
 };
 
-// Sends one test and says how it went. `extra` goes in the request ({ feedId }).
-async function sendTest(guildId, data, kind, button, extra = {}) {
-  if (state.unsaved) {
-    toast(t("testSaveFirst"), "error");
-    return;
-  }
-  setBusy(button, true);
+// Sends one test: { ok, message, sent }, with what to tell the person and where
+// it went. Never throws, apart from a login that ran out (the page shows that).
+// `extra` goes in the request ({ feedId }).
+async function testOutcome(guildId, data, kind, extra = {}) {
+  const refused = (message) => ({ ok: false, message, sent: [] });
   try {
     const result = await api(`/api/guilds/${guildId}/test`, { method: "POST", body: { kind, ...extra } });
     const parts = [];
@@ -3037,17 +3072,29 @@ async function sendTest(guildId, data, kind, button, extra = {}) {
     if (result.nowhere?.length > 0) {
       parts.push(t("testLogsNowhere", { count: result.nowhere.length }));
     }
-    toast(parts.join(" "), result.sent.length > 0 && result.failures.length === 0 ? "ok" : "error");
+    return { ok: result.sent.length > 0 && result.failures.length === 0, message: parts.join(" "), sent: result.sent };
   } catch (error) {
     if (error instanceof ApiError && error.body?.error === "test-unavailable") {
-      toast(t(`testReason_${error.body.reason}`), "error");
-    } else if (error instanceof ApiError && error.body?.error === "test-cooldown") {
-      toast(t("testCooldown", { seconds: Math.ceil((error.body.retryAfterMs ?? 1000) / 1000) }), "error");
-    } else {
-      failed(error);
+      return refused(t(`testReason_${error.body.reason}`));
     }
-  } finally {
-    setBusy(button, false);
+    if (error instanceof ApiError && error.body?.error === "test-cooldown") {
+      return refused(t("testCooldown", { seconds: Math.ceil((error.body.retryAfterMs ?? 1000) / 1000) }));
+    }
+    return refused(failureText(error));
+  }
+}
+
+// Sends one test and says how it went.
+async function sendTest(guildId, data, kind, button, extra = {}) {
+  if (state.unsaved) {
+    toast(t("testSaveFirst"), "error");
+    return;
+  }
+  setBusy(button, true);
+  const { ok, message } = await testOutcome(guildId, data, kind, extra);
+  setBusy(button, false);
+  if (message) {
+    toast(message, ok ? "ok" : "error");
   }
 }
 
@@ -12490,8 +12537,10 @@ function openQuickSetup(data, onSaved) {
           try {
             const changes = {};
             let logsId = logs.value;
+            let made = null;
             if (logsId === NEW_CHANNEL) {
-              logsId = (await api(`/api/guilds/${guild.id}/setup/log-channel`, { method: "POST", body: {} })).channel.id;
+              made = (await api(`/api/guilds/${guild.id}/setup/log-channel`, { method: "POST", body: {} })).channel;
+              logsId = made.id;
             }
             if (logsId && logsId !== settings.logsChannelId) {
               changes.logsChannelId = logsId;
@@ -12517,14 +12566,21 @@ function openQuickSetup(data, onSaved) {
             } else if (updatesId && updatesId !== settings.updatesChannelId) {
               changes.updatesChannelId = updatesId;
             }
-            if (Object.keys(changes).length > 0) {
-              await api(`/api/guilds/${guild.id}/settings`, { method: "PUT", body: changes });
-              // The page behind shows what was just saved, not what it loaded a moment ago.
-              state.cache = null;
+            if (Object.keys(changes).length === 0) {
+              dialog.close();
+              toast(t("quickNothing"));
+              onSaved();
+              return;
             }
-            dialog.close();
-            toast(t(Object.keys(changes).length > 0 ? "quickSaved" : "quickNothing"));
-            onSaved();
+            const saved = await api(`/api/guilds/${guild.id}/settings`, { method: "PUT", body: changes });
+            // The page behind shows what was just saved, not what it loaded a moment ago.
+            state.cache = null;
+            const known = made && !data.channels.some((channel) => channel.id === made.id) ? [...data.channels, made] : data.channels;
+            // However the last step is closed, the page behind catches up.
+            dialog.addEventListener("close", () => dialog.dataset.leaving !== "true" && onSaved());
+            dialog.replaceChildren(quickSetupDone(dialog, { ...data, channels: known, settings: saved.settings }));
+            dialog.scrollTop = 0;
+            dialog.querySelector("h2").focus();
           } catch (error) {
             failed(error);
             setBusy(save, false);
@@ -12546,6 +12602,155 @@ function openQuickSetup(data, onSaved) {
   document.body.append(dialog);
   dialog.showModal();
 }
+
+// The quick setup's last step: it is saved, and here is something to try that
+// shows up in Discord (setupSteps.js thingsToTry). Nothing is sent until they
+// press it. The message at the bottom of the page would be behind this window,
+// so how a test went is said next to its button.
+function quickSetupDone(dialog, data) {
+  const { guild, settings } = data;
+  const sample = (kind, channelId) => {
+    const said = h("p", { class: "quick-said", role: "status", hidden: true });
+    const button = h(
+      "button",
+      {
+        type: "button",
+        class: "ghost small",
+        onclick: async () => {
+          setBusy(button, true);
+          const { ok, message, sent } = await testOutcome(guild.id, data, kind);
+          setBusy(button, false);
+          const where = sent.find((entry) => entry.channelId)?.channelId;
+          const open = where ? h("a", { href: `https://discord.com/channels/${guild.id}/${where}`, target: "_blank", rel: "noopener noreferrer" }, t("rolePanelOpen")) : null;
+          said.className = `quick-said ${ok ? "ok" : "error"}`;
+          said.replaceChildren(...[message, open && " ", open].filter(Boolean));
+          said.hidden = !message;
+        },
+      },
+      icon("send", "icon small"),
+      t("testSend"),
+    );
+    return { title: t(kind === "welcome" ? "quickTryWelcome" : "quickTryLogs"), text: t(kind === "welcome" ? "quickTryWelcomeText" : "quickTryLogsText", { channel: testWhere(data, { channelId }) }), control: button, said };
+  };
+  // A link out of the window: the page it opens loads by itself, so the one behind needn't.
+  const leave = () => {
+    dialog.dataset.leaving = "true";
+    dialog.close();
+  };
+  const tries = {
+    welcome: () => sample("welcome", settings.welcomeChannelId),
+    logs: () => sample("logs", settings.logsChannelId),
+    tickets: () => ({ title: t("quickTryTickets"), text: t("quickTryTicketsText"), control: h("a", { class: "button ghost small", href: `/g/${guild.id}/tickets`, onclick: leave }, t("quickTryTicketsOpen")) }),
+    audit: () => ({ title: t("quickTryAudit"), text: t("quickTryAuditText"), control: h("code", { class: "quick-command", dir: "ltr" }, "/serveraudit") }),
+  };
+  return h(
+    "div",
+    { class: "quick-done" },
+    h("div", { class: "quick-head" }, butterfly("quick-fly"), h("div", {}, h("h2", { id: "quickSetupTitle", tabindex: "-1" }, t("quickDoneTitle")), h("p", { class: "muted" }, t("quickDoneIntro")))),
+    thingsToTry(settings).map((id) => {
+      const { title, text, control, said = null } = tries[id]();
+      return h("div", { class: "quick-try" }, h("div", { class: "quick-body" }, h("h3", { class: "quick-title" }, title), h("p", { class: "muted" }, text), said), control);
+    }),
+    h("div", { class: "quick-actions" }, h("span", { class: "grow" }), h("button", { type: "button", class: "button primary", onclick: () => dialog.close() }, t("quickDoneClose"))),
+  );
+}
+
+// --- A server that removed the bot ---------------------------------------------
+//
+// Someone who manages a server sees this in place of its pages once the bot is
+// gone: what happens to their setup, and one optional question. It shows when
+// they open one of the server's pages, or come back to one they left open
+// (most removals happen minutes after adding, with the dashboard still open).
+
+// Shows it, and returns true; or false when the server hasn't removed the bot,
+// this person doesn't manage it, or nothing says which.
+export async function showRemoved(guildId) {
+  const server = await api(`/api/guilds/${guildId}/removed`).catch(() => null);
+  // They may have gone to another page meanwhile.
+  if (!server?.removed || !location.pathname.startsWith(`/g/${guildId}`)) {
+    return false;
+  }
+  if (!state.me) {
+    state.me = await api("/api/me");
+    renderChrome();
+  }
+  // Nothing of this server can be saved any more.
+  state.unsaved = false;
+  state.guild = null;
+  state.cache = null;
+  state.shell = null;
+  document.querySelectorAll("dialog[open]").forEach((open) => {
+    open.dataset.leaving = "true";
+    open.close();
+  });
+  show(
+    h(
+      "section",
+      { class: "card removed-card" },
+      h("div", { class: "removed-head" }, guildIcon(server, "lg"), h("div", {}, h("h1", {}, t("goneTitle", { name: server.name })), h("p", { class: "muted" }, t("goneKept", { days: server.keptDays })))),
+      server.ask ? removalQuestion(guildId) : null,
+      h(
+        "div",
+        { class: "toolbar" },
+        h("a", { class: "button ghost", href: addLink(state.me.inviteUrl, AddSource.SERVERS, guildId) }, icon("plus", "icon small"), t("goneAddBack")),
+        h("a", { class: "button ghost", href: "/servers" }, t("backToServers")),
+      ),
+    ),
+  );
+  return true;
+}
+
+// "What was missing?": one reason, and a few words if they like.
+function removalQuestion(guildId) {
+  const send = h("button", { type: "submit", class: "primary", disabled: true }, t("goneSend"));
+  const note = h("textarea", { id: "goneNote", rows: 3, maxlength: MAX_REMOVAL_NOTE });
+  const form = h(
+    "form",
+    {
+      class: "removed-question",
+      onchange: () => (send.disabled = !form.querySelector("input[name='goneReason']:checked")),
+      onsubmit: async (event) => {
+        event.preventDefault();
+        setBusy(send, true);
+        try {
+          await api(`/api/guilds/${guildId}/removed`, { method: "POST", body: { reason: form.querySelector("input[name='goneReason']:checked").value, note: note.value.trim() || null } });
+          form.replaceWith(h("p", { class: "removed-thanks", role: "status" }, icon("check", "icon small"), t("goneThanks")));
+        } catch (error) {
+          failed(error);
+          setBusy(send, false);
+        }
+      },
+    },
+    h(
+      "fieldset",
+      {},
+      h("legend", {}, t("goneAskTitle")),
+      h("p", { class: "help" }, t("goneAskHelp")),
+      h("div", { class: "removed-reasons" }, REMOVAL_REASONS.map((id) => h("label", { class: "check" }, h("input", { type: "radio", name: "goneReason", value: id }), t(`goneReason_${id}`)))),
+    ),
+    h("label", { for: "goneNote" }, t("goneNote")),
+    note,
+    h("p", { class: "help" }, t("goneNoteHelp")),
+    h("div", {}, send),
+  );
+  return form;
+}
+
+// Coming back to a server's page that was left open: if the bot was removed in
+// the meantime, say so now rather than at the next click. `focus` covers a
+// person who was in the Discord app, `visibilitychange` one in another tab.
+const REMOVED_CHECK_MS = 15 * 1000;
+let removedCheckedAt = 0;
+async function checkRemoved() {
+  const guildId = state.guild?.guild?.id;
+  if (document.visibilityState !== "visible" || !guildId || state.guild.devView || !location.pathname.startsWith(`/g/${guildId}`) || Date.now() - removedCheckedAt < REMOVED_CHECK_MS) {
+    return;
+  }
+  removedCheckedAt = Date.now();
+  await showRemoved(guildId).catch(() => false);
+}
+document.addEventListener("visibilitychange", checkRemoved);
+window.addEventListener("focus", checkRemoved);
 
 // --- Cases -------------------------------------------------------------------
 

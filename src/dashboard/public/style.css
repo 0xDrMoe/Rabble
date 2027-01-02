@@ -15760,6 +15760,10 @@ button.layout-auto:disabled {
 
 /* Quick setup: the basics in one pass (dashboard.js openQuickSetup). */
 dialog.quick-setup {
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
   width: min(560px, calc(100vw - 24px));
   max-height: calc(100dvh - 32px);
   padding: 0;
@@ -15833,6 +15837,140 @@ dialog.quick-setup {
   display: flex;
   gap: 10px;
   align-items: center;
+}
+
+/* Its last step: saved, and something to try (quickSetupDone). */
+.quick-done {
+  display: grid;
+  gap: 14px;
+  padding: 22px;
+}
+
+.quick-done h2:focus {
+  outline: none;
+}
+
+.quick-try {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+
+.quick-try > button,
+.quick-try > .button,
+.quick-try > code {
+  flex: none;
+}
+
+.quick-try h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.quick-body .quick-said {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.quick-body .quick-said.error {
+  color: var(--danger);
+}
+
+@media (max-width: 480px) {
+  .quick-try {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .quick-try > code {
+    align-self: flex-start;
+  }
+}
+
+/* A server that removed the bot (showRemoved). */
+.removed-card {
+  display: grid;
+  gap: 20px;
+  width: min(640px, 100%);
+  margin: 24px auto;
+}
+
+.removed-head {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+
+.removed-head h1 {
+  margin: 0 0 4px;
+  font-size: 1.5rem;
+  overflow-wrap: anywhere;
+}
+
+.removed-head p {
+  margin: 0;
+}
+
+.removed-question {
+  display: grid;
+  gap: 10px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+
+.removed-question fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.removed-question legend {
+  padding: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.removed-question .help {
+  margin: 0;
+}
+
+.removed-question textarea {
+  width: 100%;
+}
+
+.removed-reasons {
+  display: grid;
+  gap: 2px;
+  margin-top: 10px;
+}
+
+.removed-thanks {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0;
+  font-weight: 600;
+}
+
+/* The written answers on the Developer page. */
+.dev-removal-notes {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dev-removal-notes p {
+  margin: 0;
+  padding: 0;
+  min-height: 0;
+  overflow-wrap: anywhere;
 }
 
 /* The Problems page (dashboard.js showProblems). */

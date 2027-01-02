@@ -22,6 +22,19 @@
 
 export const CHANGELOG = [
   {
+    version: "3.112.0",
+    date: "2027-01-02",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "Quick setup now ends with something to try that shows up in Discord right away, like a test welcome, a ticket button or a check of your server.",
+          "When Rabble leaves a server you manage, the dashboard says how long your setup is kept and asks one optional question: what was missing?",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.111.1",
     date: "2027-01-01",
     changes: [

@@ -29,3 +29,15 @@ export function setupStarted(settings = {}) {
   const ids = new Set(steps.map((step) => step.id));
   return steps.some((step) => step.done) || (settings.setupSkipped ?? []).some((id) => ids.has(id));
 }
+
+// What someone can try once the quick setup is saved, at most MAX_TRIES, so the
+// bot does something they can see in Discord before they close the page:
+//   - "welcome" or "logs": a sample in the channel they just picked
+//   - "tickets": a ticket button for their members, unless one is posted
+//   - "audit": /serveraudit, which needs nothing set up
+export const MAX_TRIES = 2;
+export function thingsToTry(settings = {}) {
+  const sample = settings.welcomeChannelId ? "welcome" : settings.logsChannelId ? "logs" : null;
+  const ticketButton = Boolean(settings.tickets?.channelId) || (settings.ticketPanels ?? []).some((panel) => panel.channelId);
+  return [sample, ticketButton ? null : "tickets", "audit"].filter(Boolean).slice(0, MAX_TRIES);
+}

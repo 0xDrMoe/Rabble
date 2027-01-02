@@ -62,7 +62,8 @@ describe("Quick setup on the page", () => {
 
   it("saves only what was answered, in one request", () => {
     expect(dialog.match(/method: "PUT"/g)).toHaveLength(1);
-    expect(dialog).toContain("if (Object.keys(changes).length > 0)");
+    // With nothing answered it closes without a request.
+    expect(dialog).toMatch(/if \(Object\.keys\(changes\)\.length === 0\) \{\s+dialog\.close\(\);[^}]+return;\s+\}\s+const saved = await api\(/);
     for (const setting of ["logsChannelId", "serverLogChannelId", "modRoleIds", "automod", "welcomeChannelId", "updatesChannelId"]) {
       expect(dialog, setting).toContain(`changes.${setting} =`);
     }
@@ -77,5 +78,14 @@ describe("Quick setup on the page", () => {
     expect(dialog).toContain('updatesStart === "" ? option("", t("quickLeave"), true) : null');
     expect(dialog).toContain("changes.rabbleUpdates = false;");
     expect(dialog).toContain('const withLogs = option(LOGS_CHANNEL, t("quickUpdatesLogs"), false);');
+  });
+
+  it("ends with something to try once it is saved, and sends nothing by itself", () => {
+    expect(dialog).toContain("dialog.replaceChildren(quickSetupDone(dialog,");
+    const done = page.slice(page.indexOf("function quickSetupDone("), page.indexOf("// --- A server that removed the bot"));
+    // The only request is the test behind a press of its button.
+    expect(done.match(/testOutcome\(/g)).toHaveLength(1);
+    expect(done.indexOf("onclick: async () =>")).toBeLessThan(done.indexOf("testOutcome("));
+    expect(done).not.toContain("toast(");
   });
 });

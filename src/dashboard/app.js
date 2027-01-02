@@ -190,6 +190,8 @@ import { createPlanUsage } from "./planUsage.js";
 import { createSuggestions } from "./suggestions.js";
 import { MAX_SHOWN, SUGGESTION_IDS, SuggestionStep } from "./public/featureSuggestions.js";
 import { SuggestionCounts } from "../stats/suggestionCounts.js";
+import { RemovalAnswers } from "../stats/removalAnswers.js";
+import { registerRemovedRoutes } from "./routes/removed.js";
 import { createTicketAssistant, DEFAULT_BOT_MONTHLY_LIMIT } from "../ai/ticketAssistant.js";
 import { QuoteStore } from "../quotes/quoteStore.js";
 
@@ -622,6 +624,13 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     suggestionCounts.prune();
   } catch (error) {
     logger.warn("Couldn't clear old suggestion counts", { error });
+  }
+  // Why servers removed the bot, as people answered here (stats/removalAnswers.js).
+  const removals = new RemovalAnswers(db);
+  try {
+    removals.prune();
+  } catch (error) {
+    logger.warn("Couldn't clear old answers about removals", { error });
   }
   const botStats = new BotStatsStore(db);
   // Outages and their timelines, for /status and the Developer page.
@@ -1645,7 +1654,9 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   // The Developer section's routes (developer.js): bot developers only.
   // Incidents: the public list, the developers' controls and the outage watcher (routes/incidents.js).
   registerIncidentRoutes(app, { incidents, botStats, botHealth, developers, devActions, requireSession, logger });
-  registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, serverGrowth, feeds, devActions, incidents, plans, applications: proApplications, news, accountPrefs, aiFlags, aiPolicies, funnel: proFunnel, featureUse, suggestionCounts, logger });
+  registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, serverGrowth, feeds, devActions, incidents, plans, applications: proApplications, news, accountPrefs, aiFlags, aiPolicies, funnel: proFunnel, featureUse, suggestionCounts, removals, logger });
+  // A server that removed the bot: what its pages say then (routes/removed.js).
+  registerRemovedRoutes(app, { discord, removals, requireSession, knownGuilds, withDiscordLogin, logger });
 
   // The bot's member in a server, for what Rabble may do there, or null when
   // Discord didn't say. Kept for a while like a server's details, unless `fresh`.

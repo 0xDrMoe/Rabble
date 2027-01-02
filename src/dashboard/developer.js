@@ -314,7 +314,7 @@ async function eachLimited(items, limit, work) {
 
 // Registers the /api/dev routes. `requireSession` is app.js's (401 without a
 // login). `developers` from createDeveloperCheck.
-export function registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, serverGrowth, feeds, devActions, incidents, plans, applications, news = null, accountPrefs = null, aiFlags = null, aiPolicies = null, funnel = null, featureUse = null, suggestionCounts = null, logger }) {
+export function registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, serverGrowth, feeds, devActions, incidents, plans, applications, news = null, accountPrefs = null, aiFlags = null, aiPolicies = null, funnel = null, featureUse = null, suggestionCounts = null, removals = null, logger }) {
   const health = new BotHealthStore(db);
   const errorGroups = new ErrorGroupStore(db);
 
@@ -471,6 +471,8 @@ export function registerDeveloperRoutes(app, { db, discord, guildSettings, devel
       newFeatures: featureUse ? featureUse.report(guilds.map((guild) => guild.id), guildSettings, { days: 30, now }) : null,
       // The Overview's feature suggestions: how often each was shown, opened and hidden (stats/suggestionCounts.js).
       suggestions: suggestionCounts ? suggestionCounts.report({ days: 30 }) : null,
+      // Why servers removed the bot, as the people who manage them answered (stats/removalAnswers.js).
+      removals: removals ? removals.report({ days: 90 }) : null,
       commands: commandUsage.overall({ days: 30, limit: 10 }),
       // Servers added, set up within a week and removed, per week (stats/serverGrowth.js).
       growth: serverGrowth ? serverGrowth.report({ weeks: 12, now }) : null,
