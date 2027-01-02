@@ -839,7 +839,7 @@
   "ticketPanelNoneThere": "There's no ticket panel in {channel}.",
   "ticketPanelPickChannel": "This server has {count} ticket panels ({channels}). Say which to remove with `channel`.",
   "ticketPanelsFull": "A server can have up to {max} ticket panels. Remove one with `/tickets off channel:` first, or post again in a channel that already has one.{note}",
-  "ticketPanelAdded": "New ticket panel posted in {channel}. This server now has {count} panels. Give it its own look, categories, staff roles and who can open tickets on the dashboard's Tickets page.",
+  "ticketPanelAdded": "New ticket panel posted in {channel}. This server now has {count} panels. Give it its own questions, look, staff roles and who can open tickets on the dashboard's Ticket setup page.",
   "ticketOpenNotAllowed": "Only members with one of these roles can open this kind of ticket: {roles}.",
   "ticketsCloseDescription": "Close the ticket you're in.",
   "ticketsReasonOptionDescription": "Why it's closed (shown in the ticket).",

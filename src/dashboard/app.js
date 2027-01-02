@@ -1404,7 +1404,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   }
 
   // What the ticket panel and new tickets say when the look leaves it empty,
-  // in the server's language, for the Tickets page's placeholders and preview.
+  // in the server's language, for the Ticket setup page's placeholders and preview.
   const ticketDefaults = (guildId, guild) => {
     const language = pickLanguage(guild.preferred_locale, config.forcedLanguage);
     const text = (key) => translate(language, key);
@@ -1417,6 +1417,10 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       introNoStaff: text("ticketWelcomeNoStaff"),
       staffWord: text("ticketStaffWord"),
       subject: text("ticketSubject"),
+      // The form when no questions are set.
+      formTitle: text("ticketFormTitle"),
+      question: text("ticketFormLabel"),
+      questionHint: text("ticketFormPlaceholder"),
       closeButton: text("ticketCloseButton"),
       claimButton: text("ticketClaimButton"),
       nameFormat: DEFAULT_NAME_FORMAT,
@@ -2611,7 +2615,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   });
 
   // Headers for transcript pages: inline styles only, no scripts, images from
-  // Discord, shown only on this site (the Tickets page frames them).
+  // Discord, shown only on this site (the Ticket history page frames them).
   function transcriptHeaders(reply) {
     return reply
       .header(
@@ -2638,7 +2642,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
 
   // A ticket's transcript as a page that looks like the conversation, for
   // anyone who can see the server's tickets on the dashboard. ?embed=1 is the
-  // Tickets page's frame; ?download=1 saves it as a file.
+  // Ticket history page's frame; ?download=1 saves it as a file.
   // What a chat app's link reader gets instead of the login redirect (see
   // transcripts/linkPreview.js): a short rundown when the link has a valid
   // key, else only that it's a transcript.
@@ -2703,7 +2707,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       data,
       text,
       names,
-      backUrl: download ? null : `/g/${access.guildId}/tickets?ticket=${number}`,
+      backUrl: download ? null : `/g/${access.guildId}/tickethistory?ticket=${number}`,
       embedded: request.query?.embed === "1",
     });
     transcriptHeaders(reply);
@@ -4671,7 +4675,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
 
   const TICKET_PANEL_ID = /^[a-z0-9]{1,12}$/;
 
-  // Checks a panel from the Tickets page: { channelId, staffRoleIds,
+  // Checks a panel from the Ticket setup page: { channelId, staffRoleIds,
   // openRoleIds, closeRoleIds, look, categories }. Returns it cleaned, or
   // throws InvalidTicketPanel. channelId may be null only for the main panel
   // (not posted).
@@ -4845,8 +4849,14 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     if (!sameValue(before?.closeRoleIds ?? [], after.closeRoleIds)) {
       lines.push(`**Role when staff close a ticket:** ${roleMentions(before?.closeRoleIds ?? [])} → ${roleMentions(after.closeRoleIds)}`);
     }
-    if (!before || !sameValue(normalizeLook(before.look), after.look)) {
-      lines.push(`**Look:** ${describeLook(after.look)}`);
+    // The questions of its single button are on a line of their own.
+    const { questions: oldQuestions = [], ...oldLook } = normalizeLook(before?.look);
+    const { questions = [], ...look } = after.look;
+    if (!sameValue(oldQuestions, questions)) {
+      lines.push(`**Questions:** ${questions.map((question) => question.label).join(" · ") || "none (asks what they need help with)"}`);
+    }
+    if (!before || !sameValue(oldLook, look)) {
+      lines.push(`**Look:** ${describeLook(look)}`);
     }
     if (!before || !sameValue(before.categories, after.categories)) {
       lines.push(`**Ticket types:** ${describeCategories(after.categories)}`);

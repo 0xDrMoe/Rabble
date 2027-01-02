@@ -1,6 +1,6 @@
 // The roles a member gets when staff close their ticket: a verification ticket
 // can end with @Verified, while a support ticket gives nothing. They're picked
-// on the dashboard's Tickets page, for a whole panel and, where a ticket type
+// on the dashboard's Ticket setup page, for a whole panel and, where a ticket type
 // needs its own, for that type:
 //
 //   panel.closeRoleIds     what this panel's tickets give; [] for nothing

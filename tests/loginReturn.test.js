@@ -12,7 +12,7 @@ const LANGUAGES = ["en", "es", "de", "fr", "pt", "it", "ar"];
 const strings = (language) => JSON.parse(readFileSync(new URL(`../src/dashboard/public/locales/${language}.json`, import.meta.url), "utf8"));
 
 // What Rabble posts in Discord, and what the site's own flow uses.
-const SERVER_LINKS = [`/g/${G1}`, `/g/${G1}?added=1`, `/g/${G1}/activity`, `/g/${G1}/ai`, `/g/${G1}/cases?case=128`, `/g/${G1}/appeals?appeal=4`, `/g/${G1}/tickets?ticket=17`];
+const SERVER_LINKS = [`/g/${G1}`, `/g/${G1}?added=1`, `/g/${G1}/activity`, `/g/${G1}/ai`, `/g/${G1}/cases?case=128`, `/g/${G1}/appeals?appeal=4`, `/g/${G1}/tickets?ticket=17`, `/g/${G1}/tickethistory?ticket=17`];
 
 // Addresses that must never ride along with a login.
 const UNSAFE = [

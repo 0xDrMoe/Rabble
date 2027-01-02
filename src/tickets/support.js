@@ -1,5 +1,5 @@
 // Ticket support settings (Setting.TICKET_SUPPORT), set with /tickets
-// auto-close and /tickets ratings or on the dashboard's Tickets page:
+// auto-close and /tickets ratings or on the dashboard's Ticket setup page:
 //
 //   autoCloseHours  close a ticket after this many hours without a message
 //                   (0 = never). A warning is posted first; any message resets it.

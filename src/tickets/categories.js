@@ -1,9 +1,10 @@
 // Ticket categories: several kinds of ticket on one panel ("Report a player",
 // "Bug report", "Billing"…), each a button or a dropdown option with its own
 // form questions, staff roles, who may open it, intro message, thread name and
-// staff ping. With no categories the panel has the single "Open a ticket" button.
+// staff ping. With no categories the panel has the single "Open a ticket"
+// button, which asks the panel's own questions (tickets/panel.js).
 // The main panel's are saved as Setting.TICKET_CATEGORIES, every other panel
-// keeps its own (tickets/panels.js); all are edited on the dashboard's Tickets page.
+// keeps its own (tickets/panels.js); all are edited on the dashboard's Ticket setup page.
 //
 // staffRoleIds: the roles brought into its tickets (and allowed to handle
 // them) instead of the panel's; empty follows the panel. Saved categories
@@ -123,6 +124,24 @@ function readQuestion(value, problem, where) {
   };
 }
 
+// A form's questions, with the ones that can't be asked left out.
+function readQuestions(value, problem, where) {
+  const questions = value ?? [];
+  if (!Array.isArray(questions) || questions.length > MAX_CATEGORY_QUESTIONS) {
+    problem(`${where}: ask at most ${MAX_CATEGORY_QUESTIONS} questions.`);
+  }
+  return Array.isArray(questions)
+    ? questions
+        .map((question) => readQuestion(question, problem, where))
+        .filter(Boolean)
+        .slice(0, MAX_CATEGORY_QUESTIONS)
+    : [];
+}
+
+// The questions of a panel without categories (the look's `questions`, see
+// tickets/panel.js).
+export const readPanelQuestions = (value, problem) => readQuestions(value, problem, "The ticket form");
+
 // Reads one category, calling `problem(message)` for what's wrong. Returns
 // null when it can't be used at all (no ID or label).
 function readCategory(value, problem, { isRole = () => true, isGivable = () => true } = {}) {
@@ -180,10 +199,6 @@ function readCategory(value, problem, { isRole = () => true, isGivable = () => t
       problem(`${where}: ping staff must be on, off or the panel's setting.`);
     }
   }
-  const questions = value.questions ?? [];
-  if (!Array.isArray(questions) || questions.length > MAX_CATEGORY_QUESTIONS) {
-    problem(`${where}: ask at most ${MAX_CATEGORY_QUESTIONS} questions.`);
-  }
   return {
     id: value.id,
     label,
@@ -195,12 +210,7 @@ function readCategory(value, problem, { isRole = () => true, isGivable = () => t
     intro: intro && intro.length <= MAX_INTRO_LENGTH ? intro : null,
     nameFormat: nameFormat && nameFormat.length <= MAX_NAME_FORMAT_LENGTH ? nameFormat : null,
     pingStaff,
-    questions: Array.isArray(questions)
-      ? questions
-          .map((question) => readQuestion(question, problem, where))
-          .filter(Boolean)
-          .slice(0, MAX_CATEGORY_QUESTIONS)
-      : [],
+    questions: readQuestions(value.questions, problem, where),
     // Only when it has its own, so categories saved before stay as they were.
     ...(closeRoleIds ? { closeRoleIds } : {}),
   };

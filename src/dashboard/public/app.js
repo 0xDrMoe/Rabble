@@ -17,7 +17,8 @@
 //   /g/<id>/activity      every change made on the dashboard (?before=)
 //   /g/<id>/cases         moderation cases (?q=&action=&user=&moderator=&from=&to=)
 //   /g/<id>/members       find a member (?q=), or one member's history (?user=)
-//   /g/<id>/tickets       support tickets (?status=&user=), or one ticket's history and transcript (?ticket=)
+//   /g/<id>/tickets       the ticket setup: panels, questions and how tickets work
+//   /g/<id>/tickethistory every ticket (?status=&user=), or one ticket's history and transcript (?ticket=)
 //   /g/<id>/automod       automod rules, punishments and exemptions
 //   /g/<id>/antinuke      anti-nuke limits, punishment and trusted people (owner only)
 //   /g/<id>/raid          the new-account gate, join alerts and a running lockdown
@@ -102,6 +103,7 @@ const showTemplates = dashboardPage("showTemplates");
 const showCases = dashboardPage("showCases");
 const showMembers = dashboardPage("showMembers");
 const showTickets = dashboardPage("showTickets");
+const showTicketHistory = dashboardPage("showTicketHistory");
 const showStaffStats = dashboardPage("showStaffStats");
 const showAppeals = dashboardPage("showAppeals");
 const showAppealForm = dashboardPage("showAppealForm");
@@ -190,15 +192,14 @@ const NAV = [
       { id: "members", icon: "users", tone: "purple" },
       { id: "moderation", icon: "sliders", tone: "red", manage: true },
       { id: "appeals", icon: "inbox", tone: "amber", manage: true, on: (s) => Boolean(s.appeals?.enabled) },
+      { id: "applications", icon: "file", tone: "purple", manage: true },
       { id: "staff", icon: "trophy", tone: "amber" },
     ],
   },
   {
     group: "tickets",
     pages: [
-      { id: "tickets", icon: "ticket", tone: "cyan" },
-      { id: "applications", icon: "file", tone: "purple", manage: true },
-      { id: "ai", icon: "sparkles", tone: "purple", manage: true, on: (s) => Boolean(s.ticketAi?.enabled), soon: () => !aiReady() },
+      { id: "tickets", icon: "ticket", tone: "cyan", manage: true, on: (s) => Boolean(s.tickets?.channelId) || (s.ticketPanels ?? []).length > 0 },
     ],
   },
   {
@@ -251,13 +252,20 @@ const NAV = [
     ],
   },
   {
-    group: "settings",
+    group: "logs",
     pages: [
       { id: "logging", icon: "list", tone: "amber", manage: true, on: (s) => Boolean(s.logsChannelId || s.serverLogChannelId) },
+      { id: "tickethistory", icon: "clock", tone: "cyan" },
+    ],
+  },
+  {
+    group: "settings",
+    pages: [
       { id: "access", icon: "key", tone: "purple", manage: true },
       { id: "branding", icon: "palette", tone: "pink", manage: true },
       { id: "custombot", icon: "bot", tone: "purple", manage: true },
       { id: "backup", icon: "archive", tone: "cyan", manage: true },
+      { id: "ai", icon: "sparkles", tone: "purple", manage: true, on: (s) => Boolean(s.ticketAi?.enabled), soon: () => !aiReady() },
     ],
   },
 ];
@@ -559,11 +567,6 @@ const PAGE_FACTS = {
   access: (s) => [
     { icon: "key", label: t("factDashboardRoles"), ...factCount((s.dashboardRoleIds ?? []).length, planLimit("dashboardRoles")) },
     { icon: "sliders", label: t("factPreset"), ...factValue(s.permissionPreset ? presetName(s.permissionPreset) : null, "permPresetNone") },
-  ],
-  tickets: (s) => [
-    { icon: "layers", label: t("factTicketPanels"), value: formatNumber(1 + (s.ticketPanels ?? []).length) },
-    { icon: "ticket", label: t("factTicketTypes"), ...factCount((s.ticketCategories ?? []).length + (s.ticketPanels ?? []).reduce((total, panel) => total + (panel.categories ?? []).length, 0)) },
-    { icon: "clock", label: t("factAutoClose"), ...(s.ticketSupport?.autoCloseHours ? { value: t("factHours", { count: formatNumber(s.ticketSupport.autoCloseHours) }) } : factOnOff(false)) },
   ],
 };
 
@@ -4590,6 +4593,7 @@ const SHOW_PAGE = {
   cases: showCases,
   members: showMembers,
   tickets: showTickets,
+  tickethistory: showTicketHistory,
   staff: showStaffStats,
   appeals: showAppeals,
   automod: showAutomod,
@@ -4691,6 +4695,12 @@ async function route() {
     open.close();
   });
   const pageId = match && (PAGE_ALIASES.get(match[2]) ?? match[2] ?? "overview");
+  // The list of tickets used to be on the Tickets page: links to one ticket, or
+  // to a filtered list, open the Ticket history page.
+  if (match && pageId === "tickets" && ["ticket", "status", "user"].some((key) => new URLSearchParams(location.search).has(key))) {
+    history.replaceState(null, "", `/g/${match[1]}/tickethistory${location.search}`);
+    return route();
+  }
   // The Guide inside a server moved to the public Guide: old links and
   // bookmarks land on the same part or topic there.
   if (match && pageId === "guide") {
